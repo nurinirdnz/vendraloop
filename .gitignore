@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Secrets and local environment files
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Build and test artefacts
+dist/
+build/
+.pytest_cache/
+coverage/
+*.log
+
+# Raw datasets and OS files
+ml/data/*.csv
+.DS_Store
+Thumbs.db
