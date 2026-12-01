@@ -1,0 +1,66 @@
+# VendraLoop — Agent Standing Instructions (`AGENTS.md`)
+
+> **Mandatory Standing Rule for All Coding Agents:** Read and apply this file before reading, planning, editing, or reviewing any code in this repository. Never invent completed features, test results, real-world metrics, or fabricated pilot feedback. Respect team file ownership and Jira `VEN-XX` traceability.
+
+---
+
+## 1. Product Vision & Scope
+
+**VendraLoop** is a hardware-free, mobile-first, bilingual (**English / Bahasa Melayu**) vending machine management and decision-support SaaS for Malaysian vending machine owners (Team `6bytestech`, UiTM — ILMUcode: Jom Bina Hackathon).
+
+- **Simple Mode (1 Machine — Default):** 30-second phone Visual Slot Grid (`+ / -`, *"Ran empty earlier?"* flag, 1-tap health issue report), clear Home **Next Visit** card, Auto Shopping & Car-Boot Packing List with **1-Tap Share to WhatsApp** and slow-mover swap tips.
+- **Fleet Mode (2–20+ Machines — Reusable Scale):** Multi-owner Supabase Auth + RLS, real EVA-DTS `.DEX`/CSV audit file upload, Shah Alam interactive Leaflet route map combining refills + early preventive repairs, warehouse scarcity allocation, Tier-1 (`<= RM 350` auto) vs. Tier-2 (1-click owner approval) workflow with immutable audit logs, and live Model Transparency & Insights dashboard.
+
+### Locked Tech Stack & Strict Exclusions
+- **Frontend (`apps/web/`):** React 19, TypeScript, Vite, Tailwind CSS v4 (`@theme`), React Router v7, `@supabase/supabase-js`, Lucide icons, Leaflet, Recharts. Hosted on **Vercel**.
+- **Backend (`backend/`):** Python 3.11, FastAPI, Pydantic v2, `httpx`, `uvicorn`, `pytest`. Hosted on **Render** (free tier, 512 MB RAM).
+- **Offline ML (`ml/`):** Pandas, NumPy, Scikit-learn, LightGBM, Joblib (`< 2 MB` serialized `.joblib` artefacts).
+- **Database & Auth (`supabase/`):** Supabase PostgreSQL + Email/Password Auth + Row-Level Security (RLS).
+- **STRICTLY EXCLUDED (Do NOT introduce):** Next.js, a second Node.js backend, microservices, PyTorch/deep learning, LLMs, Redis, Kafka, Celery, MLflow, or heavy C++ Google OR-Tools wheels.
+
+---
+
+## 2. Monorepo Layout & Team File Ownership (Zero Clashes)
+
+| Member | Branch | Exclusive Files / Folders Owned | PR Reviewer |
+| :--- | :--- | :--- | :--- |
+| **Nurin** *(Team Lead — AI/ML & Decision Systems)* | `feat/decision-ml` | `ml/*`, `backend/app/decision_engine/*`, `backend/app/api/routes/decision.py`, `backend/app/db/client.py`, `backend/app/db/prediction_logger.py`, `backend/tests/test_decision_engine.py`, `backend/tests/test_ml_pipeline.py`, `render.yaml` | Nurisha |
+| **Nurisha** *(Backend Systems & Operations)* | `feat/ops-backend` | `supabase/migrations/*`, `supabase/seed/*`, `backend/app/core/auth.py`, `backend/app/db/ops_repo.py`, `backend/app/ops/*`, `backend/app/api/routes/ops.py`, `backend/tests/test_ops.py` | Nurin |
+| **Syafiqah** *(Core Mobile Frontend & Auth)* | `feat/ui-core` | `apps/web/src/features/auth/*`, `features/machines/*`, `features/shopping/*`, `lib/supabase.ts`, `lib/shopping.ts`, `pages/HomePage.tsx`, `MachinesPage.tsx`, `ShoppingPage.tsx`, `SettingsPage.tsx`, `i18n/en.ts`, `ms.ts`, `test/coreFlows.test.tsx`, `vercel.json` | Siti Nasyitah |
+| **Siti Nasyitah** *(Fleet Map, Analytics, QA & Video)* | `feat/ui-fleet` | `apps/web/src/features/fleet/*`, `features/dex/*`, `features/approvals/*`, `features/insights/*`, `pages/FleetPage.tsx`, `InsightsPage.tsx`, `test/fleetFlows.test.tsx`, `README.md`, `docs/DEMO_PROOF.md` | Syafiqah |
+
+- **Shared files requiring quick coordination:** `backend/app/schemas/decision.py`, `backend/app/schemas/ops.py`, `backend/app/main.py`, `apps/web/src/types/api.ts`, `apps/web/src/lib/api.ts`, `apps/web/package.json`, `apps/web/src/routes/AppRoutes.tsx`.
+- **Jira & Git traceability:** Branches `<type>/VEN-XX-short-name`; commits start with `VEN-XX: ...` (dated **1–7 Dec 2026**); PR body includes `Jira: VEN-XX`.
+
+---
+
+## 3. UI & Brand Design System (Mandatory Anti-Slop & UX Rules)
+
+### Brand Tokens (`apps/web/src/index.css` — Tailwind v4 `@theme`)
+- **Primary Brand Hue:** Deep Teal `#0F766E` (`--color-primary`, white text contrast `5.5:1`)
+- **Urgency / Logistics Accent:** Warm Clay `#B45309` (`--color-accent`, white text contrast `5.0:1`)
+- **Surfaces & Ink:** Page `#F8FAFC`, Card `#FFFFFF`, Border `#E2E8F0`, Primary Ink `#0F172A` (`17.1:1`), Muted Ink `#475569` (`7.2:1`).
+- **Typography:** Display `Bricolage Grotesque` (`500/700`), Body `Inter` (`400/500/700`). Headings `leading-tight tracking-tight`; body `leading-relaxed max-w-prose text-left`.
+- **Radius Scale:** Inputs/buttons `rounded-md`; cards/tables `rounded-lg`; modals/drawers `rounded-xl`; badges `rounded-full` / `rounded-sm`.
+
+### Hard Gates (Zero Tolerance)
+- **NEVER use:** Purple/indigo/violet accents, gradient headline text (`bg-clip-text`), `hover:scale-*`, `transition-all`, glassmorphic navbars, emoji as UI icons (use monochrome **Lucide** icons only), `<div onClick>`, `any` types, `console.log`, `dangerouslySetInnerHTML`, or client-side secrets.
+- **ALWAYS enforce:** `<html lang>` synced to active language (`en`/`ms`), landmarks (`header`, `nav`, `main`, `footer`), real `<button>` and `<a>` controls, visible `<label>` on every input, visible `focus-visible` outlines, colour paired with text/icon (never colour alone), `prefers-reduced-motion` static fallback, and `375 / 768 / 1024 / 1440 px` zero horizontal scroll.
+- **Copy & Honesty:** Everyday Malaysian English & Bahasa Melayu (*Stock, Restock, Next visit, Needs attention, RM 25* — zero internal ML jargon on owner screens, zero hype words like *Supercharge / Seamless / Cutting-edge*). **Never fabricate metrics or testimonials;** label all sample/simulated data with `data-sample="true"` and visible disclaimers.
+
+---
+
+## 4. Database, AI/ML & Backend Rules
+
+- **Database (`supabase/migrations/`):** 10 tables (`machines`, `slots`, `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs`, `dex_uploads`, `prediction_logs`) with strict `auth.uid() = owner_id` RLS (`audit_logs` append-only; `slots.selection_code` is `TEXT` supporting both `A1` and `101`; `prediction_logs.machine_id` requires valid `machines.id` UUID).
+- **AI/ML Honesty (`ml/` + `backend/app/decision_engine/`):**
+  - Strictly separate Tier 1 (real Kaggle Central NJ transactions — sales only, no historical inventory), Tier 2 (counterfactual simulation replay), and Tier 3 (Malaysian cold-start pilot).
+  - Share the exact same 8 leak-free temporal features (`lag_1d`, `lag_7d`, `rolling_mean_7d`, `rolling_std_7d`, `day_of_week`, `is_weekend`, `dow_sin`, `dow_cos`) between `ml/train.py` and `predictor.py` (`features.py`).
+  - LightGBM Quantile (`P50`/`P80`/`P90`) with monotonic ordering, critical fractile `alpha*` clamped to `[0.50, 0.90]`, independent-day $\sqrt{H}$ horizon spread scaling, piecewise-quantile RM shortage risk proxy, capacity bounds `0 <= Q* <= capacity - stock`, and per-slot cold-start fallback. Never claim guaranteed finite-sample conformal coverage on time series.
+- **Backend Operations (`backend/app/ops/` + `core/auth.py`):**
+  - Verify Supabase JWT (`core/auth.py`) on server-side write endpoints.
+  - Keep `health_rules.py` explicitly rule-based (never mislabelled as ML): `COMPRESSOR_TEMP_DRIFT` / `4.2°C → 7.4°C` → `1x RELAY-C12` (`RM 280` risk).
+  - Pure-Python Haversine + Nearest-Neighbor + 2-Opt + Detour-Bundling + Scarcity solver (`route_optimizer.py`).
+  - Tier 1 auto (`<= RM 350`) vs. Tier 2 owner approval (`approval_policy.py` + `ops_repo.py`).
+
+For full diagrams, API contracts, and the 3 Shah Alam demo flows, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

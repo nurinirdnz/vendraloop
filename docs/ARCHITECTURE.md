@@ -1,14 +1,96 @@
-# VendraLoop System Architecture
+# VendraLoop — System Architecture & Design Reference
 
-## Overview
-VendraLoop is a modular monolith structured as a monorepo with clear boundaries between the mobile-first web client, the Python FastAPI server, the offline ML pipeline, and Supabase PostgreSQL.
+> Single source of truth for VendraLoop's system architecture, UI design system, database schema, AI/ML & Newsvendor math, backend operations, locked REST API contracts, and the three signature Shah Alam demo flows.
 
-## Architectural Boundaries
-1. **Frontend (`apps/web/`):** React + TypeScript + Vite + Tailwind CSS. Connects to **Supabase Auth & PostgreSQL (with RLS)** for standard owner-scoped CRUD (`machines`, `slots`, `restock_logs`, `health_issues`) and calls **FastAPI (`/api/v1`)** for server-side intelligence and operational workflows.
-2. **Backend (`backend/`):** Python 3.11 + FastAPI + Pydantic v2.
-   - `core/`: Settings validation, structured JSON logging with `X-Request-ID`, CORS, and user-safe error envelopes.
-   - `decision_engine/`: Online demand inference (trained LightGBM quantile artefacts when available, Empirical-Bayes cold-start priors otherwise), Newsvendor critical-fractile sizing, and live monitoring.
-   - `ops/`: Risk-tiered approval evaluation (`<= RM 350` Tier 1 auto vs. Tier 2 owner approval) and typed contracts for Phase 2 `.DEX` ingestion and combined route optimisation.
-   - `db/`: Server-side Supabase REST client (using `SUPABASE_SERVICE_ROLE_KEY`) with an in-memory fallback for local tests and non-blocking `prediction_logs` writes via `BackgroundTasks`.
-3. **Offline ML Pipeline (`ml/`):** Strictly separated from live inference. Handles Kaggle transaction preprocessing (zero-filled daily panels, `shift(1)` leak-free lags, chronological 60/20/20 splits), Split Conformal calibration helpers, LightGBM quantile training, and counterfactual inventory replay evaluation.
-4. **Database (`supabase/`):** Single source of truth in `supabase/migrations/` defining all 10 relational tables and strict `auth.uid() = owner_id` Row-Level Security policies.
+---
+
+## 1. Product Vision & Locked Tech Stack
+
+**VendraLoop** is a hardware-free, mobile-first, bilingual (**English / Bahasa Melayu**) vending machine management and decision-support SaaS for Malaysian vending machine owners (Team `6bytestech`, UiTM — ILMUcode: Jom Bina Hackathon).
+
+- **Simple Mode (1 Machine — Default):** 30-second phone Visual Slot Grid (`+ / -`, *"Ran empty earlier?"* flag, 1-tap health issue report), Home **Next Visit** card, Auto Shopping & Car-Boot Packing List with **1-Tap Share to WhatsApp** and slow-mover swap tips.
+- **Fleet Mode (2–20+ Machines — Reusable Scale):** Multi-owner Supabase Auth + RLS, real EVA-DTS `.DEX`/CSV audit file upload, Shah Alam interactive Leaflet route map combining refills + early preventive repairs, warehouse scarcity allocation, Tier-1 (`<= RM 350` auto) vs. Tier-2 (1-click owner approval) workflow with immutable audit logs, and live Model Transparency & Insights dashboard.
+
+### Locked Stack & Exclusions
+- **Frontend (`apps/web/`):** React 19, TypeScript, Vite, Tailwind CSS v4 (`@theme`), React Router v7, `@supabase/supabase-js`, Lucide icons, Leaflet, Recharts. Hosted on **Vercel**.
+- **Backend (`backend/`):** Python 3.11, FastAPI, Pydantic v2, `httpx`, `uvicorn`, `pytest`. Hosted on **Render** (free tier, 512 MB RAM).
+- **Offline ML (`ml/`):** Pandas, NumPy, Scikit-learn, LightGBM, Joblib (`< 2 MB` serialized `.joblib` artefacts).
+- **Database & Auth (`supabase/`):** Supabase PostgreSQL + Email/Password Auth + Row-Level Security (RLS).
+- **Excluded:** Next.js, Node.js second backend, microservices, PyTorch/DL, LLMs, Redis, Kafka, Celery, MLflow, or C++ Google OR-Tools wheels.
+
+---
+
+## 2. High-Level System Architecture
+
+```mermaid
+flowchart LR
+    USER["Vending Owner<br/>(Phone / Desktop)"] --> WEB["Vercel: React 19 + TS + Tailwind v4<br/>(Simple Mode + Fleet Mode, EN/BM)"]
+    WEB -->|"Supabase Auth + RLS CRUD<br/>(machines, slots, sales, health)"| SB["Supabase PostgreSQL + Auth + RLS<br/>(10 tables, auth.uid() = owner_id)"]
+    WEB -->|"REST /api/v1/decision/*<br/>& /api/v1/ops/*"| API["Render: Unified FastAPI Backend<br/>(Python 3.11 + Pydantic v2)"]
+    API --> DEC["Decision Engine<br/>(LightGBM Quantile + Cold-Start + Newsvendor)"]
+    API --> OPS["Operations Engine<br/>(.DEX Parser, Health Rules, Route/Scarcity Solver, Approvals)"]
+    DEC -->|"BackgroundTasks UUID log"| SB
+    OPS -->|"Authenticated writes (auth.py)"| SB
+    ML["Offline ML Pipeline (ml/)<br/>Kaggle Central NJ CSV -> train.py"] -.->|"Compact .joblib + manifest + evaluation_report.json"| DEC
+```
+
+---
+
+## 3. Monorepo Layout & Team File Ownership
+
+| Member | Branch | Exclusive Files / Folders Owned | PR Reviewer |
+| :--- | :--- | :--- | :--- |
+| **Nurin** *(Team Lead — AI/ML & Decision Systems)* | `feat/decision-ml` | `ml/*`, `backend/app/decision_engine/*`, `backend/app/api/routes/decision.py`, `backend/app/db/client.py`, `backend/app/db/prediction_logger.py`, `backend/tests/test_decision_engine.py`, `backend/tests/test_ml_pipeline.py`, `render.yaml` | Nurisha |
+| **Nurisha** *(Backend Systems & Operations)* | `feat/ops-backend` | `supabase/migrations/*`, `supabase/seed/*`, `backend/app/core/auth.py`, `backend/app/db/ops_repo.py`, `backend/app/ops/*`, `backend/app/api/routes/ops.py`, `backend/tests/test_ops.py` | Nurin |
+| **Syafiqah** *(Core Mobile Frontend & Auth)* | `feat/ui-core` | `apps/web/src/features/auth/*`, `features/machines/*`, `features/shopping/*`, `lib/supabase.ts`, `lib/shopping.ts`, `pages/HomePage.tsx`, `MachinesPage.tsx`, `ShoppingPage.tsx`, `SettingsPage.tsx`, `i18n/en.ts`, `ms.ts`, `test/coreFlows.test.tsx`, `vercel.json` | Siti Nasyitah |
+| **Siti Nasyitah** *(Fleet Map, Analytics, QA & Video)* | `feat/ui-fleet` | `apps/web/src/features/fleet/*`, `features/dex/*`, `features/approvals/*`, `features/insights/*`, `pages/FleetPage.tsx`, `InsightsPage.tsx`, `test/fleetFlows.test.tsx`, `README.md`, `docs/DEMO_PROOF.md` | Syafiqah |
+
+---
+
+## 4. UI & Brand Design System
+
+- **Brand Tokens (`apps/web/src/index.css`):** Primary Deep Teal `#0F766E`, Accent Warm Clay `#B45309`, Page `#F8FAFC`, Card `#FFFFFF`, Border `#E2E8F0`, Ink `#0F172A`, Muted `#475569`.
+- **Typography:** Display `Bricolage Grotesque` (`500/700`), Body `Inter` (`400/500/700`).
+- **Hard Gates:** Zero purple/indigo, zero gradient text, zero `hover:scale-*`, zero `transition-all`, monochrome Lucide icons only, real `<button>`/`<a>` (no `div onClick`), visible `<label>` and `focus-visible` states, colour never the only indicator, `prefers-reduced-motion` static fallback, zero hardcoded metrics, and `data-sample="true"` on all simulated demos/benchmarks.
+
+---
+
+## 5. Database Schema & Row-Level Security (`supabase/migrations/`)
+
+All 10 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
+`machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, and `prediction_logs` (`machine_id UUID REFERENCES machines(id)`).
+
+---
+
+## 6. AI/ML & Decision Engine Design (`ml/` + `backend/app/decision_engine/`)
+
+- **3-Tier Data Provenance:** Tier 1 real Kaggle Central NJ sales transactions (sales only, no historical inventory); Tier 2 counterfactual inventory replay simulation; Tier 3 Malaysian cold-start pilot (`< 14` days history → per-slot Empirical-Bayes prior).
+- **Shared 8-Feature Contract (`features.py`):** `["lag_1d", "lag_7d", "rolling_mean_7d", "rolling_std_7d", "day_of_week", "is_weekend", "dow_sin", "dow_cos"]` computed strictly with `shift(1)` for both `ml/train.py` and `predictor.py`.
+- **Quantile Forecasting & Newsvendor Policy (`replenishment_policy.py`):**
+  - LightGBM quantile models (`P50`, `P80`, `P90`) with post-hoc monotonicity (`0 <= p50 <= p80 <= p90`); cautious one-sided chronological conformal evaluation (default offsets to `0.0` if validation pinball loss degrades; never claim guaranteed finite-sample coverage on time series).
+  - Critical fractile $\alpha^* = \text{clip}(c_u / (c_u + c_o),\; 0.50,\; 0.90)$ with explicit MYR underage/overage costs, $\sqrt{H}$ horizon spread scaling, capacity-bounded restock $0 \le Q^* \le C - S$, and piecewise-quantile RM shortage risk proxy.
+
+---
+
+## 7. Backend Operations & Locked REST API Surface (`/api/v1`)
+
+| Method & Path | Owner | Purpose |
+| :--- | :--- | :--- |
+| `GET /api/v1/health` & `/ready` | Phase 1 Base | Liveness & honest dependency readiness (`database`, `decision_engine_artefacts`). |
+| `POST /api/v1/decision/recommend` | Nurin | Uncertainty-aware slot forecast, Newsvendor `Q*`, RM risk, Next Visit, async `prediction_logs` write. |
+| `GET /api/v1/decision/monitoring` | Nurin | Live inference count, mode split, avg latency, backfilled MAE/coverage. |
+| `GET /api/v1/decision/evaluation` | Nurin | Serves verified `ml/artifacts/evaluation_report.json` with provenance tags. |
+| `GET /api/v1/decision/forecast-series/{machine_id}/{sku_code}` | Nurin | Observed vs. Naive `MA-7` vs. VendraLoop `P50`/`P90` series for `InsightsPage`. |
+| `POST /api/v1/ops/approvals/evaluate` | Phase 1 Base | Evaluates Tier-1 auto (`<= RM 350`) vs. Tier-2 owner approval with bilingual summaries. |
+| `POST /api/v1/ops/approvals/decide` | Nurisha | Persists 1-click Approve/Reject decision to `approvals` + `audit_logs` (JWT-verified via `core/auth.py`). |
+| `POST /api/v1/ops/ingest/dex` | Nurisha | Parses EVA-DTS `.DEX`/CSV (`<= 500 KB`), runs rule-based `health_rules.py`, optionally persists `dex_uploads`/faults. |
+| `POST /api/v1/ops/routes/plan` | Nurisha | Pure-Python Haversine + Nearest-Neighbor + 2-Opt + Detour-Bundling + Scarcity allocation solver. |
+| `GET /api/v1/ops/benchmark` | Nurisha | Simulated 4-way Shah Alam fleet benchmark (`provenance: simulated_shah_alam_benchmark`). |
+
+---
+
+## 8. Three Signature Shah Alam Demo Flows (Explicitly Labelled Simulated)
+
+1. **Demo 1 — UiTM FSKM (`#04`, Empty-Slot Blind Spot):** `SKU-ICED-COFFEE` low stock + `empty_earlier_flag=true` → Decision Engine applies right-censoring recovery, outputs urgent Next Visit & WhatsApp cartons, and `InsightsPage` plots Naive `MA-7` vs. VendraLoop `P50`/`P90`.
+2. **Demo 2 — Hospital Shah Alam (`#08`, Refill + Repair Merge):** `sample_machine_08_cooling_drift.dex` (`COMPRESSOR_TEMP_DRIFT`, `4.2°C → 7.4°C`) → `health_rules.py` assigns `1x RELAY-C12` (`RM 280` risk) → `route_optimizer.py` bundles ~2 km detour onto the nearby refill route on the Leaflet map.
+3. **Demo 3 — Hicom-Glenmarie Depot (`.DEX` + Scarcity + 1-Click Approval):** Drag-and-drop `sample_machine_04_stockout.dex` updates map live; sliding Sparkling Water stock to 50% allocates bottles to highest-margin sites first and opens a Tier-2 approval card that persists to `approvals` + `audit_logs` on click.
