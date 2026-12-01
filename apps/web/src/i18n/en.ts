@@ -7,6 +7,7 @@ export const en = {
     machines: "Machines",
     shopping: "Restock list",
     insights: "Insights",
+    fleet: "Fleet",
     settings: "Settings",
     primaryLabel: "Primary navigation",
     mobileLabel: "Mobile navigation",
@@ -82,6 +83,13 @@ export const en = {
     emptyTitle: "No sales history recorded yet",
     emptyDescription:
       "Forecast accuracy comparisons, profit trends, and slow-moving slot alerts will appear here once sales logs are imported or recorded.",
+    emptyAction: "Go to home",
+  },
+  fleet: {
+    title: "Fleet map and routes",
+    emptyTitle: "Fleet view is not ready yet",
+    emptyDescription:
+      "Your machine map and combined refill and repair routes will appear here once you manage two or more machines.",
     emptyAction: "Go to home",
   },
   settings: {

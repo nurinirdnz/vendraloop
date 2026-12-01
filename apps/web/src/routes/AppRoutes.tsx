@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { AppLayout } from "../components/AppLayout";
+import { FleetPage } from "../pages/FleetPage";
 import { HomePage } from "../pages/HomePage";
 import { InsightsPage } from "../pages/InsightsPage";
 import { MachinesPage } from "../pages/MachinesPage";
@@ -15,6 +16,7 @@ export function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/machines" element={<MachinesPage />} />
         <Route path="/shopping" element={<ShoppingPage />} />
+        <Route path="/fleet" element={<FleetPage />} />
         <Route path="/insights" element={<InsightsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />

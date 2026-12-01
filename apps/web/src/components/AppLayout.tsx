@@ -4,6 +4,7 @@ import {
   Box,
   Home,
   Languages,
+  Map,
   Settings,
   ShoppingBasket,
 } from "lucide-react";
@@ -21,6 +22,7 @@ export function AppLayout() {
     { to: "/", label: t.nav.home, icon: Home, end: true },
     { to: "/machines", label: t.nav.machines, icon: Box, end: false },
     { to: "/shopping", label: t.nav.shopping, icon: ShoppingBasket, end: false },
+    { to: "/fleet", label: t.nav.fleet, icon: Map, end: false },
     { to: "/insights", label: t.nav.insights, icon: BarChart3, end: false },
     { to: "/settings", label: t.nav.settings, icon: Settings, end: false },
   ];
@@ -99,7 +101,7 @@ export function AppLayout() {
         aria-label={t.nav.mobileLabel}
         className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface lg:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -115,7 +117,7 @@ export function AppLayout() {
                   }
                 >
                   <Icon className="h-5 w-5" aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span className="text-center leading-tight">{item.label}</span>
                 </NavLink>
               </li>
             );

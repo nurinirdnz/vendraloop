@@ -9,6 +9,7 @@ export const ms: TranslationDictionary = {
     machines: "Mesin",
     shopping: "Senarai stok",
     insights: "Laporan",
+    fleet: "Armada",
     settings: "Tetapan",
     primaryLabel: "Navigasi utama",
     mobileLabel: "Navigasi mudah alih",
@@ -85,6 +86,13 @@ export const ms: TranslationDictionary = {
     emptyTitle: "Tiada rekod jualan lagi",
     emptyDescription:
       "Perbandingan ketepatan ramalan, trend keuntungan, dan amaran item perlahan akan dipaparkan di sini selepas rekod jualan dimuat naik.",
+    emptyAction: "Ke halaman utama",
+  },
+  fleet: {
+    title: "Peta dan laluan armada",
+    emptyTitle: "Paparan armada belum sedia",
+    emptyDescription:
+      "Peta mesin anda dan laluan gabungan isi semula serta pembaikan akan dipaparkan di sini apabila anda mengurus dua mesin atau lebih.",
     emptyAction: "Ke halaman utama",
   },
   settings: {
