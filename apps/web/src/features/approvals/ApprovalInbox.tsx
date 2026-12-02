@@ -7,7 +7,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { ApiClientError, submitApprovalDecision } from "../../lib/api";
 import { getSupabaseClient } from "../../lib/supabase";
 import type { ApprovalDecisionResponse } from "../../types/api";
-import { AuditTrail } from "./AuditTrail";
+import { AuditTrailTable } from "./AuditTrailTable";
 import { fetchApprovalInbox, type ApprovalInboxData } from "./approvalData";
 
 type Decision = ApprovalDecisionResponse["status"];
@@ -23,7 +23,7 @@ const ACTION_CLASS =
   "min-h-11 rounded-md border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
 
 /** Shows owner-scoped approvals and requests a server-side decision for the selected record. */
-export function ApprovalInbox() {
+export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
   const client = getSupabaseClient();
   const { language, t } = useLanguage();
   const copy = t.approvals;
@@ -68,7 +68,7 @@ export function ApprovalInbox() {
       });
 
     return () => request.abort();
-  }, [client, ownerId, revision]);
+  }, [client, ownerId, revision, refreshKey]);
 
   const current = result?.ownerId === ownerId && result?.revision === revision ? result : null;
   const outcome = decisionResult?.ownerId === ownerId ? decisionResult : null;
@@ -79,6 +79,12 @@ export function ApprovalInbox() {
     timeStyle: "short",
     timeZone: "Asia/Kuala_Lumpur",
   });
+  const ruleLabels = new Map([
+    ["EXCEEDS_TIER1_COST_LIMIT", copy.aboveLimit],
+    ["WAREHOUSE_SHORTAGE_ORDER", copy.stockShortage],
+    ["CRITICAL_HEALTH_REVIEW", copy.criticalRepair],
+    ["WITHIN_TIER1_AUTO_POLICY", copy.withinLimit],
+  ]);
 
   /** Reads the current session before making a single mutation and refreshes server state afterward. */
   async function decide(approvalId: string, decision: Decision): Promise<void> {
@@ -144,10 +150,16 @@ export function ApprovalInbox() {
           }[outcome.reason]} />
         )}
         {outcome?.status === "saved" && (
-          <p role="status" className="rounded-md border border-primary/25 bg-primary-soft p-3 text-sm text-primary">
-            {outcome.response.status === "approved" ? copy.approved : copy.rejected}
-            {!outcome.response.audit_logged && ` ${copy.auditUnconfirmed}`}
-          </p>
+          <div role="status" className="space-y-2 rounded-md border border-border p-3 text-sm">
+            <StatusBadge
+              tone={outcome.response.status === "approved" ? "success" : "neutral"}
+              label={outcome.response.status === "approved" ? copy.approvedStatus : copy.rejectedStatus}
+            />
+            <p>
+              {outcome.response.status === "approved" ? copy.approved : copy.rejected}
+              {!outcome.response.audit_logged && ` ${copy.auditUnconfirmed}`}
+            </p>
+          </div>
         )}
         {client && (ownerId === undefined || (ownerId && !current)) && (
           <LoadingState message={copy.loading} />
@@ -178,6 +190,16 @@ export function ApprovalInbox() {
                         <p className="font-semibold tabular-nums">{money.format(approval.estimated_cost_rm)}</p>
                         <time className="text-muted" dateTime={approval.created_at}>{date.format(new Date(approval.created_at))}</time>
                       </div>
+                      {approval.matched_rules.length > 0 && (
+                        <div className="space-y-1 text-sm">
+                          <p className="font-medium">{copy.matchedRules}</p>
+                          <ul className="list-disc space-y-1 pl-5 text-muted">
+                            {[...new Set(approval.matched_rules)].map((rule) => (
+                              <li key={rule} className="break-words">{ruleLabels.get(rule) ?? rule}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
@@ -202,7 +224,21 @@ export function ApprovalInbox() {
               )}
               {submitting && <LoadingState message={copy.saving} />}
             </section>
-            <AuditTrail entries={current.data.audit} formatDate={(value) => date.format(new Date(value))} />
+            {current.data.autoApproved.length > 0 && (
+              <section className="space-y-2 border-t border-border pt-4">
+                <h3 className="font-semibold">{copy.recentAuto}</h3>
+                <ul className="divide-y divide-border">
+                  {current.data.autoApproved.map((plan) => (
+                    <li key={plan.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
+                      <StatusBadge tone="success" label={copy.autoApproved} />
+                      <span className="font-semibold tabular-nums">{money.format(plan.estimated_cost_rm)}</span>
+                      <time className="text-muted" dateTime={plan.created_at}>{date.format(new Date(plan.created_at))}</time>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <AuditTrailTable entries={current.data.audit} formatDate={(value) => date.format(new Date(value))} />
           </>
         )}
       </Card>

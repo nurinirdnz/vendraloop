@@ -29,10 +29,12 @@ const PENDING: ApprovalInboxData = {
     id: APPROVAL_ID,
     action_type: "scarcity_po",
     estimated_cost_rm: 375,
+    matched_rules: ["WAREHOUSE_SHORTAGE_ORDER", "EXCEEDS_TIER1_COST_LIMIT"],
     owner_summary_en: "Order more sparkling water for the depot.",
     owner_summary_ms: "Pesan stok tambahan air berkarbonat untuk depot.",
     created_at: CREATED_AT,
   }],
+  autoApproved: [{ id: "auto-plan", estimated_cost_rm: 120, created_at: CREATED_AT }],
   audit: [{
     id: "audit-auto",
     actor: "system_auto",
@@ -73,6 +75,7 @@ describe("VEN-27 approval inbox", () => {
       .mockResolvedValueOnce(PENDING)
       .mockResolvedValueOnce({
         pending: [],
+        autoApproved: PENDING.autoApproved,
         audit: [{ id: "audit-owner", actor: "owner", summary: "Depot restock approved.", created_at: CREATED_AT }],
       } satisfies ApprovalInboxData);
     mocks.submitApprovalDecision.mockResolvedValue({
@@ -84,9 +87,16 @@ describe("VEN-27 approval inbox", () => {
     render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
 
     expect(await screen.findByText("Routine refill accepted automatically.")).toBeInTheDocument();
+    expect(screen.getByText("Auto-approved")).toBeInTheDocument();
+    expect(screen.getByText("Depot stock shortage")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Audit trail" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Time" })).toHaveAttribute("scope", "col");
+    expect(screen.getByRole("columnheader", { name: "Actor" })).toHaveAttribute("scope", "col");
+    expect(screen.getByRole("columnheader", { name: "Summary" })).toHaveAttribute("scope", "col");
     await user.click(screen.getByRole("button", { name: "Approve order" }));
 
     expect(await screen.findByText("Order approved.")).toBeInTheDocument();
+    expect(screen.getByText("Approved")).toBeInTheDocument();
     expect(await screen.findByText("Depot restock approved.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve order" })).not.toBeInTheDocument();
     expect(mocks.submitApprovalDecision).toHaveBeenCalledTimes(1);
@@ -108,6 +118,7 @@ describe("VEN-27 approval inbox", () => {
     await user.click(await screen.findByRole("button", { name: "Tolak pelan" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Keputusan kelulusan belum boleh dihantar");
     expect(await screen.findByRole("button", { name: "Tolak pelan" })).toBeEnabled();
+    expect(screen.getByText("Kekurangan stok depot")).toBeInTheDocument();
     expect(screen.queryByText("Pelan ditolak.")).not.toBeInTheDocument();
     expect(mocks.submitApprovalDecision).toHaveBeenCalledWith(
       { approval_id: APPROVAL_ID, decision: "rejected" },
@@ -125,6 +136,20 @@ describe("VEN-27 approval inbox", () => {
     await user.click(await screen.findByRole("button", { name: "Approve order" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign in again");
     await waitFor(() => expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(2));
+    expect(mocks.submitApprovalDecision).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the real pending list after a new route evaluation", async () => {
+    mockSession(SESSION);
+    mocks.fetchApprovalInbox
+      .mockResolvedValueOnce({ ...PENDING, pending: [] })
+      .mockResolvedValueOnce(PENDING);
+    const { rerender } = render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
+    expect(await screen.findByText("There are no plans waiting for approval.")).toBeInTheDocument();
+
+    rerender(<LanguageProvider><ApprovalInbox refreshKey={1} /></LanguageProvider>);
+    expect(await screen.findByRole("button", { name: "Approve order" })).toBeInTheDocument();
+    expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(2);
     expect(mocks.submitApprovalDecision).not.toHaveBeenCalled();
   });
 });

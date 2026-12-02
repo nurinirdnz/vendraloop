@@ -29,6 +29,7 @@ export function FleetPage() {
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<PlanResult | null>(null);
   const [sampleAudits, setSampleAudits] = useState<Record<string, DexIngestResponse>>({});
+  const [approvalRefreshKey, setApprovalRefreshKey] = useState(0);
 
   const requestKey = `${stockPercent}-${retry}`;
   const current = result?.requestKey === requestKey ? result : null;
@@ -46,7 +47,9 @@ export function FleetPage() {
     const timer = window.setTimeout(() => {
       void requestDemoRoute(stockPercent, controller.signal, sampleAudits)
         .then((nextRoute) => {
-          if (!controller.signal.aborted) setResult({ requestKey, route: nextRoute });
+          if (controller.signal.aborted) return;
+          setResult({ requestKey, route: nextRoute });
+          setApprovalRefreshKey((value) => value + 1);
         })
         .catch((nextError: unknown) => {
           if (!controller.signal.aborted) setResult({ requestKey, error: nextError });
@@ -140,7 +143,7 @@ export function FleetPage() {
       )}
       {showDemo && route && <RouteSummaryPanel route={route} orderedStops={orderedStops} />}
       <DexUploader onParsed={refreshDemoAudit} />
-      <ApprovalInbox />
+      <ApprovalInbox refreshKey={approvalRefreshKey} />
     </div>
   );
 }

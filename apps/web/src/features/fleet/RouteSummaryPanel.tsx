@@ -40,6 +40,12 @@ export function RouteSummaryPanel({ route, orderedStops }: RouteSummaryPanelProp
           </a>
         </div>
       )}
+      {approval.tier === "tier_1_auto" && approval.auto_approved && (
+        <div className="space-y-2 rounded-lg border border-primary/25 bg-primary-soft p-3 text-sm">
+          <StatusBadge tone="success" label={t.approvals.autoApproved} />
+          <p>{language === "ms" ? approval.owner_summary_ms : approval.owner_summary_en}</p>
+        </div>
+      )}
       <dl className="grid gap-3 sm:grid-cols-3">
         {metrics.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-lg border border-border bg-canvas p-3">
