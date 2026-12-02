@@ -227,3 +227,69 @@ def test_evaluation_report_matches_api_schema_and_strict_chronological_splits() 
     assert len(parsed.counterfactual_replay) == 4
     assert parsed.split_dates["train_end"] < parsed.split_dates["val_start"]
     assert parsed.split_dates["val_end"] < parsed.split_dates["test_start"]
+
+
+def test_corrupt_joblib_artefacts_fall_back_safely_to_cold_start(tmp_path: Path) -> None:
+    """Corrupt .joblib files never crash startup; predictor falls back to cold_start_prior."""
+    for name in ("lgbm_p50.joblib", "lgbm_p80.joblib", "lgbm_p90.joblib"):
+        (tmp_path / name).write_bytes(b"not-a-valid-joblib-payload")
+
+    settings = Settings(app_env="test", model_artifacts_dir=str(tmp_path))
+    predictor = DecisionPredictor(settings=settings)
+    assert predictor.load_artefacts() is False
+    assert predictor.artefacts_loaded is False
+    assert "cold-start" in predictor.load_status_detail.lower()
+
+    slot = SlotInput(
+        sku_code="MILO-240",
+        product_name="Milo 240ml",
+        category="chilled_beverage",
+        capacity=20,
+        current_stock=4,
+        wholesale_cost_rm=1.80,
+        retail_price_rm=3.50,
+        history_days=30,
+        recent_daily_sales=None,
+    )
+    forecasts, mode = predictor.predict_slots([slot], reference_date=date(2026, 12, 2))
+    assert mode == "cold_start_prior"
+    assert forecasts[0].slot_inference_mode == "cold_start_prior"
+    assert 0.0 <= forecasts[0].p50 <= forecasts[0].p80 <= forecasts[0].p90
+
+
+def test_chronological_split_has_strictly_non_overlapping_dates() -> None:
+    """Train, validation, and test splits are strictly ordered with zero date overlap."""
+    from ml.preprocess import chronological_split
+
+    df = pd.DataFrame(
+        {
+            "machine_id": ["M1"] * 30,
+            "sku_code": ["SKU1"] * 30,
+            "sale_date": pd.date_range("2026-01-01", periods=30, freq="D"),
+            "units_sold": [float(i % 5) for i in range(30)],
+        }
+    )
+    train_df, val_df, test_df = chronological_split(df, train_ratio=0.60, val_ratio=0.20)
+    train_dates = set(train_df["sale_date"])
+    val_dates = set(val_df["sale_date"])
+    test_dates = set(test_df["sale_date"])
+
+    assert train_dates.isdisjoint(val_dates)
+    assert val_dates.isdisjoint(test_dates)
+    assert train_dates.isdisjoint(test_dates)
+    assert max(train_dates) < min(val_dates)
+    assert max(val_dates) < min(test_dates)
+
+
+def test_build_temporal_feature_row_handles_missing_recent_sales_cleanly() -> None:
+    """Missing recent_daily_sales falls back to fallback_daily_mean with zero std."""
+    row = build_temporal_feature_row(
+        recent_daily_sales=None,
+        fallback_daily_mean=3.5,
+        reference_date=date(2026, 12, 2),
+    )
+    assert len(row) == 8
+    assert row[0] == 3.5  # lag_1d
+    assert row[1] == 3.5  # lag_7d
+    assert row[2] == 3.5  # rolling_mean_7d
+    assert row[3] == 0.0  # rolling_std_7d

@@ -349,3 +349,70 @@ def test_supabase_client_skips_non_uuid_preview_ids_and_monitor_computes_coverag
     assert summary.actuals_backfilled_count == 2
     assert summary.live_mae_units == pytest.approx(2.0)
     assert summary.empirical_upper_coverage_p90 == pytest.approx(0.5)
+
+
+def test_boundary_cases_zero_stock_full_slot_and_zero_history(client: TestClient) -> None:
+    """Cover zero stock, full slot, history_days=0, and missing recent_daily_sales."""
+    payload = {
+        "machine_id": "VM-BOUNDARY-01",
+        "machine_name": "Boundary Test Machine",
+        "horizon_days": 3,
+        "reference_date": "2026-12-02",
+        "slots": [
+            {
+                "sku_code": "ZERO-STOCK",
+                "product_name": "Milo 240ml",
+                "category": "chilled_beverage",
+                "capacity": 20,
+                "current_stock": 0,
+                "wholesale_cost_rm": 1.8,
+                "retail_price_rm": 3.5,
+                "history_days": 30,
+                "recent_daily_sales": [4.0, 5.0, 3.0, 6.0, 4.0, 5.0, 4.0],
+            },
+            {
+                "sku_code": "FULL-SLOT",
+                "product_name": "Mineral Water",
+                "category": "chilled_beverage",
+                "capacity": 20,
+                "current_stock": 20,
+                "wholesale_cost_rm": 0.8,
+                "retail_price_rm": 2.5,
+                "history_days": 30,
+                "recent_daily_sales": [2.0, 2.0, 3.0, 2.0, 2.0, 1.0, 2.0],
+            },
+            {
+                "sku_code": "BRAND-NEW",
+                "product_name": "New Matcha Latte",
+                "category": "coffee_tea",
+                "capacity": 15,
+                "current_stock": 5,
+                "wholesale_cost_rm": 2.2,
+                "retail_price_rm": 4.8,
+                "history_days": 0,
+            },
+        ],
+    }
+    resp = client.post("/api/v1/decision/recommend", json=payload)
+    assert resp.status_code == 200
+    body = resp.json()
+
+    assert body["inference_mode"] == "hybrid"
+    assert body["visit_urgency"] == "critical"
+
+    by_sku = {item["sku_code"]: item for item in body["slot_decisions"]}
+
+    zero = by_sku["ZERO-STOCK"]
+    assert zero["slot_inference_mode"] == "calibrated_quantile_lgbm"
+    assert zero["days_to_stockout"] == 0.0
+    assert 0 <= zero["recommended_restock_qty"] <= 20
+    assert zero["expected_stockout_regret_rm"] > 0.0
+
+    full = by_sku["FULL-SLOT"]
+    assert full["recommended_restock_qty"] == 0
+    assert 0.0 <= full["pred_daily_p50"] <= full["pred_daily_p80"] <= full["pred_daily_p90"]
+
+    new_sku = by_sku["BRAND-NEW"]
+    assert new_sku["slot_inference_mode"] == "cold_start_prior"
+    assert 0 <= new_sku["recommended_restock_qty"] <= 10
+    assert 0.0 <= new_sku["pred_daily_p50"] <= new_sku["pred_daily_p80"] <= new_sku["pred_daily_p90"]
