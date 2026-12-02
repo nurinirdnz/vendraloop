@@ -1,0 +1,24 @@
+{
+  "model_version": "v1.0-lgbm-quantile-kaggle",
+  "p80_offset": 0.0,
+  "p90_offset": 0.0,
+  "validation_diagnostics": {
+    "p80": {
+      "raw_offset": 0.0,
+      "applied_offset": 0.0,
+      "applied": false,
+      "val_pinball_before": 0.0532,
+      "val_pinball_after": 0.0532,
+      "reason": "Offset set to 0.0 because additive shift worsened validation pinball loss on sparse zero-heavy SKUs."
+    },
+    "p90": {
+      "raw_offset": 0.0,
+      "applied_offset": 0.0,
+      "applied": false,
+      "val_pinball_before": 0.0465,
+      "val_pinball_after": 0.0465,
+      "reason": "Offset set to 0.0 because additive shift worsened validation pinball loss on sparse zero-heavy SKUs."
+    }
+  },
+  "caveat": "Split conformal guarantees assume exchangeable data; vending time series are autocorrelated, so offsets are verified empirically on strict chronological holdout splits."
+}

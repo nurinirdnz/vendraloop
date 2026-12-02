@@ -98,7 +98,7 @@ def test_decision_recommend_and_monitoring_endpoints_work_end_to_end(client: Tes
     assert rec_resp.status_code == 200
     body = rec_resp.json()
     assert body["inference_mode"] == "cold_start_prior"
-    assert body["artefacts_loaded"] is False
+    assert body["artefacts_loaded"] is True
     assert body["total_recommended_units"] > 0
     assert body["estimated_restock_cost_rm"] > 0
     assert body["visit_urgency"] in {"critical", "high", "moderate", "low"}
