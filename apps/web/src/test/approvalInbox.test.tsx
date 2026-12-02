@@ -1,0 +1,130 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApprovalInbox } from "../features/approvals/ApprovalInbox";
+import type { ApprovalInboxData } from "../features/approvals/approvalData";
+import { LanguageProvider } from "../i18n/LanguageContext";
+import { ApiClientError } from "../lib/api";
+
+const mocks = vi.hoisted(() => ({
+  getSupabaseClient: vi.fn(),
+  fetchApprovalInbox: vi.fn(),
+  submitApprovalDecision: vi.fn(),
+}));
+
+vi.mock("../lib/supabase", () => ({ getSupabaseClient: mocks.getSupabaseClient }));
+vi.mock("../features/approvals/approvalData", () => ({ fetchApprovalInbox: mocks.fetchApprovalInbox }));
+vi.mock("../lib/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../lib/api")>(),
+  submitApprovalDecision: mocks.submitApprovalDecision,
+}));
+
+const OWNER_ID = "owner-test";
+const APPROVAL_ID = "pending-order";
+const CREATED_AT = "2026-12-03T03:00:00Z";
+const SESSION = { user: { id: OWNER_ID }, access_token: "test-token" };
+
+const PENDING: ApprovalInboxData = {
+  pending: [{
+    id: APPROVAL_ID,
+    action_type: "scarcity_po",
+    estimated_cost_rm: 375,
+    owner_summary_en: "Order more sparkling water for the depot.",
+    owner_summary_ms: "Pesan stok tambahan air berkarbonat untuk depot.",
+    created_at: CREATED_AT,
+  }],
+  audit: [{
+    id: "audit-auto",
+    actor: "system_auto",
+    summary: "Routine refill accepted automatically.",
+    created_at: CREATED_AT,
+  }],
+};
+
+/** Supplies the auth calls used by the inbox without a real owner session. */
+function mockSession(session: typeof SESSION | null, submitSession = session) {
+  const unsubscribe = vi.fn();
+  mocks.getSupabaseClient.mockReturnValue({
+    auth: {
+      onAuthStateChange: (callback: (event: string, value: typeof session) => void) => {
+        callback("INITIAL_SESSION", session);
+        return { data: { subscription: { unsubscribe } } };
+      },
+      getSession: vi.fn().mockResolvedValue({ data: { session: submitSession }, error: null }),
+    },
+  });
+}
+
+describe("VEN-27 approval inbox", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("shows the sign-in state without reading owner records", () => {
+    mockSession(null);
+    render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/");
+    expect(mocks.fetchApprovalInbox).not.toHaveBeenCalled();
+  });
+
+  it("submits one explicit approval and reloads the confirmed audit trail", async () => {
+    mockSession(SESSION);
+    mocks.fetchApprovalInbox
+      .mockResolvedValueOnce(PENDING)
+      .mockResolvedValueOnce({
+        pending: [],
+        audit: [{ id: "audit-owner", actor: "owner", summary: "Depot restock approved.", created_at: CREATED_AT }],
+      } satisfies ApprovalInboxData);
+    mocks.submitApprovalDecision.mockResolvedValue({
+      approval_id: APPROVAL_ID,
+      status: "approved",
+      audit_logged: true,
+    });
+    const user = userEvent.setup();
+    render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
+
+    expect(await screen.findByText("Routine refill accepted automatically.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve order" }));
+
+    expect(await screen.findByText("Order approved.")).toBeInTheDocument();
+    expect(await screen.findByText("Depot restock approved.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve order" })).not.toBeInTheDocument();
+    expect(mocks.submitApprovalDecision).toHaveBeenCalledTimes(1);
+    expect(mocks.submitApprovalDecision).toHaveBeenCalledWith(
+      { approval_id: APPROVAL_ID, decision: "approved" },
+      SESSION.access_token,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a rejected API request in the inbox with a bilingual error", async () => {
+    mockSession(SESSION);
+    mocks.fetchApprovalInbox.mockResolvedValue(PENDING);
+    mocks.submitApprovalDecision.mockRejectedValue(new ApiClientError(501, "UNAVAILABLE", "Unavailable", "Belum tersedia"));
+    const user = userEvent.setup();
+    render(<LanguageProvider initialLanguage="ms"><ApprovalInbox /></LanguageProvider>);
+
+    await user.click(await screen.findByRole("button", { name: "Tolak pelan" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Keputusan kelulusan belum boleh dihantar");
+    expect(await screen.findByRole("button", { name: "Tolak pelan" })).toBeEnabled();
+    expect(screen.queryByText("Pelan ditolak.")).not.toBeInTheDocument();
+    expect(mocks.submitApprovalDecision).toHaveBeenCalledWith(
+      { approval_id: APPROVAL_ID, decision: "rejected" },
+      SESSION.access_token,
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("reloads the inbox without submitting when the current account changes", async () => {
+    mockSession(SESSION, { user: { id: "other-owner" }, access_token: "other-token" });
+    mocks.fetchApprovalInbox.mockResolvedValue(PENDING);
+    const user = userEvent.setup();
+    render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
+
+    await user.click(await screen.findByRole("button", { name: "Approve order" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sign in again");
+    await waitFor(() => expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(2));
+    expect(mocks.submitApprovalDecision).not.toHaveBeenCalled();
+  });
+});

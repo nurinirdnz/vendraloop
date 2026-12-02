@@ -32,6 +32,12 @@ export function RouteSummaryPanel({ route, orderedStops }: RouteSummaryPanelProp
           <p className="mt-2 leading-relaxed">
             {language === "ms" ? approval.owner_summary_ms : approval.owner_summary_en}
           </p>
+          <a
+            href="#approval-inbox"
+            className="mt-2 inline-flex min-h-11 items-center font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {t.approvals.openInbox}
+          </a>
         </div>
       )}
       <dl className="grid gap-3 sm:grid-cols-3">

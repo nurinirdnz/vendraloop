@@ -3,6 +3,7 @@ import { Card } from "../components/Card";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
+import { ApprovalInbox } from "../features/approvals/ApprovalInbox";
 import { DexUploader } from "../features/dex/DexUploader";
 import { DEMO_MACHINES } from "../features/fleet/demoFleet";
 import { RouteSummaryPanel } from "../features/fleet/RouteSummaryPanel";
@@ -139,6 +140,7 @@ export function FleetPage() {
       )}
       {showDemo && route && <RouteSummaryPanel route={route} orderedStops={orderedStops} />}
       <DexUploader onParsed={refreshDemoAudit} />
+      <ApprovalInbox />
     </div>
   );
 }
