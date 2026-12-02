@@ -8,7 +8,12 @@ import { cn } from "../../lib/cn";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
 
-type AuthMode = "signIn" | "signUp";
+export type AuthMode = "signIn" | "signUp";
+
+interface AuthFormProps {
+  /** Which tab is open first, e.g. "signUp" when coming from a Create account link. */
+  initialMode?: AuthMode;
+}
 
 interface FieldErrors {
   email?: string;
@@ -45,10 +50,10 @@ function describeAuthError(error: AuthError, t: TranslationDictionary): string {
  * Accessible email + password form that switches between Sign in and
  * Create account. Session changes are picked up by `useAuth` automatically.
  */
-export function AuthForm() {
+export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
   const { t } = useLanguage();
   const baseId = useId();
-  const [mode, setMode] = useState<AuthMode>("signIn");
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

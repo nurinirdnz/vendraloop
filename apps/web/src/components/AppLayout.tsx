@@ -1,13 +1,15 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   BarChart3,
   Box,
   Home,
   Languages,
+  LogIn,
   Map,
   Settings,
   ShoppingBasket,
 } from "lucide-react";
+import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
 
@@ -17,6 +19,8 @@ import { cn } from "../lib/cn";
  */
 export function AppLayout() {
   const { language, setLanguage, t } = useLanguage();
+  const location = useLocation();
+  const { isConfigured, isLoading: isAuthLoading, user } = useAuth();
 
   const navItems = [
     { to: "/", label: t.nav.home, icon: Home, end: true },
@@ -26,6 +30,9 @@ export function AppLayout() {
     { to: "/insights", label: t.nav.insights, icon: BarChart3, end: false },
     { to: "/settings", label: t.nav.settings, icon: Settings, end: false },
   ];
+
+  // Guests get a "Sign in" button in the header (except on the sign-in page itself).
+  const showSignIn = isConfigured && !isAuthLoading && !user && location.pathname !== "/login";
 
   const nextLanguage = language === "en" ? "ms" : "en";
   const switchLabel = language === "en" ? t.language.switchToMs : t.language.switchToEn;
@@ -40,18 +47,33 @@ export function AppLayout() {
               <p className="font-display text-base font-bold leading-tight tracking-tight text-ink">
                 {t.appName}
               </p>
-              <p className="text-xs text-muted">{t.appSubtitle}</p>
+              <p className="hidden text-xs text-muted sm:block">{t.appSubtitle}</p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setLanguage(nextLanguage)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <Languages className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span>{switchLabel}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {showSignIn && (
+              <Link
+                to="/login"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                <span>{t.nav.signIn}</span>
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setLanguage(nextLanguage)}
+              aria-label={switchLabel}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Languages className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span className="hidden sm:inline">{switchLabel}</span>
+              <span className="sm:hidden" aria-hidden="true">
+                {nextLanguage === "ms" ? "BM" : "EN"}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 

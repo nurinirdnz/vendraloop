@@ -21,9 +21,14 @@ export function HomePage() {
         </p>
       </div>
 
+      {/* On phones the account card comes first so guests see "Sign in" right away. */}
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <SystemHealthPanel />
-        <AuthStatusCard />
+        <div className="min-w-0 lg:order-2">
+          <AuthStatusCard />
+        </div>
+        <div className="min-w-0 lg:order-1">
+          <SystemHealthPanel />
+        </div>
       </div>
 
       <DecisionPreviewPanel />
