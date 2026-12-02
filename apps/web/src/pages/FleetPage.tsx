@@ -3,11 +3,13 @@ import { Card } from "../components/Card";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
+import { DexUploader } from "../features/dex/DexUploader";
+import { DEMO_MACHINES } from "../features/fleet/demoFleet";
 import { RouteSummaryPanel } from "../features/fleet/RouteSummaryPanel";
 import { FULL_STOCK_PERCENT, MIN_STOCK_PERCENT, requestDemoRoute } from "../features/fleet/routePlan";
 import { useLanguage } from "../i18n/LanguageContext";
 import { ApiClientError } from "../lib/api";
-import type { RoutePlanResponse } from "../types/api";
+import type { DexIngestResponse, RoutePlanResponse } from "../types/api";
 
 const PLAN_DELAY_MS = 250;
 const ShahAlamMap = lazy(() =>
@@ -25,6 +27,7 @@ export function FleetPage() {
   const [stockPercent, setStockPercent] = useState(FULL_STOCK_PERCENT);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<PlanResult | null>(null);
+  const [sampleAudits, setSampleAudits] = useState<Record<string, DexIngestResponse>>({});
 
   const requestKey = `${stockPercent}-${retry}`;
   const current = result?.requestKey === requestKey ? result : null;
@@ -40,7 +43,7 @@ export function FleetPage() {
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void requestDemoRoute(stockPercent, controller.signal)
+      void requestDemoRoute(stockPercent, controller.signal, sampleAudits)
         .then((nextRoute) => {
           if (!controller.signal.aborted) setResult({ requestKey, route: nextRoute });
         })
@@ -53,7 +56,17 @@ export function FleetPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [requestKey, showDemo, stockPercent]);
+  }, [requestKey, showDemo, stockPercent, sampleAudits]);
+
+  /** Updates a matching simulated marker and requests a fresh plan from the API. */
+  function refreshDemoAudit(report: DexIngestResponse, sample: boolean): void {
+    const code = report.machine_code.trim().toUpperCase();
+    if (!sample || !DEMO_MACHINES.some((machine) => machine.machine_id === code)) return;
+
+    setSampleAudits((previous) => ({ ...previous, [code]: report }));
+    setShowDemo(true);
+    setRetry((value) => value + 1);
+  }
 
   const errorMessage = error instanceof ApiClientError
     ? error.statusCode === 501
@@ -113,7 +126,7 @@ export function FleetPage() {
         </div>
       )}
       <Suspense fallback={<LoadingState message={fleet.mapLoading} />}>
-        <ShahAlamMap showDemo={showDemo} orderedStops={orderedStops} />
+        <ShahAlamMap showDemo={showDemo} orderedStops={orderedStops} sampleAudits={sampleAudits} />
       </Suspense>
       {!showDemo && <p className="text-sm text-muted">{fleet.demoHint}</p>}
       {showDemo && !current && <LoadingState message={fleet.routeLoading} />}
@@ -125,6 +138,7 @@ export function FleetPage() {
         />
       )}
       {showDemo && route && <RouteSummaryPanel route={route} orderedStops={orderedStops} />}
+      <DexUploader onParsed={refreshDemoAudit} />
     </div>
   );
 }
