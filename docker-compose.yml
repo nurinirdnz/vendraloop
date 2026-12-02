@@ -1,12 +1,14 @@
 services:
   backend:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     env_file:
       - ./backend/.env.example
     environment:
       APP_ENV: development
       ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      MODEL_ARTIFACTS_DIR: /app/ml/artifacts
     ports:
       - "8000:8000"
     volumes:

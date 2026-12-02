@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.schemas.decision import ProductCategory, SlotInput
+from app.schemas.decision import ProductCategory, SlotInferenceMode, SlotInput
 
 # Explicit category-level daily unit priors (units/day) for cold-start fallback.
 # These are documented operational priors, not fitted ML parameters.
@@ -41,6 +41,7 @@ class QuantileForecast:
     p80: float
     p90: float
     censoring_adjusted: bool
+    slot_inference_mode: SlotInferenceMode = "cold_start_prior"
 
 
 def enforce_monotonic_quantiles(p50: float, p80: float, p90: float) -> tuple[float, float, float]:
