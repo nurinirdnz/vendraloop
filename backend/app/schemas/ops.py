@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -34,10 +34,12 @@ class DexIngestRequest(BaseModel):
 
     filename: str = Field(..., min_length=1, max_length=128)
     raw_content: str = Field(..., min_length=1, max_length=500_000)
+    machine_id: Optional[str] = Field(default=None, max_length=64)
+    persist: bool = False
 
 
 class RouteStopSignal(BaseModel):
-    """Minimal per-machine decision signal required by the route optimiser."""
+    """Per-machine decision and health signal consumed by the route optimiser."""
 
     machine_id: str = Field(..., min_length=1, max_length=64)
     lat: float = Field(..., ge=-90.0, le=90.0)
@@ -45,6 +47,10 @@ class RouteStopSignal(BaseModel):
     total_stockout_regret_rm: float = Field(..., ge=0.0)
     health_downtime_risk_rm: float = Field(default=0.0, ge=0.0)
     total_recommended_units: int = Field(..., ge=0)
+    machine_name: str = Field(default="Unnamed Machine", max_length=120)
+    recommended_spare_part: Optional[str] = Field(default=None, max_length=80)
+    sku_demands: dict[str, int] = Field(default_factory=dict)
+    unit_margin_by_sku_rm: dict[str, float] = Field(default_factory=dict)
 
 
 class RoutePlanRequest(BaseModel):
@@ -54,3 +60,113 @@ class RoutePlanRequest(BaseModel):
     depot_lng: float = Field(..., ge=-180.0, le=180.0)
     vehicle_capacity_units: int = Field(default=320, ge=1, le=5000)
     stops: list[RouteStopSignal] = Field(..., min_length=1, max_length=100)
+    warehouse_stock_by_sku: Optional[dict[str, int]] = None
+
+
+class ParsedDexSlot(BaseModel):
+    """Single slot record extracted from an EVA-DTS .DEX or CSV file."""
+
+    selection_code: str
+    sku_code: str
+    price_rm: float = Field(..., ge=0.0)
+    vends_since_reset: int = Field(..., ge=0)
+    estimated_stock: Optional[int] = Field(default=None, ge=0)
+
+
+class DetectedHealthFault(BaseModel):
+    """Rule-based equipment fault alert mapped to spare parts and RM risk."""
+
+    event_code: str
+    severity: Literal["watch", "warning", "critical"]
+    summary_en: str
+    summary_ms: str
+    recommended_spare_part: Optional[str] = None
+    estimated_repair_risk_rm: float = Field(default=0.0, ge=0.0)
+
+
+class DexIngestResponse(BaseModel):
+    """Structured result returned by POST /api/v1/ops/ingest/dex."""
+
+    machine_code: str
+    machine_name: str
+    file_format: Literal["dex", "csv"]
+    parsed_slots: list[ParsedDexSlot]
+    detected_faults: list[DetectedHealthFault]
+    warnings: list[str] = Field(default_factory=list)
+    persisted: bool = False
+
+
+class PlannedRouteStop(BaseModel):
+    """One ordered stop returned by the combined refill + repair route solver."""
+
+    sequence: int = Field(..., ge=1)
+    machine_id: str
+    machine_name: str
+    lat: float
+    lng: float
+    leg_km: float = Field(..., ge=0.0)
+    action_type: Literal["refill", "repair", "refill_and_repair"]
+    recommended_units: int = Field(..., ge=0)
+    allocated_units_by_sku: dict[str, int] = Field(default_factory=dict)
+    is_bundled_repair: bool = False
+    spare_parts: list[str] = Field(default_factory=list)
+    stockout_regret_rm: float = Field(..., ge=0.0)
+    health_downtime_risk_rm: float = Field(..., ge=0.0)
+
+
+class ScarcityShortage(BaseModel):
+    """Summary of warehouse stock shortage allocation for one SKU (Demo 3)."""
+
+    sku_code: str
+    requested: int = Field(..., ge=0)
+    available: int = Field(..., ge=0)
+    allocated_to_top_sites: list[str] = Field(default_factory=list)
+
+
+class RoutePlanResponse(BaseModel):
+    """Combined refill + repair route plan returned by POST /api/v1/ops/routes/plan."""
+
+    ordered_stops: list[PlannedRouteStop]
+    total_distance_km: float = Field(..., ge=0.0)
+    estimated_travel_cost_rm: float = Field(..., ge=0.0)
+    estimated_stop_cost_rm: float = Field(..., ge=0.0)
+    prevented_emergency_cost_rm: float = Field(..., ge=0.0)
+    scarcity_shortages: list[ScarcityShortage] = Field(default_factory=list)
+    approval_evaluation: ApprovalEvaluationResponse
+
+
+class ApprovalDecisionRequest(BaseModel):
+    """Owner 1-click Approve or Reject action for a Tier-2 operational plan."""
+
+    approval_id: str = Field(..., min_length=1, max_length=64)
+    decision: Literal["approved", "rejected"]
+    operator_note: Optional[str] = Field(default=None, max_length=300)
+
+
+class ApprovalDecisionResponse(BaseModel):
+    """Persisted approval decision result from POST /api/v1/ops/approvals/decide."""
+
+    approval_id: str
+    status: Literal["approved", "rejected"]
+    audit_logged: bool
+
+
+class BenchmarkPolicyRow(BaseModel):
+    """Simulated operational outcome for one policy in the 4-way Shah Alam benchmark."""
+
+    policy_name: str
+    visits: int = Field(..., ge=0)
+    total_distance_km: float = Field(..., ge=0.0)
+    missed_sales_rm: float = Field(..., ge=0.0)
+    emergency_repairs: int = Field(..., ge=0)
+    total_cost_rm: float = Field(..., ge=0.0)
+    automated_tasks_pct: float = Field(..., ge=0.0, le=100.0)
+
+
+class FleetBenchmarkResponse(BaseModel):
+    """Explicitly labelled simulated 4-way Shah Alam fleet comparison (P1)."""
+
+    provenance: Literal["simulated_shah_alam_benchmark"] = "simulated_shah_alam_benchmark"
+    disclaimer_en: str
+    disclaimer_ms: str
+    policies: list[BenchmarkPolicyRow]

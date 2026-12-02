@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
@@ -13,7 +14,8 @@ ProductCategory = Literal[
     "fresh_chilled",
 ]
 
-InferenceMode = Literal["cold_start_prior", "calibrated_quantile_lgbm"]
+SlotInferenceMode = Literal["cold_start_prior", "calibrated_quantile_lgbm"]
+InferenceMode = Literal["cold_start_prior", "hybrid", "calibrated_quantile_lgbm"]
 VisitUrgency = Literal["low", "moderate", "high", "critical"]
 
 
@@ -21,8 +23,8 @@ class SlotInput(BaseModel):
     """Current inventory and unit-economic snapshot for one machine slot.
 
     Prices and costs are expressed in Malaysian Ringgit (RM). `history_days`
-    controls whether the slot qualifies for trained ML inference or falls back
-    to the Empirical-Bayes cold-start prior.
+    and `recent_daily_sales` control whether the slot qualifies for trained ML
+    inference or falls back to the Empirical-Bayes cold-start prior.
     """
 
     sku_code: str = Field(..., min_length=1, max_length=64)
@@ -54,6 +56,11 @@ class SlotInput(BaseModel):
         le=100.0,
         description="Explicit per-unit holding/spoilage cost (RM). Uses configured ratio if omitted.",
     )
+    recent_daily_sales: Optional[list[float]] = Field(
+        default=None,
+        max_length=14,
+        description="Optional recent daily unit sales ordered oldest-to-newest (up to 14 days).",
+    )
 
     @model_validator(mode="after")
     def validate_stock_and_economics(self) -> "SlotInput":
@@ -75,6 +82,15 @@ class MachineDecisionRequest(BaseModel):
         description="Planning horizon in days for stockout risk and restock sizing.",
     )
     slots: list[SlotInput] = Field(..., min_length=1, max_length=80)
+    owner_id: Optional[str] = Field(
+        default=None,
+        max_length=64,
+        description="Optional Supabase auth user UUID for RLS-scoped prediction logging.",
+    )
+    reference_date: Optional[date] = Field(
+        default=None,
+        description="Optional YYYY-MM-DD reference date for deterministic forecasting and tests.",
+    )
 
 
 class SlotDecision(BaseModel):
@@ -104,6 +120,7 @@ class SlotDecision(BaseModel):
     recommended_restock_qty: int = Field(..., ge=0)
     days_to_stockout: float = Field(..., ge=0.0)
     censoring_adjusted: bool
+    slot_inference_mode: SlotInferenceMode = "cold_start_prior"
 
 
 class MachineDecisionSignal(BaseModel):
@@ -139,3 +156,57 @@ class MonitoringSummary(BaseModel):
     avg_latency_ms: float
     actuals_backfilled_count: int
     live_mae_units: Optional[float] = None
+
+
+class PolicyMetricSummary(BaseModel):
+    """Chronological holdout accuracy metrics for one forecasting model or baseline."""
+
+    mae: float = Field(..., ge=0.0)
+    rmse: float = Field(..., ge=0.0)
+    wape: float = Field(..., ge=0.0)
+    pinball_p80: Optional[float] = Field(default=None, ge=0.0)
+    pinball_p90: Optional[float] = Field(default=None, ge=0.0)
+    empirical_coverage_p80: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    empirical_coverage_p90: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+
+
+class CounterfactualReplayRow(BaseModel):
+    """Simulated holdout inventory replay outcome for one replenishment policy."""
+
+    policy_name: str
+    visits_triggered: int = Field(..., ge=0)
+    total_missed_units: float = Field(..., ge=0.0)
+    stockout_days: int = Field(..., ge=0)
+    simulated_total_cost_rm: float = Field(..., ge=0.0)
+
+
+class EvaluationReportResponse(BaseModel):
+    """Verified offline holdout metrics and counterfactual replay summary."""
+
+    status: Literal["ready", "not_trained"]
+    provenance: dict[str, str]
+    split_dates: dict[str, str] = Field(default_factory=dict)
+    baselines: dict[str, PolicyMetricSummary] = Field(default_factory=dict)
+    model_metrics: Optional[PolicyMetricSummary] = None
+    counterfactual_replay: list[CounterfactualReplayRow] = Field(default_factory=list)
+    caveats: list[str] = Field(default_factory=list)
+
+
+class ForecastSeriesPoint(BaseModel):
+    """Single calendar-day point comparing observed sales, Naive MA-7, and VendraLoop."""
+
+    date: str
+    actual_units: float = Field(..., ge=0.0)
+    naive_ma7: float = Field(..., ge=0.0)
+    vendraloop_p50: float = Field(..., ge=0.0)
+    vendraloop_p90: float = Field(..., ge=0.0)
+    empty_earlier_flag: bool = False
+
+
+class ForecastSeriesResponse(BaseModel):
+    """Time-series comparison payload rendered on the Insights dashboard (Demo 1)."""
+
+    machine_id: str
+    sku_code: str
+    is_sample: bool = True
+    points: list[ForecastSeriesPoint]

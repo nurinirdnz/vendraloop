@@ -63,4 +63,29 @@
   - Pure-Python Haversine + Nearest-Neighbor + 2-Opt + Detour-Bundling + Scarcity solver (`route_optimizer.py`).
   - Tier 1 auto (`<= RM 350`) vs. Tier 2 owner approval (`approval_policy.py` + `ops_repo.py`).
 
+---
+
+## 5. Software Engineering Standards (Mandatory Across All Code)
+
+**Primary rule:** Make the smallest clear, correct, and maintainable change that fully satisfies the requirement.
+
+- **Core Principles:**
+  - **KISS:** Prefer simple, readable control flow over clever tricks or unnecessary layers.
+  - **YAGNI:** Build confirmed requirements only—no speculative frameworks or extra infrastructure.
+  - **DRY:** Reuse genuinely shared logic; avoid premature abstractions that hurt readability.
+  - **SOLID & Separation of Concerns:** Keep API routing thin; separate business rules, DB persistence, offline ML training, live inference, and UI presentation.
+- **Inspect Before Changing:** Never assume how code works from filenames. Read target files, callers, schemas, and tests first; never rewrite working code just for style or edit another teammate's owned files uncoordinated.
+- **Clean Code & Documentation:**
+  - Use explicit types/return types (no `any` or `Any`), named constants instead of magic numbers (document units: `units/day`, `days`, `RM`), early returns, and zero dead code or `console.log`.
+  - Add a short, useful docstring or JSDoc comment on every public/exported function, class, React component, API endpoint, and non-trivial helper (covering purpose, non-obvious inputs/units, output, side effects, and assumptions).
+- **Security & Error Handling:**
+  - Validate all external input at system boundaries (Pydantic on server, validation on client); enforce auth & Supabase RLS on server/DB, never only in the UI.
+  - Return friendly bilingual user-safe error envelopes—never expose stack traces, secrets, file paths, or tokens in responses or logs.
+- **Plain-Language Owner Copy (EN & BM):**
+  - Write for busy non-technical vending owners (*Stock, Restock, Next visit, Needs attention, Saved, RM 25*). Avoid internal ML/dev jargon in UI text; use specific action buttons (*Save changes*, *Approve order*, *Share to WhatsApp*).
+  - Handle all 4 UI states honestly (`loading`, `empty`, `error`, `success`); never claim an action succeeded until confirmed.
+- **Testing & Verification Workflow (`Inspect → Plan → Implement → Verify → Report`):**
+  - Add/update tests for normal, boundary, and invalid cases (`pytest -v` for backend; `npm run typecheck`, `lint`, `test`, `build` for frontend).
+  - Never weaken/delete tests to make them pass, and never claim a check passed unless actually executed.
+
 For full diagrams, API contracts, and the 3 Shah Alam demo flows, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
