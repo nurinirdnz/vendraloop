@@ -293,3 +293,25 @@ def test_build_temporal_feature_row_handles_missing_recent_sales_cleanly() -> No
     assert row[1] == 3.5  # lag_7d
     assert row[2] == 3.5  # rolling_mean_7d
     assert row[3] == 0.0  # rolling_std_7d
+
+
+def test_evaluation_api_matches_evaluation_report_json_exactly() -> None:
+    """GET /api/v1/decision/evaluation returns the exact verified numbers from disk."""
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    artifacts_dir = _REPO_ROOT / "ml" / "artifacts"
+    disk_report = json.loads((artifacts_dir / "evaluation_report.json").read_text(encoding="utf-8"))
+    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir))
+    with TestClient(create_app(settings_override=settings)) as local_client:
+        resp = local_client.get("/api/v1/decision/evaluation")
+        assert resp.status_code == 200
+        api_report = resp.json()
+
+    assert api_report["model_metrics"] == disk_report["model_metrics"]
+    assert api_report["baselines"] == disk_report["baselines"]
+    assert api_report["counterfactual_replay"] == disk_report["counterfactual_replay"]
+    assert api_report["split_dates"] == disk_report["split_dates"]
