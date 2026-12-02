@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError, apiRequest } from "./api";
+import { ApiClientError, apiRequest, submitApprovalDecision } from "./api";
 
 describe("Centralised API client", () => {
   afterEach(() => {
@@ -56,5 +56,21 @@ describe("Centralised API client", () => {
         baseUrl: "http://localhost:8000",
       }),
     ).rejects.toBeInstanceOf(ApiClientError);
+  });
+
+  it("sends the authenticated approval decision to the documented endpoint", async () => {
+    const response = { approval_id: "pending-order", status: "approved", audit_logged: true };
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(response));
+    const decision = { approval_id: "pending-order", decision: "approved" } as const;
+
+    await expect(submitApprovalDecision(decision, "test-token")).resolves.toEqual(response);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/v1\/ops\/approvals\/decide$/),
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+        body: JSON.stringify(decision),
+      }),
+    );
   });
 });

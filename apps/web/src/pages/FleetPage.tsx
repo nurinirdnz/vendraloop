@@ -3,6 +3,7 @@ import { Card } from "../components/Card";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
+import { ApprovalInbox } from "../features/approvals/ApprovalInbox";
 import { DexUploader } from "../features/dex/DexUploader";
 import { DEMO_MACHINES } from "../features/fleet/demoFleet";
 import { RouteSummaryPanel } from "../features/fleet/RouteSummaryPanel";
@@ -28,6 +29,7 @@ export function FleetPage() {
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<PlanResult | null>(null);
   const [sampleAudits, setSampleAudits] = useState<Record<string, DexIngestResponse>>({});
+  const [approvalRefreshKey, setApprovalRefreshKey] = useState(0);
 
   const requestKey = `${stockPercent}-${retry}`;
   const current = result?.requestKey === requestKey ? result : null;
@@ -45,7 +47,9 @@ export function FleetPage() {
     const timer = window.setTimeout(() => {
       void requestDemoRoute(stockPercent, controller.signal, sampleAudits)
         .then((nextRoute) => {
-          if (!controller.signal.aborted) setResult({ requestKey, route: nextRoute });
+          if (controller.signal.aborted) return;
+          setResult({ requestKey, route: nextRoute });
+          setApprovalRefreshKey((value) => value + 1);
         })
         .catch((nextError: unknown) => {
           if (!controller.signal.aborted) setResult({ requestKey, error: nextError });
@@ -139,6 +143,7 @@ export function FleetPage() {
       )}
       {showDemo && route && <RouteSummaryPanel route={route} orderedStops={orderedStops} />}
       <DexUploader onParsed={refreshDemoAudit} />
+      <ApprovalInbox refreshKey={approvalRefreshKey} />
     </div>
   );
 }

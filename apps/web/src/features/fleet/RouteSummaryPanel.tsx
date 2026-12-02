@@ -32,6 +32,18 @@ export function RouteSummaryPanel({ route, orderedStops }: RouteSummaryPanelProp
           <p className="mt-2 leading-relaxed">
             {language === "ms" ? approval.owner_summary_ms : approval.owner_summary_en}
           </p>
+          <a
+            href="#approval-inbox"
+            className="mt-2 inline-flex min-h-11 items-center font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {t.approvals.openInbox}
+          </a>
+        </div>
+      )}
+      {approval.tier === "tier_1_auto" && approval.auto_approved && (
+        <div className="space-y-2 rounded-lg border border-primary/25 bg-primary-soft p-3 text-sm">
+          <StatusBadge tone="success" label={t.approvals.autoApproved} />
+          <p>{language === "ms" ? approval.owner_summary_ms : approval.owner_summary_en}</p>
         </div>
       )}
       <dl className="grid gap-3 sm:grid-cols-3">

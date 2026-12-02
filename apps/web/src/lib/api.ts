@@ -1,6 +1,8 @@
 import { getFrontendEnv } from "./env";
 import type {
   ApiErrorBody,
+  ApprovalDecisionRequest,
+  ApprovalDecisionResponse,
   DexIngestResponse,
   HealthResponse,
   MachineDecisionRequest,
@@ -33,6 +35,7 @@ interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   baseUrl?: string;
+  accessToken?: string;
 }
 
 /**
@@ -46,12 +49,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   const onExternalAbort = (): void => controller.abort();
   options.signal?.addEventListener("abort", onExternalAbort);
+  if (options.signal?.aborted) onExternalAbort();
 
   try {
     const response = await fetch(`${baseUrl}${path}`, {
       method: options.method ?? "GET",
       headers: {
         "Content-Type": "application/json",
+        ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
@@ -129,6 +134,20 @@ export function ingestDexFile(
   return apiRequest<DexIngestResponse>("/api/v1/ops/ingest/dex", {
     method: "POST",
     body: { filename, raw_content: rawContent, persist: false },
+    signal,
+  });
+}
+
+/** Sends an explicit owner decision to the server, which persists it and appends the audit entry. */
+export function submitApprovalDecision(
+  payload: ApprovalDecisionRequest,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApprovalDecisionResponse> {
+  return apiRequest<ApprovalDecisionResponse>("/api/v1/ops/approvals/decide", {
+    method: "POST",
+    body: payload,
+    accessToken,
     signal,
   });
 }
