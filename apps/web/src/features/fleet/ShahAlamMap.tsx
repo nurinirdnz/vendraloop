@@ -4,7 +4,8 @@ import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-
 import "leaflet/dist/leaflet.css";
 import { StatusBadge, type BadgeTone } from "../../components/StatusBadge";
 import { useLanguage } from "../../i18n/LanguageContext";
-import type { PlannedRouteStop } from "../../types/api";
+import type { DexIngestResponse, PlannedRouteStop } from "../../types/api";
+import { AuditDetails } from "../dex/AuditDetails";
 import { DEMO_MACHINES, DEPOT, SHAH_ALAM_CENTER, SPARKLING_WATER_SKU } from "./demoFleet";
 
 const DEPOT_POSITION: LatLngTuple = [DEPOT.lat, DEPOT.lng];
@@ -32,10 +33,11 @@ function FleetViewport({ showDemo }: { showDemo: boolean }) {
   return null;
 }
 
-/** Uses text nodes for marker labels and offsets the depot pin beside machine 20. */
-function makePin(label: string, tone: BadgeTone, offset = 0) {
+/** Builds a text-based pin, with a ring for audited machines and an optional depot offset. */
+function makePin(label: string, tone: BadgeTone, offset = 0, audited = false) {
   const pin = document.createElement("span");
   pin.className = `grid h-7 w-7 place-items-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-sm ${MARKER_COLORS[tone]}`;
+  if (audited) pin.classList.add("ring-2", "ring-primary", "ring-offset-2");
   pin.textContent = label;
 
   return divIcon({
@@ -50,10 +52,11 @@ function makePin(label: string, tone: BadgeTone, offset = 0) {
 interface ShahAlamMapProps {
   showDemo: boolean;
   orderedStops: readonly PlannedRouteStop[];
+  sampleAudits?: Readonly<Record<string, DexIngestResponse>>;
 }
 
 /** Shows the sample machine locations and traces the API's stop order on Leaflet. */
-export function ShahAlamMap({ showDemo, orderedStops }: ShahAlamMapProps) {
+export function ShahAlamMap({ showDemo, orderedStops, sampleAudits }: ShahAlamMapProps) {
   const { t } = useLanguage();
   const fleet = t.fleet;
   const stopsByMachine = new Map(orderedStops.map((stop) => [stop.machine_id, stop]));
@@ -87,7 +90,9 @@ export function ShahAlamMap({ showDemo, orderedStops }: ShahAlamMapProps) {
         )}
         {showDemo && DEMO_MACHINES.map((machine) => {
           const stop = stopsByMachine.get(machine.machine_id);
-          const needsRepair = stop?.action_type === "repair" || (!stop && !!machine.recommended_spare_part);
+          const audit = sampleAudits?.[machine.machine_id];
+          const needsRepair = stop?.action_type === "repair"
+            || (audit ? audit.detected_faults.length > 0 : !stop && !!machine.recommended_spare_part);
           const needsRefill = stop?.action_type === "refill" || machine.total_recommended_units > 0;
           const status: { tone: BadgeTone; label: string } = stop?.is_bundled_repair || stop?.action_type === "refill_and_repair"
             ? { tone: "warning", label: fleet.bundled }
@@ -97,18 +102,27 @@ export function ShahAlamMap({ showDemo, orderedStops }: ShahAlamMapProps) {
                 ? { tone: "success", label: fleet.refill }
                 : { tone: "neutral", label: fleet.healthy };
           const label = `${machine.machine_name} #${machine.machine_id.slice(-2)}`;
+          const pinTitle = `${label} · ${status.label}${audit ? ` · ${t.dex.auditUpdated}` : ""}`;
 
           return (
             <Marker
-              key={`${machine.machine_id}-${status.label}`}
+              key={pinTitle}
               position={[machine.lat, machine.lng]}
-              icon={makePin(machine.machine_id.slice(-2), status.tone)}
-              title={`${label} · ${status.label}`}
+              icon={makePin(machine.machine_id.slice(-2), status.tone, 0, Boolean(audit))}
+              title={pinTitle}
             >
-              <Popup>
+              <Popup maxHeight={audit ? 240 : undefined}>
                 <strong className="block pb-2">{label}</strong>
                 <StatusBadge tone={status.tone} label={status.label} />
-                {stop?.spare_parts.map((part) => (
+                {audit && (
+                  <div className="mt-2" data-sample="true">
+                    <p className="font-semibold">{t.dex.auditUpdated}</p>
+                    <AuditDetails report={audit} compact />
+                  </div>
+                )}
+                {stop?.spare_parts.filter((part) => !audit?.detected_faults.some(
+                  (fault) => fault.recommended_spare_part === part,
+                )).map((part) => (
                   <span key={part} className="mt-2 block font-medium">{part}</span>
                 ))}
                 {stop?.allocated_units_by_sku[SPARKLING_WATER_SKU] !== undefined && (

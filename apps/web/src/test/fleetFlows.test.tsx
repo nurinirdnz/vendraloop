@@ -2,12 +2,16 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Browser, Map as LeafletMap } from "leaflet";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DexUploader } from "../features/dex/DexUploader";
+import { SAMPLE_AUDITS } from "../features/dex/sampleAudits";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { FleetPage } from "../pages/FleetPage";
-import type { RoutePlanResponse } from "../types/api";
+import type { DexIngestResponse, RoutePlanResponse } from "../types/api";
 
 vi.mock("../features/fleet/ShahAlamMap", () => ({
-  ShahAlamMap: () => null,
+  ShahAlamMap: ({ sampleAudits }: { sampleAudits?: Record<string, DexIngestResponse> }) => (
+    <div aria-label="Map audit snapshot">{Object.keys(sampleAudits ?? {}).join(", ")}</div>
+  ),
 }));
 
 const ROUTE: RoutePlanResponse = {
@@ -40,6 +44,42 @@ const ROUTE: RoutePlanResponse = {
     owner_summary_en: "Routine refill and repair.",
     owner_summary_ms: "Isi semula dan pembaikan rutin.",
   },
+};
+
+const COOLING_AUDIT: DexIngestResponse = {
+  machine_code: "VM-08",
+  machine_name: "Hospital Shah Alam Main Lobby",
+  file_format: "dex",
+  parsed_slots: [{
+    selection_code: "102",
+    sku_code: "SKU-SPARKLING",
+    price_rm: 3.5,
+    vends_since_reset: 11,
+    estimated_stock: 9,
+  }],
+  detected_faults: [{
+    event_code: "COMPRESSOR_TEMP_DRIFT",
+    severity: "warning",
+    summary_en: "The cooling temperature has increased.",
+    summary_ms: "Suhu mesin telah meningkat.",
+    recommended_spare_part: "1x RELAY-C12",
+    estimated_repair_risk_rm: 280,
+  }],
+  warnings: [],
+  persisted: false,
+};
+
+const STOCKOUT_AUDIT: DexIngestResponse = {
+  ...COOLING_AUDIT,
+  machine_code: "VM-04",
+  machine_name: "UiTM FSKM Computing Block",
+  detected_faults: [{
+    event_code: "COIL_101_VEND_JAM",
+    severity: "warning",
+    summary_en: "Slot 101 jammed.",
+    summary_ms: "Slot 101 tersekat.",
+    estimated_repair_risk_rm: 85,
+  }],
 };
 
 /** Mounts the Fleet screen with the project's real language provider and API client. */
@@ -136,7 +176,7 @@ describe("VEN-17 demo route", () => {
     const remove = vi.spyOn(LeafletMap.prototype, "remove");
 
     try {
-      const { container, unmount } = render(
+      const { container, rerender, unmount } = render(
         <LanguageProvider>
           <ShahAlamMap showDemo orderedStops={ROUTE.ordered_stops} />
         </LanguageProvider>,
@@ -145,10 +185,109 @@ describe("VEN-17 demo route", () => {
       expect(screen.getByTitle(/Hospital Shah Alam Lobby #08 · Refill \+ Repair Bundled/)).toBeInTheDocument();
       expect(container.querySelector(".leaflet-overlay-pane svg path")).not.toBeNull();
 
+      rerender(
+        <LanguageProvider>
+          <ShahAlamMap showDemo orderedStops={ROUTE.ordered_stops} sampleAudits={{ "VM-08": COOLING_AUDIT }} />
+        </LanguageProvider>,
+      );
+      fireEvent.click(screen.getByTitle(/Hospital Shah Alam Lobby #08 .*Sample audit loaded/));
+      const popup = container.querySelector(".leaflet-popup-content");
+      expect(popup).toHaveTextContent("Stock: 9");
+      expect(popup).toHaveTextContent("1x RELAY-C12");
+
       unmount();
       expect(remove).toHaveBeenCalledOnce();
     } finally {
       Object.defineProperty(Browser, "svg", { value: svg });
     }
+  });
+});
+
+describe("VEN-23 machine audits", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("uploads both sample fixtures and refreshes the matching demo machines", async () => {
+    const uploadBodies: { filename: string; raw_content: string; persist: boolean }[] = [];
+    const plannedBodies: { stops: { machine_id: string; health_downtime_risk_rm: number }[] }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/ops/ingest/dex")) {
+        const body = JSON.parse(String(init?.body)) as (typeof uploadBodies)[number];
+        uploadBodies.push(body);
+        return Response.json(body.filename === SAMPLE_AUDITS[0].filename ? STOCKOUT_AUDIT : COOLING_AUDIT);
+      }
+      plannedBodies.push(JSON.parse(String(init?.body)));
+      return Response.json(ROUTE);
+    });
+    const user = userEvent.setup();
+    renderFleet();
+
+    const stockout = screen.getByRole("button", { name: /load sample.*uitm fskm/i });
+    const cooling = screen.getByRole("button", { name: /load sample.*hospital shah alam/i });
+    expect(stockout).toHaveAttribute("data-sample", "true");
+    await user.click(stockout);
+    expect(await screen.findByText("COIL_101_VEND_JAM")).toBeInTheDocument();
+    expect(screen.getByLabelText("Map audit snapshot")).toHaveTextContent("VM-04");
+    await waitFor(() => expect(plannedBodies[0]?.stops).toContainEqual(expect.objectContaining({
+      machine_id: "VM-04",
+      health_downtime_risk_rm: 85,
+    })));
+
+    cooling.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("COMPRESSOR_TEMP_DRIFT")).toBeInTheDocument();
+    expect(screen.getByText(/stock: 9 · price:/i)).toHaveTextContent(/3\.50/);
+    expect(screen.getAllByText("1x RELAY-C12").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Map audit snapshot")).toHaveTextContent("VM-04, VM-08");
+    expect(uploadBodies).toEqual(SAMPLE_AUDITS.map((file) => ({
+      filename: file.filename,
+      raw_content: file.content,
+      persist: false,
+    })));
+  });
+
+  it("recognises a dropped Windows copy of a sample and keeps a regular CSV as a preview", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json(STOCKOUT_AUDIT))
+      .mockResolvedValueOnce(Response.json({ ...STOCKOUT_AUDIT, file_format: "csv", detected_faults: [] }));
+    const parsed = vi.fn();
+    render(<LanguageProvider><DexUploader onParsed={parsed} /></LanguageProvider>);
+    const dropZone = screen.getByText(/or drop one/i).closest("[data-dragging]");
+    if (!dropZone) throw new Error("Missing file drop zone");
+
+    const windowsSample = SAMPLE_AUDITS[0].content.replace(/\r?\n/g, "\r\n");
+    fireEvent.drop(dropZone, { dataTransfer: { files: [new File([windowsSample], "audit.txt")] } });
+    expect(await screen.findByText("COIL_101_VEND_JAM")).toBeInTheDocument();
+    expect(parsed).toHaveBeenLastCalledWith(STOCKOUT_AUDIT, true);
+
+    const contents = "machine_id,sku_code,sale_date,units_sold,revenue_rm\nVM-04,SKU-ICED-COFFEE,2026-11-24,6,27.00\n";
+    const input = screen.getByLabelText("Choose a file");
+    const user = userEvent.setup();
+    await user.upload(input, new File([contents], "audit.csv", { type: "text/csv" }));
+    expect(await screen.findByText("Audit preview")).toBeInTheDocument();
+    expect(parsed).toHaveBeenLastCalledWith(expect.objectContaining({ file_format: "csv" }), false);
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).raw_content).toBe(contents);
+  });
+
+  it("rejects oversized files and shows a Bahasa Melayu message for rejected or unavailable parsing", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({}, { status: 422 }))
+      .mockResolvedValueOnce(Response.json({}, { status: 501 }));
+    const parsed = vi.fn();
+    render(<LanguageProvider initialLanguage="ms"><DexUploader onParsed={parsed} /></LanguageProvider>);
+    const input = screen.getByLabelText("Pilih fail");
+    const user = userEvent.setup();
+
+    await user.upload(input, new File([new Uint8Array(500_001)], "large.dex"));
+    expect(screen.getByRole("alert")).toHaveTextContent(/melebihi 500 KB/i);
+    expect(fetch).not.toHaveBeenCalled();
+
+    await user.upload(input, new File(["bad audit"], "malformed.dex"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/fail ini tidak dapat dibaca/i);
+
+    await user.click(screen.getByRole("button", { name: /muatkan contoh.*uitm fskm/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/pembaca fail audit belum tersedia/i);
+    expect(parsed).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { getFrontendEnv } from "./env";
 import type {
   ApiErrorBody,
+  DexIngestResponse,
   HealthResponse,
   MachineDecisionRequest,
   MachineDecisionSignal,
@@ -115,6 +116,19 @@ export function fetchDecisionRecommendation(
   return apiRequest<MachineDecisionSignal>("/api/v1/decision/recommend", {
     method: "POST",
     body: payload,
+    signal,
+  });
+}
+
+/** Parses an audit preview without persisting it to a machine account. */
+export function ingestDexFile(
+  filename: string,
+  rawContent: string,
+  signal?: AbortSignal,
+): Promise<DexIngestResponse> {
+  return apiRequest<DexIngestResponse>("/api/v1/ops/ingest/dex", {
+    method: "POST",
+    body: { filename, raw_content: rawContent, persist: false },
     signal,
   });
 }
