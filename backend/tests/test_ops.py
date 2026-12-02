@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from app.core.auth import get_current_owner_id, get_optional_owner_id
 from app.core.config import Settings
 from app.core.errors import register_exception_handlers
+from app.ops.health_rules import evaluate_machine_health
 
 
 def _build_auth_test_app(
@@ -134,3 +135,75 @@ def test_optional_owner_id_allows_anonymous_and_rejects_bad_token() -> None:
     assert anon_resp.json() == {"owner_id": None}
     assert bad_resp.status_code == 401
     assert bad_resp.json()["error"]["code"] == "UNAUTHORIZED"
+
+
+def test_health_rules_cooling_drift_hospital_shah_alam_08() -> None:
+    """Demo 2: 4.2C -> 7.4C cooling drift on Hospital Shah Alam #08 maps to warning + RELAY-C12 + RM 280."""
+    result = evaluate_machine_health(
+        fault_codes=["COMPRESSOR_TEMP_DRIFT"],
+        previous_temp_c=4.2,
+        current_temp_c=7.4,
+        machine_label="Hospital Shah Alam #08",
+    )
+
+    assert result.is_rule_based is True
+    assert result.severity == "warning"
+    assert result.recommended_spare_part == "1x RELAY-C12"
+    assert result.health_downtime_risk_rm == 280.0
+    assert "RULE_COOLING_DRIFT" in result.triggered_rules
+    assert "Hospital Shah Alam #08" in result.explanation_en
+    assert "Hospital Shah Alam #08" in result.explanation_ms
+    assert "rule-based" in result.explanation_en.lower()
+    assert "peraturan" in result.explanation_ms.lower()
+
+
+def test_health_rules_critical_cooling_threshold() -> None:
+    """Temperature >= 8.0C escalates severity to critical while retaining RELAY-C12 and RM 280 risk."""
+    result = evaluate_machine_health(
+        previous_temp_c=4.5,
+        current_temp_c=8.3,
+    )
+
+    assert result.is_rule_based is True
+    assert result.severity == "critical"
+    assert result.recommended_spare_part == "1x RELAY-C12"
+    assert result.health_downtime_risk_rm == 280.0
+
+
+def test_health_rules_repeated_coil_jam_and_payment_glitch() -> None:
+    """Repeated COIL_101_VEND_JAM (>= 2) maps to COIL-MOTOR-101 + RM 85, and QR glitch adds RM 120."""
+    coil_only = evaluate_machine_health(
+        fault_codes=["COIL_101_VEND_JAM", "COIL_101_VEND_JAM"],
+    )
+    assert coil_only.severity == "warning"
+    assert coil_only.recommended_spare_part == "1x COIL-MOTOR-101"
+    assert coil_only.health_downtime_risk_rm == 85.0
+
+    combined = evaluate_machine_health(
+        fault_codes=["COIL_101_VEND_JAM", "COIL_101_VEND_JAM", "QR_PAYMENT_TIMEOUT"],
+    )
+    assert combined.severity == "warning"
+    assert combined.health_downtime_risk_rm == 205.0
+    assert combined.spare_parts == ["1x COIL-MOTOR-101", "1x PAYMENT-HARNESS-QR"]
+
+
+def test_health_rules_unknown_fault_code_graceful_handling() -> None:
+    """Unknown .DEX fault codes never crash and fall back to watch severity."""
+    result = evaluate_machine_health(fault_codes=["VENDOR_CUSTOM_XYZ_999"])
+
+    assert result.is_rule_based is True
+    assert result.severity == "watch"
+    assert result.health_downtime_risk_rm == 50.0
+    assert result.recommended_spare_part is None
+    assert "VENDOR_CUSTOM_XYZ_999" in result.explanation_en
+    assert "VENDOR_CUSTOM_XYZ_999" in result.explanation_ms
+
+
+def test_health_rules_healthy_baseline() -> None:
+    """Normal temperature and zero fault codes return healthy with RM 0.0 risk."""
+    result = evaluate_machine_health(previous_temp_c=4.0, current_temp_c=4.3, fault_codes=[])
+
+    assert result.is_rule_based is True
+    assert result.severity == "healthy"
+    assert result.health_downtime_risk_rm == 0.0
+    assert result.recommended_spare_part is None
