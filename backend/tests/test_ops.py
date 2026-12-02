@@ -1,0 +1,136 @@
+"""Unit and API tests for VendraLoop operational modules and JWT auth."""
+
+from __future__ import annotations
+
+import logging
+from typing import Callable
+from uuid import uuid4
+
+import httpx
+import pytest
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+
+from app.core.auth import get_current_owner_id, get_optional_owner_id
+from app.core.config import Settings
+from app.core.errors import register_exception_handlers
+
+
+def _build_auth_test_app(
+    mock_handler: Callable[[httpx.Request], httpx.Response],
+) -> FastAPI:
+    """Create a minimal FastAPI app wired with bilingual error handlers and mock HTTP."""
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.state.settings = Settings(
+        app_env="test",
+        supabase_url="https://example.supabase.co",
+        supabase_service_role_key="test-service-role-key",
+    )
+    transport = httpx.MockTransport(mock_handler)
+    app.state.auth_http_client = httpx.AsyncClient(transport=transport)
+
+    @app.post("/test/protected-write")
+    async def protected_write(owner_id: str = Depends(get_current_owner_id)) -> dict[str, str]:
+        return {"owner_id": owner_id}
+
+    @app.post("/test/optional-preview")
+    async def optional_preview(
+        owner_id: str | None = Depends(get_optional_owner_id),
+    ) -> dict[str, str | None]:
+        return {"owner_id": owner_id}
+
+    return app
+
+
+def test_valid_supabase_jwt_resolves_owner_uuid(caplog: pytest.LogCaptureFixture) -> None:
+    """Valid Bearer JWT resolves exact user UUID and never logs the token."""
+    expected_owner_id = str(uuid4())
+    secret_token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.valid_secret_payload.sig"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/auth/v1/user"
+        assert request.headers.get("Authorization") == f"Bearer {secret_token}"
+        assert request.headers.get("apikey") == "test-service-role-key"
+        return httpx.Response(200, json={"id": expected_owner_id, "email": "owner@example.my"})
+
+    app = _build_auth_test_app(handler)
+    with caplog.at_level(logging.DEBUG), TestClient(app) as client:
+        response = client.post(
+            "/test/protected-write",
+            headers={"Authorization": f"Bearer {secret_token}"},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"owner_id": expected_owner_id}
+    assert secret_token not in caplog.text
+    assert "test-service-role-key" not in caplog.text
+
+
+def test_expired_or_invalid_jwt_returns_bilingual_401(caplog: pytest.LogCaptureFixture) -> None:
+    """Expired or invalid Supabase JWT returns HTTP 401 with EN/BM messages and zero token logs."""
+    expired_token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.expired_payload.sig"
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "invalid_grant", "msg": "Token expired"})
+
+    app = _build_auth_test_app(handler)
+    with caplog.at_level(logging.DEBUG), TestClient(app) as client:
+        response = client.post(
+            "/test/protected-write",
+            headers={"Authorization": f"Bearer {expired_token}"},
+        )
+
+    assert response.status_code == 401
+    body = response.json()
+    assert body["error"]["code"] == "UNAUTHORIZED"
+    assert body["error"]["message"]
+    assert body["error"]["message_ms"]
+    assert expired_token not in caplog.text
+    assert expired_token not in response.text
+
+
+def test_missing_or_malformed_authorization_header_returns_401() -> None:
+    """Missing or malformed Authorization header on protected route returns HTTP 401."""
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        pytest.fail("Upstream Supabase Auth should not be called for malformed headers")
+
+    app = _build_auth_test_app(handler)
+    with TestClient(app) as client:
+        missing_resp = client.post("/test/protected-write")
+        malformed_resp = client.post(
+            "/test/protected-write",
+            headers={"Authorization": "Basic abc123"},
+        )
+        empty_bearer_resp = client.post(
+            "/test/protected-write",
+            headers={"Authorization": "Bearer   "},
+        )
+
+    for resp in (missing_resp, malformed_resp, empty_bearer_resp):
+        assert resp.status_code == 401
+        err = resp.json()["error"]
+        assert err["code"] == "UNAUTHORIZED"
+        assert err["message"]
+        assert err["message_ms"]
+
+
+def test_optional_owner_id_allows_anonymous_and_rejects_bad_token() -> None:
+    """Optional auth returns None when header is omitted, but rejects invalid tokens with 401."""
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"msg": "Invalid JWT"})
+
+    app = _build_auth_test_app(handler)
+    with TestClient(app) as client:
+        anon_resp = client.post("/test/optional-preview")
+        bad_resp = client.post(
+            "/test/optional-preview",
+            headers={"Authorization": "Bearer bad.token.value"},
+        )
+
+    assert anon_resp.status_code == 200
+    assert anon_resp.json() == {"owner_id": None}
+    assert bad_resp.status_code == 401
+    assert bad_resp.json()["error"]["code"] == "UNAUTHORIZED"
