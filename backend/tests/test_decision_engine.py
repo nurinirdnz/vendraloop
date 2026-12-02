@@ -6,10 +6,15 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app.decision_engine.cold_start import estimate_cold_start_quantiles
+from app.core.config import Settings
+from app.decision_engine.cold_start import QuantileForecast, estimate_cold_start_quantiles
+from app.decision_engine.predictor import DecisionPredictor
 from app.decision_engine.replenishment_policy import (
     calculate_restock_quantity,
     compute_critical_fractile,
+    estimate_expected_shortage_units,
+    resolve_overage_cost_rm,
+    scale_horizon_quantiles,
 )
 from app.schemas.decision import SlotInput
 from ml.conformal import apply_conformal_adjustment, compute_split_conformal_offset
@@ -141,3 +146,87 @@ def test_conformal_and_evaluation_metrics_helpers() -> None:
     assert wape([0.0, 4.0, 6.0], [1.0, 4.0, 5.0]) == pytest.approx(0.2, abs=1e-6)
     assert mae([2.0, 4.0], [3.0, 5.0]) == pytest.approx(1.0)
     assert pinball_loss([10.0], [8.0], quantile=0.9) == pytest.approx(1.8)
+
+
+def test_critical_fractile_clamps_to_p90_and_uses_category_overage_costs() -> None:
+    """Critical fractile never extrapolates above 0.90 and respects category spoilage ratios."""
+    assert compute_critical_fractile(underage_cost_rm=10.0, overage_cost_rm=0.10) == 0.90
+    assert compute_critical_fractile(underage_cost_rm=0.0, overage_cost_rm=0.50) == 0.50
+
+    ambient = SlotInput(
+        sku_code="SNACK-1",
+        product_name="Chips",
+        category="ambient_snack",
+        capacity=20,
+        current_stock=5,
+        wholesale_cost_rm=2.0,
+        retail_price_rm=3.5,
+    )
+    fresh = ambient.model_copy(update={"sku_code": "FRESH-1", "category": "fresh_chilled"})
+    assert resolve_overage_cost_rm(ambient, 0.15) == pytest.approx(0.16)
+    assert resolve_overage_cost_rm(fresh, 0.15) == pytest.approx(0.50)
+
+
+def test_horizon_scaling_uses_sqrt_spread_and_piecewise_shortage_is_monotonic() -> None:
+    """Multi-day spread scales with sqrt(H) and expected shortage decreases with stock."""
+    daily = QuantileForecast(p50=4.0, p80=6.0, p90=8.0, censoring_adjusted=False)
+    h_p50, h_p80, h_p90 = scale_horizon_quantiles(daily, horizon_days=4)
+    # H=4 -> sqrt(4)=2 -> p50=16, p80=16+2*(2)=20, p90=16+2*(4)=24 (NOT 24 and 32!)
+    assert h_p50 == pytest.approx(16.0)
+    assert h_p80 == pytest.approx(20.0)
+    assert h_p90 == pytest.approx(24.0)
+
+    short_0 = estimate_expected_shortage_units(0, h_p50, h_p80, h_p90)
+    short_16 = estimate_expected_shortage_units(16, h_p50, h_p80, h_p90)
+    short_24 = estimate_expected_shortage_units(24, h_p50, h_p80, h_p90)
+    short_40 = estimate_expected_shortage_units(40, h_p50, h_p80, h_p90)
+    assert short_0 > short_16 > short_24 > short_40 == 0.0
+
+
+def test_per_slot_hybrid_dispatch_and_ml_censoring_uplift() -> None:
+    """Adding 1 brand-new slot keeps ML active on mature slots and reports hybrid mode."""
+
+    class _ConstRegressor:
+        def __init__(self, value: float) -> None:
+            self._value = value
+
+        def predict(self, x: pd.DataFrame) -> list[float]:
+            return [self._value] * len(x)
+
+    settings = Settings(app_env="test", cold_start_min_days=14)
+    predictor = DecisionPredictor(settings=settings)
+    predictor._models = {
+        "p50": _ConstRegressor(4.0),
+        "p80": _ConstRegressor(6.0),
+        "p90": _ConstRegressor(8.0),
+    }
+    predictor._artefacts_loaded = True
+
+    mature_normal = SlotInput(
+        sku_code="MILO-240",
+        product_name="Milo 240ml",
+        category="chilled_beverage",
+        capacity=20,
+        current_stock=5,
+        wholesale_cost_rm=1.8,
+        retail_price_rm=3.5,
+        history_days=30,
+        recent_daily_sales=[3.0, 4.0, 5.0, 4.0, 3.0, 4.0, 5.0],
+        empty_earlier_flag=False,
+    )
+    mature_censored = mature_normal.model_copy(
+        update={"sku_code": "KOPI-01", "empty_earlier_flag": True}
+    )
+    brand_new = mature_normal.model_copy(
+        update={"sku_code": "NEW-SKU", "history_days": 0, "recent_daily_sales": None}
+    )
+
+    forecasts, machine_mode = predictor.predict_slots([mature_normal, mature_censored, brand_new])
+    assert machine_mode == "hybrid"
+    assert forecasts[0].slot_inference_mode == "calibrated_quantile_lgbm"
+    assert forecasts[1].slot_inference_mode == "calibrated_quantile_lgbm"
+    assert forecasts[2].slot_inference_mode == "cold_start_prior"
+    # Bounded 1.25x censoring uplift applied to mature_censored (4.0 * 1.25 = 5.0)
+    assert forecasts[0].p50 == pytest.approx(4.0)
+    assert forecasts[1].p50 == pytest.approx(5.0)
+    assert forecasts[1].censoring_adjusted is True
