@@ -69,18 +69,35 @@ describe("VEN-27 approval inbox", () => {
     expect(mocks.fetchApprovalInbox).not.toHaveBeenCalled();
   });
 
-  it("submits one explicit approval and reloads the confirmed audit trail", async () => {
+  it.each([
+    {
+      decision: "approved",
+      button: "Approve order",
+      feedback: "Order approved.",
+      badge: "Approved",
+      auditSummary: "Depot restock approved.",
+    },
+    {
+      decision: "rejected",
+      button: "Reject plan",
+      feedback: "Plan rejected.",
+      badge: "Rejected",
+      auditSummary: "Depot restock rejected.",
+    },
+  ] as const)("submits the $decision decision once and reloads the audit trail", async ({
+    decision, button, feedback, badge, auditSummary,
+  }) => {
     mockSession(SESSION);
     mocks.fetchApprovalInbox
       .mockResolvedValueOnce(PENDING)
       .mockResolvedValueOnce({
         pending: [],
         autoApproved: PENDING.autoApproved,
-        audit: [{ id: "audit-owner", actor: "owner", summary: "Depot restock approved.", created_at: CREATED_AT }],
+        audit: [{ id: "audit-owner", actor: "owner", summary: auditSummary, created_at: CREATED_AT }],
       } satisfies ApprovalInboxData);
     mocks.submitApprovalDecision.mockResolvedValue({
       approval_id: APPROVAL_ID,
-      status: "approved",
+      status: decision,
       audit_logged: true,
     });
     const user = userEvent.setup();
@@ -93,15 +110,16 @@ describe("VEN-27 approval inbox", () => {
     expect(screen.getByRole("columnheader", { name: "Time" })).toHaveAttribute("scope", "col");
     expect(screen.getByRole("columnheader", { name: "Actor" })).toHaveAttribute("scope", "col");
     expect(screen.getByRole("columnheader", { name: "Summary" })).toHaveAttribute("scope", "col");
-    await user.click(screen.getByRole("button", { name: "Approve order" }));
+    await user.click(screen.getByRole("button", { name: button }));
 
-    expect(await screen.findByText("Order approved.")).toBeInTheDocument();
-    expect(screen.getByText("Approved")).toBeInTheDocument();
-    expect(await screen.findByText("Depot restock approved.")).toBeInTheDocument();
+    expect(await screen.findByText(feedback)).toBeInTheDocument();
+    expect(screen.getByText(badge)).toBeInTheDocument();
+    expect(await screen.findByText(auditSummary)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve order" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject plan" })).not.toBeInTheDocument();
     expect(mocks.submitApprovalDecision).toHaveBeenCalledTimes(1);
     expect(mocks.submitApprovalDecision).toHaveBeenCalledWith(
-      { approval_id: APPROVAL_ID, decision: "approved" },
+      { approval_id: APPROVAL_ID, decision },
       SESSION.access_token,
       expect.any(AbortSignal),
     );
