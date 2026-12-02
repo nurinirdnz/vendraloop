@@ -1,6 +1,6 @@
 # VendraLoop — Agent Standing Instructions (`AGENTS.md`)
 
-> **Mandatory Standing Rule for All Coding Agents:** Read and apply this file before reading, planning, editing, or reviewing any code in this repository. Never invent completed features, test results, real-world metrics, or fabricated pilot feedback. Respect team file ownership and Jira `VEN-XX` traceability.
+> **Mandatory Standing Rule for All Coding Agents:** Read and apply this file alongside [REQUIREMENTS.md](REQUIREMENTS.md), [SECURITY.md](SECURITY.md), and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before reading, planning, editing, or reviewing any code in this repository. Never invent completed features, test results, real-world metrics, or fabricated pilot feedback. Respect team file ownership and Jira `VEN-XX` traceability.
 
 ---
 
@@ -87,5 +87,6 @@
 - **Testing & Verification Workflow (`Inspect → Plan → Implement → Verify → Report`):**
   - Add/update tests for normal, boundary, and invalid cases (`pytest -v` for backend; `npm run typecheck`, `lint`, `test`, `build` for frontend).
   - Never weaken/delete tests to make them pass, and never claim a check passed unless actually executed.
+  - **Explain every change in the final report:** Briefly state *what* changed in each file, *why* this approach was chosen, how data flows end-to-end, and at least one key edge case handled so the developer fully understands the diff.
 
 For full diagrams, API contracts, and the 3 Shah Alam demo flows, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

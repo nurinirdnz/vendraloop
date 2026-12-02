@@ -3,6 +3,8 @@ services:
   - type: web
     name: vendraloop-backend
     runtime: docker
+    branch: main
+    autoDeploy: true
     rootDir: backend
     dockerfilePath: ./Dockerfile
     plan: free
@@ -10,6 +12,10 @@ services:
     envVars:
       - key: APP_ENV
         value: production
+      - key: LOG_LEVEL
+        value: INFO
+      # Set in Render Dashboard as comma-separated origins (no spaces), e.g.:
+      # https://vendraloop.vercel.app,http://localhost:5173
       - key: ALLOWED_ORIGINS
         sync: false
       - key: SUPABASE_URL
@@ -18,3 +24,5 @@ services:
         sync: false
       - key: MODEL_VERSION
         value: v0.1-cold-start
+      - key: TIER1_APPROVAL_LIMIT_RM
+        value: "350.0"
