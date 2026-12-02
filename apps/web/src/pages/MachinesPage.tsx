@@ -104,7 +104,7 @@ export function MachinesPage() {
             {t.machines.savedNotice}
           </p>
         )}
-        <MachineList machines={machines} />
+        <MachineList ownerId={user.id} machines={machines} />
         {isAddingAnother ? (
           <AddMachineWizard
             ownerId={user.id}

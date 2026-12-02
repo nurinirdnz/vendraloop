@@ -3,16 +3,18 @@ import { Card } from "../../components/Card";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import type { MachineWithSlots } from "../../lib/supabase";
+import { QuickHealthReport } from "./QuickHealthReport";
+import { SlotGrid } from "./SlotGrid";
 
 interface MachineListProps {
+  ownerId: string;
   machines: MachineWithSlots[];
 }
 
 /**
- * Read-only summary of the owner's machines and slots.
- * The 30-second stock update grid replaces the slot rows in VEN-20.
+ * One card per machine with the 30-second stock grid and the 1-tap problem report.
  */
-export function MachineList({ machines }: MachineListProps) {
+export function MachineList({ ownerId, machines }: MachineListProps) {
   const { t } = useLanguage();
 
   return (
@@ -35,30 +37,13 @@ export function MachineList({ machines }: MachineListProps) {
               </span>
             </div>
 
-            <h3 className="mt-4 text-sm font-bold text-ink">{t.machines.slotsHeading}</h3>
-            <ul className="mt-2 divide-y divide-border rounded-md border border-border">
-              {machine.slots.map((slot) => (
-                <li
-                  key={slot.id}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5 text-sm"
-                >
-                  <span className="min-w-0 font-medium text-ink">
-                    <span className="mr-2 text-muted">{slot.selection_code}</span>
-                    {slot.product_name}
-                  </span>
-                  <span className="text-muted">
-                    {formatText(t.machines.stockOf, {
-                      stock: slot.current_stock,
-                      capacity: slot.capacity,
-                    })}
-                    {" · "}
-                    {formatText(t.machines.sellPrice, {
-                      price: slot.retail_price_rm.toFixed(2),
-                    })}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="mt-5">
+              <SlotGrid ownerId={ownerId} machineId={machine.id} slots={machine.slots} />
+            </div>
+
+            <div className="mt-6 border-t border-border pt-5">
+              <QuickHealthReport ownerId={ownerId} machineId={machine.id} />
+            </div>
           </Card>
         </li>
       ))}
