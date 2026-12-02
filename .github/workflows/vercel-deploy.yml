@@ -1,0 +1,27 @@
+name: Vercel Production Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/vercel-deploy.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  trigger-vercel-deploy:
+    name: Trigger Vercel Deploy Hook
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Vercel Deploy Hook
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            echo "VERCEL_DEPLOY_HOOK_URL secret is not configured; skipping deploy hook."
+            exit 0
+          fi
+          curl -fsS --max-time 15 -X POST "$VERCEL_DEPLOY_HOOK_URL" > /dev/null
+          echo "Triggered Vercel production deploy successfully."
