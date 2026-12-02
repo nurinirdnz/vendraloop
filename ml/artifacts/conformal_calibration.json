@@ -1,0 +1,24 @@
+{
+  "model_version": "v1.0-lgbm-quantile-kaggle",
+  "p80_offset": 0.0,
+  "p90_offset": 0.0,
+  "validation_diagnostics": {
+    "p80": {
+      "raw_offset": 0.0,
+      "applied_offset": 0.0,
+      "applied": false,
+      "val_pinball_before": 0.0532,
+      "val_pinball_after": 0.0532,
+      "reason": "No positive shift needed; raw quantile predictions already met empirical target coverage on the chronological validation split."
+    },
+    "p90": {
+      "raw_offset": 0.0,
+      "applied_offset": 0.0,
+      "applied": false,
+      "val_pinball_before": 0.0465,
+      "val_pinball_after": 0.0465,
+      "reason": "No positive shift needed; raw quantile predictions already met empirical target coverage on the chronological validation split."
+    }
+  },
+  "caveat": "Split conformal guarantees assume exchangeable data; vending time series are autocorrelated, so offsets are verified empirically on strict chronological holdout splits."
+}

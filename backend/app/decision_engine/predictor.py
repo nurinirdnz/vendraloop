@@ -20,6 +20,7 @@ import pandas as pd
 
 from app.core.config import Settings
 from app.decision_engine.cold_start import (
+    CENSORED_EMPTY_SLOT_UPLIFT,
     QuantileForecast,
     enforce_monotonic_quantiles,
     estimate_cold_start_quantiles,
@@ -112,25 +113,31 @@ class DecisionPredictor:
         slots: list[SlotInput],
         reference_date: date | None = None,
     ) -> tuple[list[QuantileForecast], InferenceMode]:
-        """Predict daily demand quantiles for each slot and report the active inference mode.
+        """Predict daily demand quantiles per slot and report machine-level inference mode.
 
-        Uses `cold_start_prior` whenever trained artefacts are unavailable or any
-        slot has fewer than `COLD_START_MIN_DAYS` of local history. When trained
-        LightGBM artefacts are loaded, builds the exact 8 shared temporal
-        features from `features.py` to guarantee zero training-serving skew.
+        Evaluates each slot independently so adding one brand-new SKU
+        (`history_days < COLD_START_MIN_DAYS`) falls back to `cold_start_prior`
+        for that slot only while keeping `calibrated_quantile_lgbm` active on
+        mature slots (reporting `"hybrid"` at the machine level). Applies a
+        bounded `1.25x` censoring uplift when `empty_earlier_flag=True`.
         """
-        has_sufficient_history = all(
-            slot.history_days >= self._settings.cold_start_min_days for slot in slots
-        )
-        if not self._artefacts_loaded or not has_sufficient_history:
+        if not self._artefacts_loaded:
             forecasts = [estimate_cold_start_quantiles(slot) for slot in slots]
             return (forecasts, "cold_start_prior")
 
-        feature_rows: list[list[float]] = []
-        for slot in slots:
+        ml_indices: list[int] = []
+        ml_feature_rows: list[list[float]] = []
+        results: list[QuantileForecast | None] = [None] * len(slots)
+
+        for idx, slot in enumerate(slots):
+            if slot.history_days < self._settings.cold_start_min_days:
+                results[idx] = estimate_cold_start_quantiles(slot)
+                continue
+
             base = estimate_cold_start_quantiles(slot)
             fallback_mean = float(slot.observed_daily_sales_mean or base.p50)
-            feature_rows.append(
+            ml_indices.append(idx)
+            ml_feature_rows.append(
                 build_temporal_feature_row(
                     recent_daily_sales=slot.recent_daily_sales,
                     fallback_daily_mean=fallback_mean,
@@ -138,23 +145,33 @@ class DecisionPredictor:
                 )
             )
 
-        feature_frame = build_feature_dataframe(feature_rows)
-        pred_p50 = self._models["p50"].predict(feature_frame)
-        pred_p80 = self._models["p80"].predict(feature_frame)
-        pred_p90 = self._models["p90"].predict(feature_frame)
+        if ml_indices:
+            feature_frame = build_feature_dataframe(ml_feature_rows)
+            pred_p50 = self._models["p50"].predict(feature_frame)
+            pred_p80 = self._models["p80"].predict(feature_frame)
+            pred_p90 = self._models["p90"].predict(feature_frame)
 
-        forecasts: list[QuantileForecast] = []
-        for idx, slot in enumerate(slots):
-            raw_p50 = float(pred_p50[idx])
-            raw_p80 = float(pred_p80[idx]) + self._conformal_offsets["p80"]
-            raw_p90 = float(pred_p90[idx]) + self._conformal_offsets["p90"]
-            p50, p80, p90 = enforce_monotonic_quantiles(raw_p50, raw_p80, raw_p90)
-            forecasts.append(
-                QuantileForecast(
+            for batch_pos, slot_idx in enumerate(ml_indices):
+                slot = slots[slot_idx]
+                uplift = CENSORED_EMPTY_SLOT_UPLIFT if slot.empty_earlier_flag else 1.0
+                raw_p50 = float(pred_p50[batch_pos]) * uplift
+                raw_p80 = (float(pred_p80[batch_pos]) + self._conformal_offsets["p80"]) * uplift
+                raw_p90 = (float(pred_p90[batch_pos]) + self._conformal_offsets["p90"]) * uplift
+                p50, p80, p90 = enforce_monotonic_quantiles(raw_p50, raw_p80, raw_p90)
+                results[slot_idx] = QuantileForecast(
                     p50=p50,
                     p80=p80,
                     p90=p90,
                     censoring_adjusted=slot.empty_earlier_flag,
+                    slot_inference_mode="calibrated_quantile_lgbm",
                 )
-            )
-        return (forecasts, "calibrated_quantile_lgbm")
+
+        final_forecasts = [item for item in results if item is not None]
+        if not ml_indices:
+            machine_mode: InferenceMode = "cold_start_prior"
+        elif len(ml_indices) == len(slots):
+            machine_mode = "calibrated_quantile_lgbm"
+        else:
+            machine_mode = "hybrid"
+
+        return (final_forecasts, machine_mode)

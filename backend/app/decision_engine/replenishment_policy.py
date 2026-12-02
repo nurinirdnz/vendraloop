@@ -11,13 +11,34 @@ import math
 from datetime import date, timedelta
 
 from app.decision_engine.cold_start import QuantileForecast
-from app.schemas.decision import SlotDecision, SlotInput, VisitUrgency
+from app.schemas.decision import ProductCategory, SlotDecision, SlotInput, VisitUrgency
 
 MIN_SERVICE_ALPHA = 0.50
-MAX_SERVICE_ALPHA = 0.95
+MAX_SERVICE_ALPHA = 0.90
 MIN_DEMAND_FLOOR = 0.05
 MAX_DAYS_TO_STOCKOUT = 30.0
 MIN_OVERAGE_COST_RM = 0.10
+
+# Category-aware default overage cost ratios (fraction of wholesale cost in RM).
+CATEGORY_OVERAGE_COST_RATIO: dict[ProductCategory, float] = {
+    "ambient_snack": 0.08,
+    "chilled_beverage": 0.15,
+    "coffee_tea": 0.15,
+    "fresh_chilled": 0.25,
+}
+
+
+def resolve_overage_cost_rm(slot: SlotInput, default_overage_cost_ratio: float) -> float:
+    """Resolve per-unit overage cost (RM) using explicit override or category ratio.
+
+    Applies category-aware holding/spoilage ratios (`0.08` ambient, `0.25` fresh
+    chilled, and `default_overage_cost_ratio` for standard drinks), floored at
+    `MIN_OVERAGE_COST_RM` (`RM 0.10`).
+    """
+    if slot.overage_cost_rm is not None:
+        return max(MIN_OVERAGE_COST_RM, float(slot.overage_cost_rm))
+    ratio = CATEGORY_OVERAGE_COST_RATIO.get(slot.category, default_overage_cost_ratio)
+    return max(MIN_OVERAGE_COST_RM, slot.wholesale_cost_rm * ratio)
 
 
 def compute_critical_fractile(underage_cost_rm: float, overage_cost_rm: float) -> float:
@@ -25,7 +46,7 @@ def compute_critical_fractile(underage_cost_rm: float, overage_cost_rm: float) -
 
     `underage_cost_rm` is lost profit per missed unit sale (RM).
     `overage_cost_rm` is holding/spoilage cost per excess unit (RM).
-    The result is clamped to `[0.50, 0.95]` to prevent extreme stocking swings.
+    Clamped to `[0.50, 0.90]` so replenishment never extrapolates past `P90`.
     """
     safe_cu = max(0.0, underage_cost_rm)
     safe_co = max(MIN_OVERAGE_COST_RM, overage_cost_rm)
@@ -35,19 +56,77 @@ def compute_critical_fractile(underage_cost_rm: float, overage_cost_rm: float) -
     return round(min(MAX_SERVICE_ALPHA, max(MIN_SERVICE_ALPHA, raw_alpha)), 4)
 
 
-def interpolate_quantile_demand(forecast: QuantileForecast, alpha: float) -> float:
-    """Interpolate daily demand (units/day) at service level `alpha` in `[0.50, 0.95]`."""
-    if alpha <= 0.50:
-        return forecast.p50
-    if alpha <= 0.80:
-        ratio = (alpha - 0.50) / 0.30
-        return forecast.p50 + ratio * (forecast.p80 - forecast.p50)
-    if alpha <= 0.90:
-        ratio = (alpha - 0.80) / 0.10
-        return forecast.p80 + ratio * (forecast.p90 - forecast.p80)
-    # Conservative linear extension above P90 up to MAX_SERVICE_ALPHA (0.95).
-    tail_slope = max(0.0, forecast.p90 - forecast.p80)
-    return forecast.p90 + ((alpha - 0.90) / 0.10) * tail_slope
+def scale_horizon_quantiles(
+    forecast: QuantileForecast,
+    horizon_days: int,
+) -> tuple[float, float, float]:
+    """Scale daily quantiles to a multi-day horizon using square-root spread scaling.
+
+    Under independent-day demand variance scaling, the median scales linearly
+    with `H` while upper-tail spread scales with `sqrt(H)`:
+    `Q_{H, alpha} = H * P50 + sqrt(H) * (P_alpha - P50)`.
+    """
+    h = max(1, int(horizon_days))
+    root_h = math.sqrt(h)
+    horizon_p50 = h * forecast.p50
+    horizon_p80 = horizon_p50 + root_h * max(0.0, forecast.p80 - forecast.p50)
+    horizon_p90 = horizon_p50 + root_h * max(0.0, forecast.p90 - forecast.p50)
+    return (round(horizon_p50, 3), round(horizon_p80, 3), round(horizon_p90, 3))
+
+
+def interpolate_quantile_demand(
+    p50: float,
+    p80: float,
+    p90: float,
+    alpha: float,
+) -> float:
+    """Interpolate demand at service level `alpha` in `[0.50, 0.90]` without extrapolating past `P90`."""
+    clamped = min(MAX_SERVICE_ALPHA, max(MIN_SERVICE_ALPHA, alpha))
+    if clamped <= 0.50:
+        return p50
+    if clamped <= 0.80:
+        ratio = (clamped - 0.50) / 0.30
+        return p50 + ratio * max(0.0, p80 - p50)
+    ratio = (clamped - 0.80) / 0.10
+    return p80 + ratio * max(0.0, p90 - p80)
+
+
+def _bin_expected_shortage(stock: float, low: float, high: float, prob_mass: float) -> float:
+    """Compute `prob_mass * E[max(0, X - stock)]` for `X ~ Uniform(low, high)`."""
+    if stock >= high:
+        return 0.0
+    if high <= low:
+        return prob_mass * max(0.0, high - stock)
+    if stock <= low:
+        return prob_mass * (0.5 * (low + high) - stock)
+    return prob_mass * ((high - stock) ** 2) / (2.0 * (high - low))
+
+
+def estimate_expected_shortage_units(
+    current_stock: int,
+    horizon_p50: float,
+    horizon_p80: float,
+    horizon_p90: float,
+) -> float:
+    """Compute a piecewise-linear quantile-approximated expected shortage (units).
+
+    Integrates `max(0, D_H - current_stock)` over the four quantile probability
+    bins `[0, P50]` (50%), `[P50, P80]` (30%), `[P80, P90]` (10%), and a
+    conservative upper tail `[P90, P90 + (P90 - P80)]` (10%). This is an explicit
+    quantile-based risk proxy, not an exact parametric probability distribution.
+    """
+    stock = max(0.0, float(current_stock))
+    p50 = max(0.0, horizon_p50)
+    p80 = max(p50, horizon_p80)
+    p90 = max(p80, horizon_p90)
+    tail_high = p90 + max(0.0, p90 - p80)
+
+    return (
+        _bin_expected_shortage(stock, 0.0, p50, 0.50)
+        + _bin_expected_shortage(stock, p50, p80, 0.30)
+        + _bin_expected_shortage(stock, p80, p90, 0.10)
+        + _bin_expected_shortage(stock, p90, tail_high, 0.10)
+    )
 
 
 def calculate_restock_quantity(
@@ -94,20 +173,21 @@ def evaluate_slot_replenishment(
     horizon_days: int,
     default_overage_cost_ratio: float,
 ) -> SlotDecision:
-    """Turn a slot's calibrated demand quantiles into a concrete restock decision."""
+    """Turn a slot's calibrated demand quantiles into a concrete restock decision.
+
+    Combines category-aware overage cost, `[0.50, 0.90]` critical fractile,
+    square-root multi-day spread scaling, and a piecewise-linear quantile RM
+    shortage risk proxy bounded strictly by physical slot capacity.
+    """
     gross_margin_rm = max(0.0, slot.retail_price_rm - slot.wholesale_cost_rm)
-    overage_cost_rm = (
-        slot.overage_cost_rm
-        if slot.overage_cost_rm is not None
-        else max(MIN_OVERAGE_COST_RM, slot.wholesale_cost_rm * default_overage_cost_ratio)
-    )
+    overage_cost_rm = resolve_overage_cost_rm(slot, default_overage_cost_ratio)
     target_alpha = compute_critical_fractile(gross_margin_rm, overage_cost_rm)
 
-    daily_target = interpolate_quantile_demand(forecast, target_alpha)
-    horizon_target = round(daily_target * horizon_days, 2)
-    horizon_p50 = forecast.p50 * horizon_days
-    horizon_p80 = forecast.p80 * horizon_days
-    horizon_p90 = forecast.p90 * horizon_days
+    horizon_p50, horizon_p80, horizon_p90 = scale_horizon_quantiles(forecast, horizon_days)
+    horizon_target = round(
+        interpolate_quantile_demand(horizon_p50, horizon_p80, horizon_p90, target_alpha),
+        2,
+    )
 
     restock_qty = calculate_restock_quantity(
         predicted_horizon_demand=horizon_target,
@@ -115,6 +195,12 @@ def evaluate_slot_replenishment(
         slot_capacity=slot.capacity,
     )
 
+    daily_target = interpolate_quantile_demand(
+        forecast.p50,
+        forecast.p80,
+        forecast.p90,
+        target_alpha,
+    )
     effective_daily = max(MIN_DEMAND_FLOOR, daily_target)
     days_left = round(min(MAX_DAYS_TO_STOCKOUT, slot.current_stock / effective_daily), 2)
 
@@ -125,9 +211,14 @@ def evaluate_slot_replenishment(
         horizon_p90=horizon_p90,
     )
 
-    # Expected shortage uses target upper demand minus current stock weighted by margin.
-    expected_shortage_units = max(0.0, horizon_target - slot.current_stock)
-    expected_regret_rm = round(expected_shortage_units * gross_margin_rm * stockout_prob, 2)
+    # Piecewise-linear quantile-approximated RM shortage risk proxy (not an exact parametric integral).
+    expected_shortage_units = estimate_expected_shortage_units(
+        current_stock=slot.current_stock,
+        horizon_p50=horizon_p50,
+        horizon_p80=horizon_p80,
+        horizon_p90=horizon_p90,
+    )
+    expected_regret_rm = round(expected_shortage_units * gross_margin_rm, 2)
 
     return SlotDecision(
         sku_code=slot.sku_code,
@@ -145,6 +236,7 @@ def evaluate_slot_replenishment(
         recommended_restock_qty=restock_qty,
         days_to_stockout=days_left,
         censoring_adjusted=forecast.censoring_adjusted,
+        slot_inference_mode=forecast.slot_inference_mode,
     )
 
 

@@ -168,3 +168,150 @@ def test_train_and_predictor_share_identical_feature_columns() -> None:
     assert stub_p80.received_columns == list(FEATURE_COLUMNS)
     assert stub_p90.received_columns == list(FEATURE_COLUMNS)
     assert len(stub_p50.received_rows[0]) == 8
+
+
+def test_trained_joblib_artefacts_under_2mb_and_load_cleanly_for_live_inference() -> None:
+    """Real trained LightGBM artefacts stay under 2 MB and serve monotonic predictions."""
+    artifacts_dir = _REPO_ROOT / "ml" / "artifacts"
+    joblib_files = [
+        artifacts_dir / "lgbm_p50.joblib",
+        artifacts_dir / "lgbm_p80.joblib",
+        artifacts_dir / "lgbm_p90.joblib",
+    ]
+    for path in joblib_files:
+        assert path.exists(), f"Missing trained artefact: {path}"
+
+    total_bytes = sum(path.stat().st_size for path in joblib_files)
+    assert total_bytes < 2 * 1024 * 1024
+
+    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir))
+    predictor = DecisionPredictor(settings=settings)
+    assert predictor.load_artefacts() is True
+
+    slot = SlotInput(
+        sku_code="MILO-240",
+        product_name="Milo 240ml",
+        category="chilled_beverage",
+        capacity=20,
+        current_stock=4,
+        wholesale_cost_rm=1.80,
+        retail_price_rm=3.50,
+        history_days=30,
+        recent_daily_sales=[1.0, 2.0, 0.0, 3.0, 2.0, 1.0, 2.0],
+    )
+    forecasts, mode = predictor.predict_slots([slot], reference_date=date(2026, 12, 2))
+    assert mode == "calibrated_quantile_lgbm"
+    assert len(forecasts) == 1
+    q = forecasts[0]
+    assert 0.0 <= q.p50 <= q.p80 <= q.p90
+
+
+def test_evaluation_report_matches_api_schema_and_strict_chronological_splits() -> None:
+    """Exported evaluation_report.json validates against EvaluationReportResponse."""
+    import json
+
+    from app.schemas.decision import EvaluationReportResponse
+
+    report_path = _REPO_ROOT / "ml" / "artifacts" / "evaluation_report.json"
+    assert report_path.exists()
+    parsed = EvaluationReportResponse.model_validate(
+        json.loads(report_path.read_text(encoding="utf-8"))
+    )
+    assert parsed.status == "ready"
+    assert set(parsed.baselines.keys()) == {
+        "seasonal_naive_7d",
+        "moving_average_7d",
+        "lgbm_mse_point",
+    }
+    assert parsed.model_metrics is not None
+    assert len(parsed.counterfactual_replay) == 4
+    assert parsed.split_dates["train_end"] < parsed.split_dates["val_start"]
+    assert parsed.split_dates["val_end"] < parsed.split_dates["test_start"]
+
+
+def test_corrupt_joblib_artefacts_fall_back_safely_to_cold_start(tmp_path: Path) -> None:
+    """Corrupt .joblib files never crash startup; predictor falls back to cold_start_prior."""
+    for name in ("lgbm_p50.joblib", "lgbm_p80.joblib", "lgbm_p90.joblib"):
+        (tmp_path / name).write_bytes(b"not-a-valid-joblib-payload")
+
+    settings = Settings(app_env="test", model_artifacts_dir=str(tmp_path))
+    predictor = DecisionPredictor(settings=settings)
+    assert predictor.load_artefacts() is False
+    assert predictor.artefacts_loaded is False
+    assert "cold-start" in predictor.load_status_detail.lower()
+
+    slot = SlotInput(
+        sku_code="MILO-240",
+        product_name="Milo 240ml",
+        category="chilled_beverage",
+        capacity=20,
+        current_stock=4,
+        wholesale_cost_rm=1.80,
+        retail_price_rm=3.50,
+        history_days=30,
+        recent_daily_sales=None,
+    )
+    forecasts, mode = predictor.predict_slots([slot], reference_date=date(2026, 12, 2))
+    assert mode == "cold_start_prior"
+    assert forecasts[0].slot_inference_mode == "cold_start_prior"
+    assert 0.0 <= forecasts[0].p50 <= forecasts[0].p80 <= forecasts[0].p90
+
+
+def test_chronological_split_has_strictly_non_overlapping_dates() -> None:
+    """Train, validation, and test splits are strictly ordered with zero date overlap."""
+    from ml.preprocess import chronological_split
+
+    df = pd.DataFrame(
+        {
+            "machine_id": ["M1"] * 30,
+            "sku_code": ["SKU1"] * 30,
+            "sale_date": pd.date_range("2026-01-01", periods=30, freq="D"),
+            "units_sold": [float(i % 5) for i in range(30)],
+        }
+    )
+    train_df, val_df, test_df = chronological_split(df, train_ratio=0.60, val_ratio=0.20)
+    train_dates = set(train_df["sale_date"])
+    val_dates = set(val_df["sale_date"])
+    test_dates = set(test_df["sale_date"])
+
+    assert train_dates.isdisjoint(val_dates)
+    assert val_dates.isdisjoint(test_dates)
+    assert train_dates.isdisjoint(test_dates)
+    assert max(train_dates) < min(val_dates)
+    assert max(val_dates) < min(test_dates)
+
+
+def test_build_temporal_feature_row_handles_missing_recent_sales_cleanly() -> None:
+    """Missing recent_daily_sales falls back to fallback_daily_mean with zero std."""
+    row = build_temporal_feature_row(
+        recent_daily_sales=None,
+        fallback_daily_mean=3.5,
+        reference_date=date(2026, 12, 2),
+    )
+    assert len(row) == 8
+    assert row[0] == 3.5  # lag_1d
+    assert row[1] == 3.5  # lag_7d
+    assert row[2] == 3.5  # rolling_mean_7d
+    assert row[3] == 0.0  # rolling_std_7d
+
+
+def test_evaluation_api_matches_evaluation_report_json_exactly() -> None:
+    """GET /api/v1/decision/evaluation returns the exact verified numbers from disk."""
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    artifacts_dir = _REPO_ROOT / "ml" / "artifacts"
+    disk_report = json.loads((artifacts_dir / "evaluation_report.json").read_text(encoding="utf-8"))
+    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir))
+    with TestClient(create_app(settings_override=settings)) as local_client:
+        resp = local_client.get("/api/v1/decision/evaluation")
+        assert resp.status_code == 200
+        api_report = resp.json()
+
+    assert api_report["model_metrics"] == disk_report["model_metrics"]
+    assert api_report["baselines"] == disk_report["baselines"]
+    assert api_report["counterfactual_replay"] == disk_report["counterfactual_replay"]
+    assert api_report["split_dates"] == disk_report["split_dates"]

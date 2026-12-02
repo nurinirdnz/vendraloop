@@ -3,6 +3,7 @@ import { AppLayout } from "../components/AppLayout";
 import { FleetPage } from "../pages/FleetPage";
 import { HomePage } from "../pages/HomePage";
 import { InsightsPage } from "../pages/InsightsPage";
+import { LoginPage } from "../pages/LoginPage";
 import { MachinesPage } from "../pages/MachinesPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -14,6 +15,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/machines" element={<MachinesPage />} />
         <Route path="/shopping" element={<ShoppingPage />} />
         <Route path="/fleet" element={<FleetPage />} />
