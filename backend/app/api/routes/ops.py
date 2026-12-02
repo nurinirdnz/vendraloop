@@ -1,4 +1,4 @@
-﻿"""Operational backend route contracts (approval rules, DEX/CSV ingestion, Phase 2 routing)."""
+﻿"""Operational backend route contracts (approval rules, DEX/CSV ingestion, combined routing)."""
 
 from __future__ import annotations
 
@@ -9,12 +9,16 @@ from app.core.errors import AppError
 from app.db.ops_repo import OpsRepository
 from app.ops.approval_policy import evaluate_approval_tier
 from app.ops.dex_parser import parse_audit_payload
+from app.ops.route_optimizer import optimize_combined_route
 from app.schemas.ops import (
+    ApprovalDecisionRequest,
+    ApprovalDecisionResponse,
     ApprovalEvaluationRequest,
     ApprovalEvaluationResponse,
     DexIngestRequest,
     DexIngestResponse,
     RoutePlanRequest,
+    RoutePlanResponse,
 )
 
 router = APIRouter(prefix="/ops", tags=["Operations"])
@@ -30,6 +34,30 @@ async def evaluate_plan_approval(
     return evaluate_approval_tier(
         request=payload,
         tier1_limit_rm=settings.tier1_approval_limit_rm,
+    )
+
+
+@router.post("/approvals/decide", response_model=ApprovalDecisionResponse)
+async def decide_plan_approval(
+    payload: ApprovalDecisionRequest,
+    request: Request,
+    owner_id: str | None = Depends(get_optional_owner_id),
+) -> ApprovalDecisionResponse:
+    """Persist a 1-click owner Approve/Reject decision and append an audit log entry."""
+    if owner_id is None:
+        raise AppError(
+            code="UNAUTHORIZED",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            message="Please sign in before approving or rejecting operational plans.",
+            message_ms="Sila log masuk sebelum meluluskan atau menolak pelan operasi.",
+        )
+
+    repo = OpsRepository(settings=request.app.state.settings)
+    return await repo.decide_approval(
+        owner_id=owner_id,
+        approval_id=payload.approval_id,
+        decision=payload.decision,
+        operator_note=payload.operator_note,
     )
 
 
@@ -67,18 +95,30 @@ async def ingest_dex_audit(
     return parsed_response
 
 
-@router.post("/routes/plan", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def plan_route_contract(payload: RoutePlanRequest) -> None:
-    """Validated Phase 2 contract endpoint for combined refill + repair routing."""
-    raise AppError(
-        code="NOT_IMPLEMENTED_PHASE_1",
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        message=(
-            f"Route planning contract verified for {len(payload.stops)} stop(s). "
-            "Combined route optimisation will be enabled in the next build phase."
-        ),
-        message_ms=(
-            f"Kontrak perancangan laluan disahkan untuk {len(payload.stops)} hentian. "
-            "Pengoptimuman laluan gabungan akan diaktifkan pada fasa seterusnya."
-        ),
+@router.post("/routes/plan", response_model=RoutePlanResponse)
+async def plan_combined_route(
+    payload: RoutePlanRequest,
+    request: Request,
+    owner_id: str | None = Depends(get_optional_owner_id),
+) -> RoutePlanResponse:
+    """Solve combined refill + preventive repair routing and warehouse scarcity allocation."""
+    settings = request.app.state.settings
+    plan_response = optimize_combined_route(
+        payload=payload,
+        tier1_limit_rm=settings.tier1_approval_limit_rm,
     )
+
+    if owner_id is not None:
+        repo = OpsRepository(settings=settings)
+        persisted_approval_id = await repo.persist_route_plan(
+            owner_id=owner_id,
+            plan_response=plan_response,
+        )
+        updated_eval = plan_response.approval_evaluation.model_copy(
+            update={"plan_id": persisted_approval_id}
+        )
+        plan_response = plan_response.model_copy(
+            update={"approval_evaluation": updated_eval}
+        )
+
+    return plan_response
