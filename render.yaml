@@ -5,8 +5,7 @@ services:
     runtime: docker
     branch: main
     autoDeploy: true
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: backend/Dockerfile
     plan: free
     healthCheckPath: /api/v1/health
     envVars:
@@ -22,7 +21,9 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: MODEL_ARTIFACTS_DIR
+        value: /app/ml/artifacts
       - key: MODEL_VERSION
-        value: v0.1-cold-start
+        value: v1.0-lgbm-quantile-kaggle
       - key: TIER1_APPROVAL_LIMIT_RM
         value: "350.0"

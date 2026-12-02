@@ -49,7 +49,23 @@ def _select_conformal_offset(
     raw_pinball = pinball_loss(y_val, val_pred, quantile=alpha)
     cal_pinball = pinball_loss(y_val, val_pred + raw_offset, quantile=alpha)
 
-    if raw_offset > 0.0 and cal_pinball <= raw_pinball:
+    if raw_offset <= 0.0:
+        return (
+            0.0,
+            {
+                "raw_offset": 0.0,
+                "applied_offset": 0.0,
+                "applied": False,
+                "val_pinball_before": round(raw_pinball, 4),
+                "val_pinball_after": round(raw_pinball, 4),
+                "reason": (
+                    "No positive shift needed; raw quantile predictions already met "
+                    "empirical target coverage on the chronological validation split."
+                ),
+            },
+        )
+
+    if cal_pinball <= raw_pinball:
         return (
             raw_offset,
             {
@@ -214,6 +230,7 @@ def train_quantile_models(csv_path: Path, artifacts_dir: Path) -> dict[str, obje
             "WAPE is reported instead of MAPE because intermittent vending SKUs contain zero-sale days.",
             "Public Kaggle transaction logs do not contain physical slot inventory or restock timestamps; counterfactual replay metrics are simulated operational estimates, not observed field profit.",
             "Finite-sample conformal coverage guarantees do not strictly hold on autocorrelated time series; empirical holdout coverage is reported transparently.",
+            "Controlled censoring-masking recovery (optional P1 experiment) is deferred because public Kaggle logs do not record physical stockout timestamps; bounded 1.25x uplift is applied only when owners flag empty_earlier_flag=True.",
         ],
     }
     (artifacts_dir / "evaluation_report.json").write_text(

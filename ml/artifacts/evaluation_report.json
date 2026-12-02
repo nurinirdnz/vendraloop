@@ -84,6 +84,7 @@
   "caveats": [
     "WAPE is reported instead of MAPE because intermittent vending SKUs contain zero-sale days.",
     "Public Kaggle transaction logs do not contain physical slot inventory or restock timestamps; counterfactual replay metrics are simulated operational estimates, not observed field profit.",
-    "Finite-sample conformal coverage guarantees do not strictly hold on autocorrelated time series; empirical holdout coverage is reported transparently."
+    "Finite-sample conformal coverage guarantees do not strictly hold on autocorrelated time series; empirical holdout coverage is reported transparently.",
+    "Controlled censoring-masking recovery (optional P1 experiment) is deferred because public Kaggle logs do not record physical stockout timestamps; bounded 1.25x uplift is applied only when owners flag empty_earlier_flag=True."
   ]
 }
