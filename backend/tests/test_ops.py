@@ -207,3 +207,134 @@ def test_health_rules_healthy_baseline() -> None:
     assert result.severity == "healthy"
     assert result.health_downtime_risk_rm == 0.0
     assert result.recommended_spare_part is None
+
+# ---------------------------------------------------------------------------
+# VEN-19: EVA-DTS .DEX and .CSV audit file parser & endpoint tests
+# ---------------------------------------------------------------------------
+
+def _build_ops_route_test_app() -> FastAPI:
+    """Create a FastAPI app mounting `/api/v1/ops` with bilingual error handlers."""
+    from app.api.routes.ops import router as ops_router
+
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.state.settings = Settings(app_env="test")
+    app.include_router(ops_router, prefix="/api/v1")
+    return app
+
+
+def test_parse_sample_machine_08_cooling_drift_dex() -> None:
+    """Sample cooling-drift .DEX fixture extracts VM-08 slots, RELAY-C12, and RM 280 risk."""
+    from pathlib import Path
+    from app.ops.dex_parser import parse_audit_payload
+
+    fixture_path = Path(__file__).resolve().parents[2] / "sample-data" / "sample_machine_08_cooling_drift.dex"
+    raw_dex = fixture_path.read_text(encoding="utf-8")
+
+    result = parse_audit_payload(
+        filename="sample_machine_08_cooling_drift.dex",
+        raw_content=raw_dex,
+    )
+
+    assert result.file_format == "dex"
+    assert result.machine_code == "VM-08"
+    assert "Hospital Shah Alam" in result.machine_name
+    assert len(result.parsed_slots) == 4
+    assert result.parsed_slots[0].selection_code == "101"
+    assert result.parsed_slots[0].sku_code == "SKU-ICED-COFFEE"
+    assert result.parsed_slots[0].price_rm == 4.50
+    assert result.parsed_slots[0].vends_since_reset == 540
+    assert result.parsed_slots[0].estimated_stock == 9
+
+    assert len(result.detected_faults) == 1
+    fault = result.detected_faults[0]
+    assert fault.severity == "warning"
+    assert fault.recommended_spare_part == "1x RELAY-C12"
+    assert fault.estimated_repair_risk_rm == 280.0
+    assert any("DOOR_OPEN" in warning for warning in result.warnings)
+
+
+def test_parse_sample_machine_04_stockout_dex() -> None:
+    """Sample stockout .DEX fixture extracts VM-04 slots and COIL-MOTOR-101 fault."""
+    from pathlib import Path
+    from app.ops.dex_parser import parse_audit_payload
+
+    fixture_path = Path(__file__).resolve().parents[2] / "sample-data" / "sample_machine_04_stockout.dex"
+    raw_dex = fixture_path.read_text(encoding="utf-8")
+
+    result = parse_audit_payload(
+        filename="sample_machine_04_stockout.dex",
+        raw_content=raw_dex,
+    )
+
+    assert result.file_format == "dex"
+    assert result.machine_code == "VM-04"
+    assert len(result.parsed_slots) == 2
+    assert result.parsed_slots[0].price_rm == 4.50
+    assert result.parsed_slots[1].price_rm == 2.50
+    assert len(result.detected_faults) == 1
+    assert result.detected_faults[0].recommended_spare_part == "1x COIL-MOTOR-101"
+    assert result.detected_faults[0].estimated_repair_risk_rm == 85.0
+
+
+def test_parse_sample_sales_upload_csv() -> None:
+    """Sample CSV sales fixture aggregates SKU units and computes unit RM prices."""
+    from pathlib import Path
+    from app.ops.dex_parser import parse_audit_payload
+
+    fixture_path = Path(__file__).resolve().parents[2] / "sample-data" / "sample_sales_upload.csv"
+    raw_csv = fixture_path.read_text(encoding="utf-8")
+
+    result = parse_audit_payload(
+        filename="sample_sales_upload.csv",
+        raw_content=raw_csv,
+    )
+
+    assert result.file_format == "csv"
+    assert result.machine_code == "VM-04"
+    assert len(result.parsed_slots) == 2
+    by_sku = {slot.sku_code: slot for slot in result.parsed_slots}
+    assert by_sku["SKU-ICED-COFFEE"].vends_since_reset == 18
+    assert by_sku["SKU-ICED-COFFEE"].price_rm == 4.50
+    assert by_sku["SKU-MINERAL"].vends_since_reset == 27
+    assert by_sku["SKU-MINERAL"].price_rm == 2.50
+    assert result.detected_faults == []
+
+
+def test_ingest_dex_api_endpoint_and_bilingual_errors() -> None:
+    """POST /api/v1/ops/ingest/dex parses valid uploads, enforces auth on persist, and rejects corrupt files."""
+    app = _build_ops_route_test_app()
+    sample_dex = (
+        "ID1*VM-08*SANDEN-VRS40*0412*Hospital Shah Alam Main Lobby\n"
+        "PA1*101*450*SKU-ICED-COFFEE*20\n"
+        "PA2*120*54000*8\n"
+        "EA2*EC1*4*11*COMPRESSOR_TEMP_DRIFT*1\n"
+    )
+
+    with TestClient(app) as client:
+        ok_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "audit.dex", "raw_content": sample_dex, "persist": False},
+        )
+        assert ok_resp.status_code == 200
+        body = ok_resp.json()
+        assert body["machine_code"] == "VM-08"
+        assert body["persisted"] is False
+        assert body["detected_faults"][0]["recommended_spare_part"] == "1x RELAY-C12"
+
+        unauth_persist = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "audit.dex", "raw_content": sample_dex, "persist": True},
+        )
+        assert unauth_persist.status_code == 401
+        assert unauth_persist.json()["error"]["message_ms"]
+
+        corrupt_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "broken.txt", "raw_content": "not_a_valid_dex_or_csv"},
+        )
+        assert corrupt_resp.status_code == 400
+        err = corrupt_resp.json()["error"]
+        assert err["code"] == "UNSUPPORTED_AUDIT_FORMAT"
+        assert err["message"]
+        assert err["message_ms"]
