@@ -1,0 +1,89 @@
+{
+  "status": "ready",
+  "provenance": {
+    "tier_1_dataset": "Kaggle Central NJ Vending Machine Sales (real transactions only, no historical inventory)",
+    "tier_2_replay": "Controlled counterfactual inventory replay on untouched chronological holdout test stream",
+    "model_version": "v1.0-lgbm-quantile-kaggle"
+  },
+  "split_dates": {
+    "train_start": "2022-01-01",
+    "train_end": "2022-08-07",
+    "val_start": "2022-08-08",
+    "val_end": "2022-10-19",
+    "test_start": "2022-10-20",
+    "test_end": "2022-12-31"
+  },
+  "baselines": {
+    "seasonal_naive_7d": {
+      "mae": 0.1075,
+      "rmse": 0.4526,
+      "wape": 1.6141,
+      "pinball_p80": 0.0535,
+      "pinball_p90": 0.0534,
+      "empirical_coverage_p80": 0.9621,
+      "empirical_coverage_p90": 0.9621
+    },
+    "moving_average_7d": {
+      "mae": 0.1013,
+      "rmse": 0.3448,
+      "wape": 1.5216,
+      "pinball_p80": 0.0505,
+      "pinball_p90": 0.0505,
+      "empirical_coverage_p80": 0.9561,
+      "empirical_coverage_p90": 0.9561
+    },
+    "lgbm_mse_point": {
+      "mae": 0.1078,
+      "rmse": 0.3316,
+      "wape": 1.6199,
+      "pinball_p80": 0.0527,
+      "pinball_p90": 0.0523,
+      "empirical_coverage_p80": 0.9555,
+      "empirical_coverage_p90": 0.9555
+    }
+  },
+  "model_metrics": {
+    "mae": 0.0661,
+    "rmse": 0.355,
+    "wape": 0.9936,
+    "pinball_p80": 0.047,
+    "pinball_p90": 0.0418,
+    "empirical_coverage_p80": 0.9577,
+    "empirical_coverage_p90": 0.9684
+  },
+  "counterfactual_replay": [
+    {
+      "policy_name": "seasonal_naive_7d",
+      "visits_triggered": 46,
+      "total_missed_units": 29.0,
+      "stockout_days": 15,
+      "simulated_total_cost_rm": 128826.0
+    },
+    {
+      "policy_name": "moving_average_7d",
+      "visits_triggered": 40,
+      "total_missed_units": 9.0,
+      "stockout_days": 8,
+      "simulated_total_cost_rm": 128105.25
+    },
+    {
+      "policy_name": "lgbm_mse_point",
+      "visits_triggered": 41,
+      "total_missed_units": 10.0,
+      "stockout_days": 9,
+      "simulated_total_cost_rm": 128236.0
+    },
+    {
+      "policy_name": "vendraloop_quantile_lgbm",
+      "visits_triggered": 42,
+      "total_missed_units": 8.0,
+      "stockout_days": 7,
+      "simulated_total_cost_rm": 128470.5
+    }
+  ],
+  "caveats": [
+    "WAPE is reported instead of MAPE because intermittent vending SKUs contain zero-sale days.",
+    "Public Kaggle transaction logs do not contain physical slot inventory or restock timestamps; counterfactual replay metrics are simulated operational estimates, not observed field profit.",
+    "Finite-sample conformal coverage guarantees do not strictly hold on autocorrelated time series; empirical holdout coverage is reported transparently."
+  ]
+}

@@ -168,3 +168,62 @@ def test_train_and_predictor_share_identical_feature_columns() -> None:
     assert stub_p80.received_columns == list(FEATURE_COLUMNS)
     assert stub_p90.received_columns == list(FEATURE_COLUMNS)
     assert len(stub_p50.received_rows[0]) == 8
+
+
+def test_trained_joblib_artefacts_under_2mb_and_load_cleanly_for_live_inference() -> None:
+    """Real trained LightGBM artefacts stay under 2 MB and serve monotonic predictions."""
+    artifacts_dir = _REPO_ROOT / "ml" / "artifacts"
+    joblib_files = [
+        artifacts_dir / "lgbm_p50.joblib",
+        artifacts_dir / "lgbm_p80.joblib",
+        artifacts_dir / "lgbm_p90.joblib",
+    ]
+    for path in joblib_files:
+        assert path.exists(), f"Missing trained artefact: {path}"
+
+    total_bytes = sum(path.stat().st_size for path in joblib_files)
+    assert total_bytes < 2 * 1024 * 1024
+
+    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir))
+    predictor = DecisionPredictor(settings=settings)
+    assert predictor.load_artefacts() is True
+
+    slot = SlotInput(
+        sku_code="MILO-240",
+        product_name="Milo 240ml",
+        category="chilled_beverage",
+        capacity=20,
+        current_stock=4,
+        wholesale_cost_rm=1.80,
+        retail_price_rm=3.50,
+        history_days=30,
+        recent_daily_sales=[1.0, 2.0, 0.0, 3.0, 2.0, 1.0, 2.0],
+    )
+    forecasts, mode = predictor.predict_slots([slot], reference_date=date(2026, 12, 2))
+    assert mode == "calibrated_quantile_lgbm"
+    assert len(forecasts) == 1
+    q = forecasts[0]
+    assert 0.0 <= q.p50 <= q.p80 <= q.p90
+
+
+def test_evaluation_report_matches_api_schema_and_strict_chronological_splits() -> None:
+    """Exported evaluation_report.json validates against EvaluationReportResponse."""
+    import json
+
+    from app.schemas.decision import EvaluationReportResponse
+
+    report_path = _REPO_ROOT / "ml" / "artifacts" / "evaluation_report.json"
+    assert report_path.exists()
+    parsed = EvaluationReportResponse.model_validate(
+        json.loads(report_path.read_text(encoding="utf-8"))
+    )
+    assert parsed.status == "ready"
+    assert set(parsed.baselines.keys()) == {
+        "seasonal_naive_7d",
+        "moving_average_7d",
+        "lgbm_mse_point",
+    }
+    assert parsed.model_metrics is not None
+    assert len(parsed.counterfactual_replay) == 4
+    assert parsed.split_dates["train_end"] < parsed.split_dates["val_start"]
+    assert parsed.split_dates["val_end"] < parsed.split_dates["test_start"]

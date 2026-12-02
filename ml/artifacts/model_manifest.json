@@ -1,0 +1,37 @@
+{
+  "model_version": "v1.0-lgbm-quantile-kaggle",
+  "trained_at_utc": "2026-12-02T02:00:00.668759+00:00",
+  "feature_columns": [
+    "lag_1d",
+    "lag_7d",
+    "rolling_mean_7d",
+    "rolling_std_7d",
+    "day_of_week",
+    "is_weekend",
+    "dow_sin",
+    "dow_cos"
+  ],
+  "dataset_summary": {
+    "source_csv": "vending_machine_sales.csv",
+    "panel_rows": 140525,
+    "rows_train": 84315,
+    "rows_val": 28105,
+    "rows_test": 28105,
+    "machines": 5,
+    "skus": 184
+  },
+  "split_dates": {
+    "train_start": "2022-01-01",
+    "train_end": "2022-08-07",
+    "val_start": "2022-08-08",
+    "val_end": "2022-10-19",
+    "test_start": "2022-10-20",
+    "test_end": "2022-12-31"
+  },
+  "artefact_sizes_kb": {
+    "lgbm_p50.joblib": 5.72,
+    "lgbm_p80.joblib": 17.08,
+    "lgbm_p90.joblib": 32.83
+  },
+  "total_artefacts_kb": 55.63
+}

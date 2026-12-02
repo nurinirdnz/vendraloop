@@ -39,7 +39,10 @@ class DecisionEngineService:
             for slot, forecast in zip(request.slots, forecasts)
         ]
 
-        next_visit_date, urgency = determine_next_visit(slot_decisions)
+        next_visit_date, urgency = determine_next_visit(
+            slot_decisions,
+            reference_date=request.reference_date,
+        )
         total_regret_rm = round(sum(s.expected_stockout_regret_rm for s in slot_decisions), 2)
         total_units = sum(s.recommended_restock_qty for s in slot_decisions)
 
@@ -60,12 +63,18 @@ class DecisionEngineService:
         )
 
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
-        notice = (
-            "Prepared using conservative starter estimates because this machine has "
-            "limited sales history or no trained model loaded yet."
-            if inference_mode == "cold_start_prior"
-            else "Prepared using calibrated LightGBM quantile forecasts."
-        )
+        if inference_mode == "cold_start_prior":
+            notice = (
+                "Prepared using conservative starter estimates because this machine has "
+                "limited sales history or no trained model loaded yet."
+            )
+        elif inference_mode == "hybrid":
+            notice = (
+                "Prepared using calibrated LightGBM forecasts for mature slots and "
+                "starter estimates for newly added slots."
+            )
+        else:
+            notice = "Prepared using calibrated LightGBM quantile forecasts."
 
         return MachineDecisionSignal(
             machine_id=request.machine_id,

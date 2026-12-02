@@ -6,10 +6,15 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app.decision_engine.cold_start import estimate_cold_start_quantiles
+from app.core.config import Settings
+from app.decision_engine.cold_start import QuantileForecast, estimate_cold_start_quantiles
+from app.decision_engine.predictor import DecisionPredictor
 from app.decision_engine.replenishment_policy import (
     calculate_restock_quantity,
     compute_critical_fractile,
+    estimate_expected_shortage_units,
+    resolve_overage_cost_rm,
+    scale_horizon_quantiles,
 )
 from app.schemas.decision import SlotInput
 from ml.conformal import apply_conformal_adjustment, compute_split_conformal_offset
@@ -93,7 +98,7 @@ def test_decision_recommend_and_monitoring_endpoints_work_end_to_end(client: Tes
     assert rec_resp.status_code == 200
     body = rec_resp.json()
     assert body["inference_mode"] == "cold_start_prior"
-    assert body["artefacts_loaded"] is False
+    assert body["artefacts_loaded"] is True
     assert body["total_recommended_units"] > 0
     assert body["estimated_restock_cost_rm"] > 0
     assert body["visit_urgency"] in {"critical", "high", "moderate", "low"}
@@ -141,3 +146,206 @@ def test_conformal_and_evaluation_metrics_helpers() -> None:
     assert wape([0.0, 4.0, 6.0], [1.0, 4.0, 5.0]) == pytest.approx(0.2, abs=1e-6)
     assert mae([2.0, 4.0], [3.0, 5.0]) == pytest.approx(1.0)
     assert pinball_loss([10.0], [8.0], quantile=0.9) == pytest.approx(1.8)
+
+
+def test_critical_fractile_clamps_to_p90_and_uses_category_overage_costs() -> None:
+    """Critical fractile never extrapolates above 0.90 and respects category spoilage ratios."""
+    assert compute_critical_fractile(underage_cost_rm=10.0, overage_cost_rm=0.10) == 0.90
+    assert compute_critical_fractile(underage_cost_rm=0.0, overage_cost_rm=0.50) == 0.50
+
+    ambient = SlotInput(
+        sku_code="SNACK-1",
+        product_name="Chips",
+        category="ambient_snack",
+        capacity=20,
+        current_stock=5,
+        wholesale_cost_rm=2.0,
+        retail_price_rm=3.5,
+    )
+    fresh = ambient.model_copy(update={"sku_code": "FRESH-1", "category": "fresh_chilled"})
+    assert resolve_overage_cost_rm(ambient, 0.15) == pytest.approx(0.16)
+    assert resolve_overage_cost_rm(fresh, 0.15) == pytest.approx(0.50)
+
+
+def test_horizon_scaling_uses_sqrt_spread_and_piecewise_shortage_is_monotonic() -> None:
+    """Multi-day spread scales with sqrt(H) and expected shortage decreases with stock."""
+    daily = QuantileForecast(p50=4.0, p80=6.0, p90=8.0, censoring_adjusted=False)
+    h_p50, h_p80, h_p90 = scale_horizon_quantiles(daily, horizon_days=4)
+    # H=4 -> sqrt(4)=2 -> p50=16, p80=16+2*(2)=20, p90=16+2*(4)=24 (NOT 24 and 32!)
+    assert h_p50 == pytest.approx(16.0)
+    assert h_p80 == pytest.approx(20.0)
+    assert h_p90 == pytest.approx(24.0)
+
+    short_0 = estimate_expected_shortage_units(0, h_p50, h_p80, h_p90)
+    short_16 = estimate_expected_shortage_units(16, h_p50, h_p80, h_p90)
+    short_24 = estimate_expected_shortage_units(24, h_p50, h_p80, h_p90)
+    short_40 = estimate_expected_shortage_units(40, h_p50, h_p80, h_p90)
+    assert short_0 > short_16 > short_24 > short_40 == 0.0
+
+
+def test_per_slot_hybrid_dispatch_and_ml_censoring_uplift() -> None:
+    """Adding 1 brand-new slot keeps ML active on mature slots and reports hybrid mode."""
+
+    class _ConstRegressor:
+        def __init__(self, value: float) -> None:
+            self._value = value
+
+        def predict(self, x: pd.DataFrame) -> list[float]:
+            return [self._value] * len(x)
+
+    settings = Settings(app_env="test", cold_start_min_days=14)
+    predictor = DecisionPredictor(settings=settings)
+    predictor._models = {
+        "p50": _ConstRegressor(4.0),
+        "p80": _ConstRegressor(6.0),
+        "p90": _ConstRegressor(8.0),
+    }
+    predictor._artefacts_loaded = True
+
+    mature_normal = SlotInput(
+        sku_code="MILO-240",
+        product_name="Milo 240ml",
+        category="chilled_beverage",
+        capacity=20,
+        current_stock=5,
+        wholesale_cost_rm=1.8,
+        retail_price_rm=3.5,
+        history_days=30,
+        recent_daily_sales=[3.0, 4.0, 5.0, 4.0, 3.0, 4.0, 5.0],
+        empty_earlier_flag=False,
+    )
+    mature_censored = mature_normal.model_copy(
+        update={"sku_code": "KOPI-01", "empty_earlier_flag": True}
+    )
+    brand_new = mature_normal.model_copy(
+        update={"sku_code": "NEW-SKU", "history_days": 0, "recent_daily_sales": None}
+    )
+
+    forecasts, machine_mode = predictor.predict_slots([mature_normal, mature_censored, brand_new])
+    assert machine_mode == "hybrid"
+    assert forecasts[0].slot_inference_mode == "calibrated_quantile_lgbm"
+    assert forecasts[1].slot_inference_mode == "calibrated_quantile_lgbm"
+    assert forecasts[2].slot_inference_mode == "cold_start_prior"
+    # Bounded 1.25x censoring uplift applied to mature_censored (4.0 * 1.25 = 5.0)
+    assert forecasts[0].p50 == pytest.approx(4.0)
+    assert forecasts[1].p50 == pytest.approx(5.0)
+    assert forecasts[1].censoring_adjusted is True
+
+
+def test_evaluation_endpoint_returns_real_report_and_handles_missing_artefacts(
+    client: TestClient,
+    tmp_path: object,
+) -> None:
+    """GET /api/v1/decision/evaluation serves real holdout metrics or honest not_trained."""
+    from pathlib import Path
+
+    from app.main import create_app
+
+    resp = client.get("/api/v1/decision/evaluation")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ready"
+    assert body["model_metrics"]["mae"] >= 0.0
+    assert len(body["baselines"]) == 3
+    assert len(body["counterfactual_replay"]) == 4
+
+    empty_settings = Settings(app_env="test", model_artifacts_dir=str(Path(str(tmp_path))))
+    with TestClient(create_app(settings_override=empty_settings)) as empty_client:
+        missing_resp = empty_client.get("/api/v1/decision/evaluation")
+        assert missing_resp.status_code == 200
+        assert missing_resp.json()["status"] == "not_trained"
+
+
+def test_forecast_series_endpoint_serves_demo1_curve(client: TestClient) -> None:
+    """GET /api/v1/decision/forecast-series/VM-04/SKU-ICED-COFFEE returns 14 monotonic points."""
+    resp = client.get("/api/v1/decision/forecast-series/VM-04/SKU-ICED-COFFEE")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["machine_id"] == "VM-04"
+    assert body["sku_code"] == "SKU-ICED-COFFEE"
+    assert body["is_sample"] is True
+    assert len(body["points"]) == 14
+    for pt in body["points"]:
+        assert 0.0 <= pt["vendraloop_p50"] <= pt["vendraloop_p90"]
+
+
+def test_supabase_client_skips_non_uuid_preview_ids_and_monitor_computes_coverage() -> None:
+    """Non-UUID machine IDs are safely skipped before Supabase insert; monitor reports P90 coverage."""
+    import asyncio
+
+    from app.db.client import (
+        InMemoryPredictionLogRepository,
+        PredictionLogRecord,
+        SupabaseDatabaseClient,
+        is_valid_uuid,
+    )
+    from app.decision_engine.monitoring import DecisionMonitor
+
+    assert is_valid_uuid("550e8400-e29b-41d4-a716-446655440000") is True
+    assert is_valid_uuid("VM-04") is False
+
+    # Configured Supabase client must skip non-UUID preview records cleanly without HTTP errors.
+    sb_settings = Settings(
+        app_env="test",
+        supabase_url="http://127.0.0.1:1",
+        supabase_service_role_key="test-key",
+    )
+    sb_client = SupabaseDatabaseClient(settings=sb_settings)
+    preview_rec = PredictionLogRecord(
+        prediction_log_id="log-1",
+        machine_id="VM-04",
+        sku_code="MILO-240",
+        model_version="v1.0",
+        inference_mode="cold_start_prior",
+        censoring_adjusted=False,
+        predicted_daily_p50=3.0,
+        predicted_daily_p80=4.0,
+        predicted_daily_p90=5.0,
+        predicted_days_left=2.0,
+        inference_latency_ms=1.2,
+    )
+    asyncio.run(sb_client.save_records([preview_rec]))
+
+    # Verify live MAE and empirical P90 coverage calculation on backfilled records.
+    mem_repo = InMemoryPredictionLogRepository()
+    backfilled = [
+        PredictionLogRecord(
+            prediction_log_id="log-a",
+            machine_id="550e8400-e29b-41d4-a716-446655440000",
+            sku_code="MILO-240",
+            model_version="v1.0",
+            inference_mode="calibrated_quantile_lgbm",
+            censoring_adjusted=False,
+            predicted_daily_p50=4.0,
+            predicted_daily_p80=5.0,
+            predicted_daily_p90=6.0,
+            predicted_days_left=2.0,
+            inference_latency_ms=1.5,
+            actual_observed_units=5.0,  # covered (5 <= 6), abs err = 1.0
+        ),
+        PredictionLogRecord(
+            prediction_log_id="log-b",
+            machine_id="550e8400-e29b-41d4-a716-446655440000",
+            sku_code="MILO-240",
+            model_version="v1.0",
+            inference_mode="calibrated_quantile_lgbm",
+            censoring_adjusted=False,
+            predicted_daily_p50=4.0,
+            predicted_daily_p80=5.0,
+            predicted_daily_p90=6.0,
+            predicted_days_left=2.0,
+            inference_latency_ms=2.5,
+            actual_observed_units=7.0,  # not covered (7 > 6), abs err = 3.0
+        ),
+    ]
+    asyncio.run(mem_repo.save_records(backfilled))
+    settings = Settings(app_env="test")
+    monitor = DecisionMonitor(
+        settings=settings,
+        predictor=DecisionPredictor(settings=settings),
+        repository=mem_repo,
+    )
+    summary = asyncio.run(monitor.get_summary())
+    assert summary.actuals_backfilled_count == 2
+    assert summary.live_mae_units == pytest.approx(2.0)
+    assert summary.empirical_upper_coverage_p90 == pytest.approx(0.5)

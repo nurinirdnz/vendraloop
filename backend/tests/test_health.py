@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
@@ -18,14 +20,32 @@ def test_health_endpoint_returns_ok_and_request_id(client: TestClient) -> None:
     assert "X-Request-ID" in response.headers
 
 
-def test_readiness_reports_unconfigured_db_and_artefacts_gracefully(client: TestClient) -> None:
+def test_readiness_reports_unconfigured_db_and_artefacts_gracefully(tmp_path: Path) -> None:
+    """When artefacts dir is empty and Supabase is unset, /ready degrades gracefully."""
+    settings = Settings(
+        app_env="test",
+        supabase_url="",
+        supabase_service_role_key="",
+        model_artifacts_dir=str(tmp_path),
+    )
+    app = create_app(settings_override=settings)
+    with TestClient(app) as local_client:
+        response = local_client.get("/api/v1/ready")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "ready"
+        assert body["checks"]["configuration"]["status"] == "ready"
+        assert body["checks"]["database"]["status"] == "unconfigured"
+        assert body["checks"]["decision_engine_artefacts"]["status"] == "unconfigured"
+
+
+def test_readiness_reports_trained_artefacts_ready(client: TestClient) -> None:
+    """Default app client loads the trained LightGBM quantile artefacts cleanly."""
     response = client.get("/api/v1/ready")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ready"
-    assert body["checks"]["configuration"]["status"] == "ready"
-    assert body["checks"]["database"]["status"] == "unconfigured"
-    assert body["checks"]["decision_engine_artefacts"]["status"] == "unconfigured"
+    assert body["checks"]["decision_engine_artefacts"]["status"] == "ready"
 
 
 def test_cors_allows_configured_frontend_origin(client: TestClient) -> None:

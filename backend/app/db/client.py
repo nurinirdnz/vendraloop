@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Protocol
 
 import httpx
 
@@ -13,6 +14,17 @@ from app.core.config import Settings
 logger = logging.getLogger("vendraloop.db")
 
 HEALTH_PROBE_TIMEOUT_SECONDS = 3.0
+
+
+def is_valid_uuid(value: str | None) -> bool:
+    """Return True only when `value` is a syntactically valid RFC 4122 UUID."""
+    if not value or not isinstance(value, str):
+        return False
+    try:
+        uuid.UUID(value.strip())
+        return True
+    except ValueError:
+        return False
 
 
 @dataclass
@@ -31,6 +43,7 @@ class PredictionLogRecord:
     predicted_days_left: float
     inference_latency_ms: float
     actual_observed_units: float | None = None
+    owner_id: str | None = None
 
 
 class PredictionLogRepository(Protocol):
@@ -123,17 +136,35 @@ class SupabaseDatabaseClient:
             return ("degraded", "Could not reach Supabase REST endpoint.")
 
     async def save_records(self, records: list[PredictionLogRecord]) -> None:
-        """Persist prediction logs to Supabase or fall back to in-memory storage."""
+        """Persist prediction logs to Supabase or fall back to in-memory storage.
+
+        Validates that `machine_id` is a real UUID before inserting into
+        Supabase `prediction_logs` (`UUID NOT NULL REFERENCES machines(id)`),
+        skipping stateless preview IDs (e.g. `"VM-04"`) safely without causing
+        PostgreSQL `22P02` errors. Includes `owner_id` when a valid UUID is
+        supplied so Supabase RLS policies scope visibility cleanly.
+        """
         if not records:
             return
         if not self.is_configured:
             await self._fallback_repo.save_records(records)
             return
 
+        valid_records = [rec for rec in records if is_valid_uuid(rec.machine_id)]
+        skipped_count = len(records) - len(valid_records)
+        if skipped_count > 0:
+            logger.info(
+                "prediction_log_skipped_non_uuid",
+                extra={"extra_fields": {"skipped_count": skipped_count}},
+            )
+        if not valid_records:
+            return
+
         endpoint = f"{self.settings.supabase_url.rstrip('/')}/rest/v1/prediction_logs"
-        rows: list[dict[str, Any]] = [
-            {
-                "machine_id": rec.machine_id,
+        rows: list[dict[str, object]] = []
+        for rec in valid_records:
+            row: dict[str, object] = {
+                "machine_id": rec.machine_id.strip(),
                 "sku_code": rec.sku_code,
                 "model_version": rec.model_version,
                 "inference_mode": rec.inference_mode,
@@ -145,8 +176,10 @@ class SupabaseDatabaseClient:
                 "inference_latency_ms": rec.inference_latency_ms,
                 "actual_observed_units": rec.actual_observed_units,
             }
-            for rec in records
-        ]
+            if is_valid_uuid(rec.owner_id):
+                row["owner_id"] = rec.owner_id.strip() if rec.owner_id else None
+            rows.append(row)
+
         try:
             async with httpx.AsyncClient(timeout=HEALTH_PROBE_TIMEOUT_SECONDS) as client:
                 response = await client.post(endpoint, headers=self._headers(), json=rows)
