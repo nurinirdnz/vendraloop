@@ -1,4 +1,4 @@
-"""Unit and API tests for VendraLoop operational modules and JWT auth."""
+﻿"""Unit and API tests for VendraLoop operational modules and JWT auth."""
 
 from __future__ import annotations
 
@@ -338,3 +338,227 @@ def test_ingest_dex_api_endpoint_and_bilingual_errors() -> None:
         assert err["code"] == "UNSUPPORTED_AUDIT_FORMAT"
         assert err["message"]
         assert err["message_ms"]
+
+# ---------------------------------------------------------------------------
+# VEN-22: Combined Refill + Repair Route & Scarcity Optimiser tests
+# ---------------------------------------------------------------------------
+
+
+def test_route_optimizer_demo2_hospital_shah_alam_bundled_repair() -> None:
+    """Demo 2: Hospital Shah Alam #08 bundles 1x RELAY-C12 onto nearby refill route and prevents RM 280 repair."""
+    from app.ops.route_optimizer import optimize_combined_route
+    from app.schemas.ops import RoutePlanRequest, RouteStopSignal
+
+    # Depot: Hicom-Glenmarie Industrial Park, Shah Alam
+    request = RoutePlanRequest(
+        depot_lat=3.0825,
+        depot_lng=101.5590,
+        vehicle_capacity_units=320,
+        stops=[
+            RouteStopSignal(
+                machine_id="vm-01",
+                machine_name="Avisena Specialist Hospital #01",
+                lat=3.0738,
+                lng=101.5183,
+                total_stockout_regret_rm=145.0,
+                health_downtime_risk_rm=0.0,
+                total_recommended_units=90,
+            ),
+            RouteStopSignal(
+                machine_id="vm-08",
+                machine_name="Hospital Shah Alam #08",
+                lat=3.0715,
+                lng=101.4898,
+                total_stockout_regret_rm=12.0,  # Low refill regret alone, but nearby detour (~2-3 km)
+                health_downtime_risk_rm=280.0,  # Cooling drift prevents RM 280 emergency callout
+                total_recommended_units=25,
+                recommended_spare_part="1x RELAY-C12",
+            ),
+            RouteStopSignal(
+                machine_id="vm-19",
+                machine_name="Distant Low-Yield Kiosk #19",
+                lat=3.1950,
+                lng=101.6400,
+                total_stockout_regret_rm=8.0,  # Below marginal travel + RM 18 stop cost -> filtered out
+                health_downtime_risk_rm=0.0,
+                total_recommended_units=10,
+            ),
+        ],
+    )
+
+    result = optimize_combined_route(request)
+    ordered_ids = [stop.machine_id for stop in result.ordered_stops]
+
+    assert "vm-01" in ordered_ids
+    assert "vm-08" in ordered_ids
+    assert "vm-19" not in ordered_ids
+    assert result.prevented_emergency_cost_rm == 280.0
+
+    hospital_stop = next(s for s in result.ordered_stops if s.machine_id == "vm-08")
+    assert hospital_stop.is_bundled_repair is True
+    assert hospital_stop.action_type == "refill_and_repair"
+    assert hospital_stop.spare_parts == ["1x RELAY-C12"]
+    assert result.approval_evaluation.tier == "tier_2_owner_approval"
+    assert "CRITICAL_HEALTH_REVIEW" in result.approval_evaluation.matched_rules
+
+
+def test_route_optimizer_demo3_scarcity_prioritizes_top_margin_and_triggers_tier2() -> None:
+    """Demo 3: 50% sparkling water shortage allocates to highest-margin site first and returns Tier-2 approval."""
+    from app.ops.route_optimizer import optimize_combined_route
+    from app.schemas.ops import RoutePlanRequest, RouteStopSignal
+
+    request = RoutePlanRequest(
+        depot_lat=3.0825,
+        depot_lng=101.5590,
+        warehouse_stock_by_sku={"SKU-SPARKLING": 50},  # Requested = 100 (50% stock cut)
+        stops=[
+            RouteStopSignal(
+                machine_id="vm-low-margin",
+                machine_name="Seksyen 15 Workshop #03",
+                lat=3.0630,
+                lng=101.5320,
+                total_stockout_regret_rm=75.0,
+                total_recommended_units=50,
+                sku_demands={"SKU-SPARKLING": 50},
+                unit_margin_by_sku_rm={"SKU-SPARKLING": 1.10},
+            ),
+            RouteStopSignal(
+                machine_id="vm-high-margin",
+                machine_name="Setia City Convention Lobby #02",
+                lat=3.1095,
+                lng=101.4590,
+                total_stockout_regret_rm=180.0,
+                total_recommended_units=50,
+                sku_demands={"SKU-SPARKLING": 50},
+                unit_margin_by_sku_rm={"SKU-SPARKLING": 2.60},
+            ),
+        ],
+    )
+
+    result = optimize_combined_route(request)
+    assert len(result.scarcity_shortages) == 1
+    shortage = result.scarcity_shortages[0]
+    assert shortage.sku_code == "SKU-SPARKLING"
+    assert shortage.requested == 100
+    assert shortage.available == 50
+    assert shortage.allocated_to_top_sites == ["Setia City Convention Lobby #02"]
+
+    top_stop = next(s for s in result.ordered_stops if s.machine_id == "vm-high-margin")
+    assert top_stop.allocated_units_by_sku["SKU-SPARKLING"] == 50
+
+    assert result.approval_evaluation.tier == "tier_2_owner_approval"
+    assert result.approval_evaluation.auto_approved is False
+    assert "WAREHOUSE_SHORTAGE_ORDER" in result.approval_evaluation.matched_rules
+
+
+def test_route_optimizer_20_shah_alam_stops_deterministic_under_50ms() -> None:
+    """Solves 20 Shah Alam stops deterministically in < 50 ms with zero C++ dependencies."""
+    import time
+    from app.ops.route_optimizer import optimize_combined_route
+    from app.schemas.ops import RoutePlanRequest, RouteStopSignal
+
+    stops = [
+        RouteStopSignal(
+            machine_id=f"vm-{idx:02d}",
+            machine_name=f"Shah Alam Site #{idx:02d}",
+            lat=3.0550 + (idx % 5) * 0.012,
+            lng=101.4850 + (idx // 5) * 0.018,
+            total_stockout_regret_rm=90.0 + idx * 5.0,
+            health_downtime_risk_rm=280.0 if idx == 8 else 0.0,
+            total_recommended_units=15,
+            recommended_spare_part="1x RELAY-C12" if idx == 8 else None,
+        )
+        for idx in range(1, 21)
+    ]
+    request = RoutePlanRequest(depot_lat=3.0825, depot_lng=101.5590, stops=stops)
+
+    start = time.perf_counter()
+    first_run = optimize_combined_route(request, plan_id="deterministic-check")
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    second_run = optimize_combined_route(request, plan_id="deterministic-check")
+
+    assert len(first_run.ordered_stops) == 20
+    assert elapsed_ms < 50.0
+    assert first_run.model_dump() == second_run.model_dump()
+
+
+def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    """POST /api/v1/ops/routes/plan and POST /api/v1/ops/approvals/decide work end-to-end."""
+    owner_uuid = str(uuid4())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": owner_uuid})
+        if request.url.path.startswith("/rest/v1/"):
+            return httpx.Response(201, json=[])
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    real_async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: real_async_client(transport=transport),
+    )
+
+    app = _build_ops_route_test_app()
+    app.state.settings = Settings(
+        app_env="test",
+        supabase_url="https://example.supabase.co",
+        supabase_service_role_key="test-service-role-key",
+    )
+    app.state.auth_http_client = real_async_client(transport=transport)
+
+    plan_payload = {
+        "depot_lat": 3.0825,
+        "depot_lng": 101.5590,
+        "stops": [
+            {
+                "machine_id": "vm-08",
+                "machine_name": "Hospital Shah Alam #08",
+                "lat": 3.0715,
+                "lng": 101.4898,
+                "total_stockout_regret_rm": 110.0,
+                "health_downtime_risk_rm": 280.0,
+                "total_recommended_units": 40,
+                "recommended_spare_part": "1x RELAY-C12",
+            }
+        ],
+    }
+
+    with TestClient(app) as client:
+        # Authenticated route plan persists and returns approval UUID
+        plan_resp = client.post(
+            "/api/v1/ops/routes/plan",
+            headers={"Authorization": "Bearer valid.owner.jwt"},
+            json=plan_payload,
+        )
+        assert plan_resp.status_code == 200
+        plan_body = plan_resp.json()
+        assert plan_body["prevented_emergency_cost_rm"] == 280.0
+        assert plan_body["ordered_stops"][0]["is_bundled_repair"] is True
+        approval_id = plan_body["approval_evaluation"]["plan_id"]
+
+        # Unauthenticated decide request is rejected with 401
+        unauth_decide = client.post(
+            "/api/v1/ops/approvals/decide",
+            json={"approval_id": approval_id, "decision": "approved"},
+        )
+        assert unauth_decide.status_code == 401
+
+        # Authenticated 1-click approval succeeds and logs audit trail
+        decide_resp = client.post(
+            "/api/v1/ops/approvals/decide",
+            headers={"Authorization": "Bearer valid.owner.jwt"},
+            json={
+                "approval_id": approval_id,
+                "decision": "approved",
+                "operator_note": "Approved relay bundle for Hospital Shah Alam #08",
+            },
+        )
+        assert decide_resp.status_code == 200
+        assert decide_resp.json() == {
+            "approval_id": approval_id,
+            "status": "approved",
+            "audit_logged": True,
+        }
