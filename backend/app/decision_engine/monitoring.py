@@ -41,6 +41,19 @@ class DecisionMonitor:
             if backfilled
             else None
         )
+        empirical_p90_cov = (
+            round(
+                sum(
+                    1
+                    for r in backfilled
+                    if float(r.actual_observed_units) <= r.predicted_daily_p90
+                )
+                / len(backfilled),
+                4,
+            )
+            if backfilled
+            else None
+        )
 
         storage_backend = (
             "supabase" if self._repository.backend_name == "supabase" else "in_memory"
@@ -55,4 +68,5 @@ class DecisionMonitor:
             avg_latency_ms=avg_latency,
             actuals_backfilled_count=len(backfilled),
             live_mae_units=live_mae,
+            empirical_upper_coverage_p90=empirical_p90_cov,
         )

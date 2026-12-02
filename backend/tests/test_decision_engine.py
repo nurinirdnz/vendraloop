@@ -230,3 +230,122 @@ def test_per_slot_hybrid_dispatch_and_ml_censoring_uplift() -> None:
     assert forecasts[0].p50 == pytest.approx(4.0)
     assert forecasts[1].p50 == pytest.approx(5.0)
     assert forecasts[1].censoring_adjusted is True
+
+
+def test_evaluation_endpoint_returns_real_report_and_handles_missing_artefacts(
+    client: TestClient,
+    tmp_path: object,
+) -> None:
+    """GET /api/v1/decision/evaluation serves real holdout metrics or honest not_trained."""
+    from pathlib import Path
+
+    from app.main import create_app
+
+    resp = client.get("/api/v1/decision/evaluation")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ready"
+    assert body["model_metrics"]["mae"] >= 0.0
+    assert len(body["baselines"]) == 3
+    assert len(body["counterfactual_replay"]) == 4
+
+    empty_settings = Settings(app_env="test", model_artifacts_dir=str(Path(str(tmp_path))))
+    with TestClient(create_app(settings_override=empty_settings)) as empty_client:
+        missing_resp = empty_client.get("/api/v1/decision/evaluation")
+        assert missing_resp.status_code == 200
+        assert missing_resp.json()["status"] == "not_trained"
+
+
+def test_forecast_series_endpoint_serves_demo1_curve(client: TestClient) -> None:
+    """GET /api/v1/decision/forecast-series/VM-04/SKU-ICED-COFFEE returns 14 monotonic points."""
+    resp = client.get("/api/v1/decision/forecast-series/VM-04/SKU-ICED-COFFEE")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["machine_id"] == "VM-04"
+    assert body["sku_code"] == "SKU-ICED-COFFEE"
+    assert body["is_sample"] is True
+    assert len(body["points"]) == 14
+    for pt in body["points"]:
+        assert 0.0 <= pt["vendraloop_p50"] <= pt["vendraloop_p90"]
+
+
+def test_supabase_client_skips_non_uuid_preview_ids_and_monitor_computes_coverage() -> None:
+    """Non-UUID machine IDs are safely skipped before Supabase insert; monitor reports P90 coverage."""
+    import asyncio
+
+    from app.db.client import (
+        InMemoryPredictionLogRepository,
+        PredictionLogRecord,
+        SupabaseDatabaseClient,
+        is_valid_uuid,
+    )
+    from app.decision_engine.monitoring import DecisionMonitor
+
+    assert is_valid_uuid("550e8400-e29b-41d4-a716-446655440000") is True
+    assert is_valid_uuid("VM-04") is False
+
+    # Configured Supabase client must skip non-UUID preview records cleanly without HTTP errors.
+    sb_settings = Settings(
+        app_env="test",
+        supabase_url="http://127.0.0.1:1",
+        supabase_service_role_key="test-key",
+    )
+    sb_client = SupabaseDatabaseClient(settings=sb_settings)
+    preview_rec = PredictionLogRecord(
+        prediction_log_id="log-1",
+        machine_id="VM-04",
+        sku_code="MILO-240",
+        model_version="v1.0",
+        inference_mode="cold_start_prior",
+        censoring_adjusted=False,
+        predicted_daily_p50=3.0,
+        predicted_daily_p80=4.0,
+        predicted_daily_p90=5.0,
+        predicted_days_left=2.0,
+        inference_latency_ms=1.2,
+    )
+    asyncio.run(sb_client.save_records([preview_rec]))
+
+    # Verify live MAE and empirical P90 coverage calculation on backfilled records.
+    mem_repo = InMemoryPredictionLogRepository()
+    backfilled = [
+        PredictionLogRecord(
+            prediction_log_id="log-a",
+            machine_id="550e8400-e29b-41d4-a716-446655440000",
+            sku_code="MILO-240",
+            model_version="v1.0",
+            inference_mode="calibrated_quantile_lgbm",
+            censoring_adjusted=False,
+            predicted_daily_p50=4.0,
+            predicted_daily_p80=5.0,
+            predicted_daily_p90=6.0,
+            predicted_days_left=2.0,
+            inference_latency_ms=1.5,
+            actual_observed_units=5.0,  # covered (5 <= 6), abs err = 1.0
+        ),
+        PredictionLogRecord(
+            prediction_log_id="log-b",
+            machine_id="550e8400-e29b-41d4-a716-446655440000",
+            sku_code="MILO-240",
+            model_version="v1.0",
+            inference_mode="calibrated_quantile_lgbm",
+            censoring_adjusted=False,
+            predicted_daily_p50=4.0,
+            predicted_daily_p80=5.0,
+            predicted_daily_p90=6.0,
+            predicted_days_left=2.0,
+            inference_latency_ms=2.5,
+            actual_observed_units=7.0,  # not covered (7 > 6), abs err = 3.0
+        ),
+    ]
+    asyncio.run(mem_repo.save_records(backfilled))
+    settings = Settings(app_env="test")
+    monitor = DecisionMonitor(
+        settings=settings,
+        predictor=DecisionPredictor(settings=settings),
+        repository=mem_repo,
+    )
+    summary = asyncio.run(monitor.get_summary())
+    assert summary.actuals_backfilled_count == 2
+    assert summary.live_mae_units == pytest.approx(2.0)
+    assert summary.empirical_upper_coverage_p90 == pytest.approx(0.5)

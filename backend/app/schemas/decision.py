@@ -156,6 +156,7 @@ class MonitoringSummary(BaseModel):
     avg_latency_ms: float
     actuals_backfilled_count: int
     live_mae_units: Optional[float] = None
+    empirical_upper_coverage_p90: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
 
 class PolicyMetricSummary(BaseModel):
