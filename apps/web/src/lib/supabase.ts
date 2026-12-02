@@ -227,10 +227,12 @@ export interface SlotStockChange {
 }
 
 /**
- * Saves a stock check-in for one machine.
- * - Updates `slots.current_stock` and `slots.empty_earlier_flag`.
+ * Saves a stock check-in for one machine so the counts and the history always agree.
  * - A lower count is recorded as units sold in `sales_logs` (revenue at retail price).
  * - A higher count is recorded as a refill in `restock_logs` (cost at wholesale price).
+ * - Then `slots.current_stock` and `slots.empty_earlier_flag` are updated.
+ * If any step fails (e.g. weak signal at the machine), everything already written is
+ * undone and the error is thrown, so the owner can simply tap Save again.
  * Owners count what is left first and save, then add what they refill and save again.
  */
 export async function saveStockUpdate(
@@ -243,16 +245,6 @@ export async function saveStockUpdate(
   }
   const client = requireClient();
   const now = new Date().toISOString();
-
-  for (const change of changes) {
-    const { error } = await client
-      .from("slots")
-      .update({ current_stock: change.newStock, empty_earlier_flag: change.emptyEarlier })
-      .eq("id", change.slot.id);
-    if (error) {
-      throw new Error(error.message);
-    }
-  }
 
   const sales = changes
     .filter((change) => change.newStock < change.slot.current_stock)
@@ -287,17 +279,65 @@ export async function saveStockUpdate(
       };
     });
 
+  // Everything written so far, so it can be undone if a later step fails.
+  const insertedSaleIds: string[] = [];
+  const insertedRestockIds: string[] = [];
+  const updatedSlots: SlotRow[] = [];
+
+  const rollback = async (): Promise<void> => {
+    // Best effort: put slots back to their old values and remove the new log rows.
+    for (const slot of updatedSlots) {
+      await client
+        .from("slots")
+        .update({ current_stock: slot.current_stock, empty_earlier_flag: slot.empty_earlier_flag })
+        .eq("id", slot.id);
+    }
+    if (insertedSaleIds.length > 0) {
+      await client.from("sales_logs").delete().in("id", insertedSaleIds);
+    }
+    if (insertedRestockIds.length > 0) {
+      await client.from("restock_logs").delete().in("id", insertedRestockIds);
+    }
+  };
+
+  const fail = async (message: string): Promise<never> => {
+    await rollback();
+    throw new Error(message);
+  };
+
   if (sales.length > 0) {
-    const { error } = await client.from("sales_logs").insert(sales);
+    const { data, error } = await client
+      .from("sales_logs")
+      .insert(sales)
+      .select("id")
+      .returns<{ id: string }[]>();
     if (error) {
-      throw new Error(error.message);
+      await fail(error.message);
     }
+    insertedSaleIds.push(...(data ?? []).map((row) => row.id));
   }
+
   if (restocks.length > 0) {
-    const { error } = await client.from("restock_logs").insert(restocks);
+    const { data, error } = await client
+      .from("restock_logs")
+      .insert(restocks)
+      .select("id")
+      .returns<{ id: string }[]>();
     if (error) {
-      throw new Error(error.message);
+      await fail(error.message);
     }
+    insertedRestockIds.push(...(data ?? []).map((row) => row.id));
+  }
+
+  for (const change of changes) {
+    const { error } = await client
+      .from("slots")
+      .update({ current_stock: change.newStock, empty_earlier_flag: change.emptyEarlier })
+      .eq("id", change.slot.id);
+    if (error) {
+      await fail(error.message);
+    }
+    updatedSlots.push(change.slot);
   }
 }
 
