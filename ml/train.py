@@ -9,26 +9,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import joblib
 import lightgbm as lgb
 import pandas as pd
 
+_BACKEND_ROOT = Path(__file__).resolve().parents[1] / "backend"
+if str(_BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_ROOT))
+
+from app.decision_engine.features import FEATURE_COLUMNS as SHARED_FEATURE_COLUMNS
 from ml.conformal import compute_split_conformal_offset
 from ml.decision_eval import empirical_upper_coverage, mae, pinball_loss, rmse, wape
 from ml.preprocess import add_leak_free_lag_features, build_daily_demand_panel, chronological_split
 
-FEATURE_COLUMNS = [
-    "lag_1d",
-    "lag_7d",
-    "rolling_mean_7d",
-    "rolling_std_7d",
-    "day_of_week",
-    "is_weekend",
-    "dow_sin",
-    "dow_cos",
-]
+FEATURE_COLUMNS: list[str] = list(SHARED_FEATURE_COLUMNS)
 
 
 def train_quantile_models(csv_path: Path, artifacts_dir: Path) -> dict[str, object]:
