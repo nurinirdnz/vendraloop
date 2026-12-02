@@ -1,16 +1,23 @@
-﻿"""Supabase PostgREST persistence helpers for operational endpoints (VEN-19)."""
+﻿"""Supabase PostgREST persistence helpers for operational endpoints (VEN-19 & VEN-22)."""
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
 from typing import Literal, Optional
+from uuid import uuid4
 
 import httpx
 
 from app.core.config import Settings
 from app.db.client import is_valid_uuid
-from app.schemas.ops import DetectedHealthFault, DexIngestResponse
+from app.schemas.ops import (
+    ApprovalDecisionResponse,
+    DetectedHealthFault,
+    DexIngestResponse,
+    RoutePlanResponse,
+)
 
 logger = logging.getLogger("vendraloop.ops_repo")
 
@@ -46,19 +53,21 @@ def _map_fault_severity(severity: str) -> DbSeverity:
 
 @dataclass
 class OpsRepository:
-    """Repository for persisting .DEX/.CSV ingestions, slot updates, and health issues."""
+    """Repository for persisting .DEX/.CSV ingestions, route plans, approvals, and audit logs."""
 
     settings: Settings
     _memory_uploads: list[dict[str, object]] = field(default_factory=list)
+    _memory_approvals: dict[str, dict[str, object]] = field(default_factory=dict)
+    _memory_audit_logs: list[dict[str, object]] = field(default_factory=list)
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, *, prefer: str = "return=minimal") -> dict[str, str]:
         """Build server-side Supabase PostgREST headers."""
         key = self.settings.supabase_service_role_key
         return {
             "apikey": key,
             "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
-            "Prefer": "return=minimal",
+            "Prefer": prefer,
         }
 
     async def persist_dex_ingest(
@@ -68,16 +77,7 @@ class OpsRepository:
         machine_id: Optional[str],
         ingest_result: DexIngestResponse,
     ) -> bool:
-        """Persist parsed audit summary, slot stock updates, and detected health issues.
-
-        Args:
-            owner_id: Verified Supabase owner UUID from `auth.py`.
-            machine_id: Optional machine UUID (non-UUID preview codes are stored in summary only).
-            ingest_result: Structured output returned by `parse_audit_payload`.
-
-        Returns:
-            True when persistence succeeded (or stored in local test memory), False on HTTP error.
-        """
+        """Persist parsed audit summary, slot stock updates, and detected health issues."""
         valid_machine_uuid = machine_id.strip() if (machine_id and is_valid_uuid(machine_id)) else None
 
         upload_row: dict[str, object] = {
@@ -102,7 +102,6 @@ class OpsRepository:
         base_url = self.settings.supabase_url.rstrip("/")
         try:
             async with httpx.AsyncClient(timeout=POSTGREST_TIMEOUT_SECONDS) as client:
-                # 1. Record upload metadata in `dex_uploads`
                 upload_resp = await client.post(
                     f"{base_url}/rest/v1/dex_uploads",
                     headers=self._headers(),
@@ -115,7 +114,6 @@ class OpsRepository:
                     )
                     return False
 
-                # 2. Update slot stock levels if valid machine UUID and estimated_stock exist
                 if valid_machine_uuid:
                     await self._sync_machine_slots(
                         client=client,
@@ -132,7 +130,6 @@ class OpsRepository:
                         faults=ingest_result.detected_faults,
                     )
 
-                # 3. Append immutable audit trail entry
                 audit_row = {
                     "owner_id": owner_id,
                     "actor": "dex_ingest",
@@ -160,6 +157,248 @@ class OpsRepository:
                 extra={"extra_fields": {"error_type": type(exc).__name__}},
             )
             return False
+
+    async def persist_route_plan(
+        self,
+        *,
+        owner_id: str,
+        plan_response: RoutePlanResponse,
+    ) -> str:
+        """Persist generated dispatch plan, approval card, and audit trail entry.
+
+        Returns:
+            The persisted `approval_id` (UUID from Supabase or generated UUID in offline mode).
+        """
+        approval_eval = plan_response.approval_evaluation
+        total_cost_rm = round(
+            plan_response.estimated_travel_cost_rm + plan_response.estimated_stop_cost_rm,
+            2,
+        )
+        is_auto = approval_eval.auto_approved
+        approval_status = "approved" if is_auto else "pending"
+        plan_status = "approved" if is_auto else "pending_approval"
+
+        if plan_response.scarcity_shortages:
+            action_type = "scarcity_po"
+        elif any(s.is_bundled_repair for s in plan_response.ordered_stops):
+            action_type = "maintenance_bundle"
+        else:
+            action_type = "routine_restock"
+
+        if not self.settings.is_supabase_configured:
+            approval_id = str(uuid4())
+            self._memory_approvals[approval_id] = {
+                "id": approval_id,
+                "owner_id": owner_id,
+                "action_type": action_type,
+                "estimated_cost_rm": total_cost_rm,
+                "status": approval_status,
+                "matched_rules": approval_eval.matched_rules,
+                "owner_summary_en": approval_eval.owner_summary_en,
+                "owner_summary_ms": approval_eval.owner_summary_ms,
+            }
+            self._memory_audit_logs.append(
+                {
+                    "owner_id": owner_id,
+                    "actor": "system_auto" if is_auto else "owner",
+                    "event_type": "route_plan_created",
+                    "summary": (
+                        f"Created {approval_eval.tier} route plan with "
+                        f"{len(plan_response.ordered_stops)} stop(s) (RM {total_cost_rm:.2f})."
+                    ),
+                    "payload": {
+                        "approval_id": approval_id,
+                        "tier": approval_eval.tier,
+                        "stops": len(plan_response.ordered_stops),
+                    },
+                }
+            )
+            return approval_id
+
+        base_url = self.settings.supabase_url.rstrip("/")
+        dispatch_plan_id = str(uuid4())
+        approval_id = str(uuid4())
+
+        try:
+            async with httpx.AsyncClient(timeout=POSTGREST_TIMEOUT_SECONDS) as client:
+                plan_row = {
+                    "id": dispatch_plan_id,
+                    "owner_id": owner_id,
+                    "plan_date": date.today().isoformat(),
+                    "tier": approval_eval.tier,
+                    "status": plan_status,
+                    "total_stops": len(plan_response.ordered_stops),
+                    "total_distance_km": plan_response.total_distance_km,
+                    "estimated_cost_rm": total_cost_rm,
+                    "plan_payload": plan_response.model_dump(mode="json"),
+                }
+                plan_resp = await client.post(
+                    f"{base_url}/rest/v1/dispatch_plans",
+                    headers=self._headers(),
+                    json=plan_row,
+                )
+                if plan_resp.status_code >= 400:
+                    logger.warning(
+                        "dispatch_plan_insert_failed",
+                        extra={"extra_fields": {"status_code": plan_resp.status_code}},
+                    )
+                    return approval_eval.plan_id
+
+                approval_row = {
+                    "id": approval_id,
+                    "owner_id": owner_id,
+                    "dispatch_plan_id": dispatch_plan_id,
+                    "action_type": action_type,
+                    "estimated_cost_rm": total_cost_rm,
+                    "status": approval_status,
+                    "matched_rules": approval_eval.matched_rules,
+                    "owner_summary_en": approval_eval.owner_summary_en,
+                    "owner_summary_ms": approval_eval.owner_summary_ms,
+                    "decided_at": datetime.now(timezone.utc).isoformat() if is_auto else None,
+                }
+                await client.post(
+                    f"{base_url}/rest/v1/approvals",
+                    headers=self._headers(),
+                    json=approval_row,
+                )
+
+                audit_row = {
+                    "owner_id": owner_id,
+                    "actor": "system_auto",
+                    "event_type": "route_plan_generated",
+                    "summary": (
+                        f"Generated route plan ({len(plan_response.ordered_stops)} stops, "
+                        f"{plan_response.total_distance_km:.1f} km, RM {total_cost_rm:.2f}) "
+                        f"classified as {approval_eval.tier}."
+                    ),
+                    "payload": {
+                        "dispatch_plan_id": dispatch_plan_id,
+                        "approval_id": approval_id,
+                        "tier": approval_eval.tier,
+                        "prevented_emergency_cost_rm": plan_response.prevented_emergency_cost_rm,
+                    },
+                }
+                await client.post(
+                    f"{base_url}/rest/v1/audit_logs",
+                    headers=self._headers(),
+                    json=audit_row,
+                )
+            return approval_id
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "route_plan_persist_network_error",
+                extra={"extra_fields": {"error_type": type(exc).__name__}},
+            )
+            return approval_eval.plan_id
+
+    async def decide_approval(
+        self,
+        *,
+        owner_id: str,
+        approval_id: str,
+        decision: Literal["approved", "rejected"],
+        operator_note: Optional[str] = None,
+    ) -> ApprovalDecisionResponse:
+        """Persist 1-click owner Approve/Reject decision and append immutable audit log."""
+        cleaned_id = approval_id.strip()
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        if not self.settings.is_supabase_configured:
+            record = self._memory_approvals.get(cleaned_id)
+            if record is not None:
+                record["status"] = decision
+                record["operator_note"] = operator_note
+                record["decided_at"] = now_iso
+            else:
+                self._memory_approvals[cleaned_id] = {
+                    "id": cleaned_id,
+                    "owner_id": owner_id,
+                    "status": decision,
+                    "operator_note": operator_note,
+                    "decided_at": now_iso,
+                }
+            self._memory_audit_logs.append(
+                {
+                    "owner_id": owner_id,
+                    "actor": "owner",
+                    "event_type": f"approval_{decision}",
+                    "summary": f"Owner {decision} operational plan {cleaned_id}.",
+                    "payload": {
+                        "approval_id": cleaned_id,
+                        "decision": decision,
+                        "operator_note": operator_note,
+                    },
+                }
+            )
+            return ApprovalDecisionResponse(
+                approval_id=cleaned_id,
+                status=decision,
+                audit_logged=True,
+            )
+
+        base_url = self.settings.supabase_url.rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=POSTGREST_TIMEOUT_SECONDS) as client:
+                if is_valid_uuid(cleaned_id):
+                    patch_body: dict[str, object] = {
+                        "status": decision,
+                        "decided_at": now_iso,
+                    }
+                    if operator_note is not None:
+                        patch_body["operator_note"] = operator_note
+
+                    patch_resp = await client.patch(
+                        f"{base_url}/rest/v1/approvals?id=eq.{cleaned_id}&owner_id=eq.{owner_id}",
+                        headers=self._headers(prefer="return=representation"),
+                        json=patch_body,
+                    )
+                    if patch_resp.status_code < 400:
+                        rows = patch_resp.json()
+                        if isinstance(rows, list) and rows:
+                            dispatch_plan_id = rows[0].get("dispatch_plan_id")
+                            if dispatch_plan_id:
+                                plan_status = "approved" if decision == "approved" else "cancelled"
+                                await client.patch(
+                                    f"{base_url}/rest/v1/dispatch_plans?id=eq.{dispatch_plan_id}&owner_id=eq.{owner_id}",
+                                    headers=self._headers(),
+                                    json={"status": plan_status},
+                                )
+
+                audit_row = {
+                    "owner_id": owner_id,
+                    "actor": "owner",
+                    "event_type": f"approval_{decision}",
+                    "summary": (
+                        f"Owner {decision} plan {cleaned_id}"
+                        + (f" ({operator_note})" if operator_note else ".")
+                    ),
+                    "payload": {
+                        "approval_id": cleaned_id,
+                        "decision": decision,
+                        "operator_note": operator_note,
+                    },
+                }
+                audit_resp = await client.post(
+                    f"{base_url}/rest/v1/audit_logs",
+                    headers=self._headers(),
+                    json=audit_row,
+                )
+                audit_logged = audit_resp.status_code < 400
+                return ApprovalDecisionResponse(
+                    approval_id=cleaned_id,
+                    status=decision,
+                    audit_logged=audit_logged,
+                )
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "approval_decide_network_error",
+                extra={"extra_fields": {"error_type": type(exc).__name__}},
+            )
+            return ApprovalDecisionResponse(
+                approval_id=cleaned_id,
+                status=decision,
+                audit_logged=False,
+            )
 
     async def _sync_machine_slots(
         self,
