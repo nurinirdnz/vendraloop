@@ -9,6 +9,7 @@ export const en = {
     insights: "Insights",
     fleet: "Fleet",
     settings: "Settings",
+    signIn: "Sign in",
     primaryLabel: "Primary navigation",
     mobileLabel: "Mobile navigation",
   },
@@ -212,6 +213,12 @@ export const en = {
     markFixed: "Mark fixed",
     markFixedLabel: "Mark {issue} as fixed",
     loadError: "We couldn't load reported problems. Please refresh the page.",
+  },
+  login: {
+    title: "Sign in to VendraLoop",
+    intro: "Save your machines and stock counts in one place. Only you can see your data.",
+    sampleHint: "Just looking?",
+    sampleLink: "Try the sample restock check on Home.",
   },
   settings: {
     title: "Workspace settings",

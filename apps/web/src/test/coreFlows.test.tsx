@@ -11,6 +11,7 @@ import { getSlotStatus } from "../features/machines/slotStatus";
 import type { SlotRow } from "../lib/supabase";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { MachinesPage } from "../pages/MachinesPage";
+import { AppRoutes } from "../routes/AppRoutes";
 
 const mocks = vi.hoisted(() => ({
   auth: {
@@ -335,5 +336,67 @@ describe("QuickHealthReport (VEN-20)", () => {
     await user.click(screen.getByRole("button", { name: "Mark Warm fridge as fixed" }));
     expect(mocks.resolveHealthIssue).toHaveBeenCalledWith("issue-1");
     expect(await screen.findByText("No open problems.")).toBeInTheDocument();
+  });
+});
+
+function renderAppAt(path: string) {
+  // Home calls the backend health check; keep tests offline.
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline in tests"));
+  return render(
+    <LanguageProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </LanguageProvider>,
+  );
+}
+
+describe("Login page and guest entry points (VEN-16 fix)", () => {
+  it("shows a dedicated sign-in page at /login without a duplicate header button", async () => {
+    renderAppAt("/login");
+
+    expect(
+      await screen.findByRole("heading", { name: "Sign in to VendraLoop" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in", pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+
+  it("opens the Create account tab from /login?mode=signup", async () => {
+    renderAppAt("/login?mode=signup");
+
+    expect(
+      await screen.findByRole("button", { name: "Create account", pressed: true }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("At least 6 characters.")).toBeInTheDocument();
+  });
+
+  it("gives guests Sign in links in the header and on the Home account card", async () => {
+    renderAppAt("/");
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBe(2),
+    );
+    for (const link of screen.getAllByRole("link", { name: "Sign in" })) {
+      expect(link).toHaveAttribute("href", "/login");
+    }
+    expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute(
+      "href",
+      "/login?mode=signup",
+    );
+  });
+
+  it("sends a signed-in owner from /login straight to their machines", async () => {
+    mocks.auth.getSession.mockResolvedValue({
+      data: { session: { user: { id: "owner-1", email: "owner@example.com" } } },
+    });
+    mocks.listOwnerMachines.mockResolvedValue([]);
+    renderAppAt("/login");
+
+    expect(
+      await screen.findByRole("heading", { name: "Your vending machines" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
   });
 });

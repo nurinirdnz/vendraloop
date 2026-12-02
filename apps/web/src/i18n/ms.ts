@@ -11,6 +11,7 @@ export const ms: TranslationDictionary = {
     insights: "Laporan",
     fleet: "Armada",
     settings: "Tetapan",
+    signIn: "Log masuk",
     primaryLabel: "Navigasi utama",
     mobileLabel: "Navigasi mudah alih",
   },
@@ -214,6 +215,12 @@ export const ms: TranslationDictionary = {
     markFixed: "Tandakan sudah dibaiki",
     markFixedLabel: "Tandakan {issue} sudah dibaiki",
     loadError: "Kami tidak dapat memuatkan laporan masalah. Sila muat semula halaman.",
+  },
+  login: {
+    title: "Log masuk ke VendraLoop",
+    intro: "Simpan mesin dan kiraan stok anda di satu tempat. Hanya anda boleh melihat data anda.",
+    sampleHint: "Sekadar melihat?",
+    sampleLink: "Cuba semakan tambah stok contoh di halaman Utama.",
   },
   settings: {
     title: "Tetapan ruang kerja",

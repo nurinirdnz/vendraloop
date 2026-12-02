@@ -76,7 +76,7 @@ export function MachinesPage() {
           title={t.machines.signInTitle}
           description={t.machines.signInDescription}
           actionLabel={t.machines.signInAction}
-          actionTo="/"
+          actionTo="/login"
         />
       );
     }

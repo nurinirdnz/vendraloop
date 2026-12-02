@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { LogIn, LogOut, ShieldCheck, UserPlus } from "lucide-react";
 import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
@@ -8,12 +8,12 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
-import { AuthForm } from "./AuthForm";
 import { useAuth } from "./useAuth";
 
 /**
  * Owner account card on Home: local preview notice when Supabase is not set up,
- * the sign-in / sign-up form when signed out, and account actions when signed in.
+ * Sign in / Create account buttons (to `/login`) when signed out, and account
+ * actions when signed in.
  */
 export function AuthStatusCard() {
   const { t } = useLanguage();
@@ -77,8 +77,21 @@ export function AuthStatusCard() {
       <Card>
         {header(null)}
         <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">{t.auth.intro}</p>
-        <div className="mt-4">
-          <AuthForm />
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            to="/login"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <LogIn className="h-4 w-4" aria-hidden="true" />
+            {t.auth.signInTab}
+          </Link>
+          <Link
+            to="/login?mode=signup"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            {t.auth.signUpTab}
+          </Link>
         </div>
       </Card>
     );
