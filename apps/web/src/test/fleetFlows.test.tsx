@@ -95,6 +95,8 @@ describe("VEN-17 demo route", () => {
   it("sends 20 sample machines, then shows the returned allocation and approval at 50%", async () => {
     const shortage: RoutePlanResponse = {
       ...ROUTE,
+      estimated_travel_cost_rm: 13.45,
+      prevented_emergency_cost_rm: 321.75,
       ordered_stops: [{
         ...ROUTE.ordered_stops[0],
         allocated_units_by_sku: { "SKU-SPARKLING": 4 },
@@ -125,6 +127,7 @@ describe("VEN-17 demo route", () => {
     await user.click(toggle);
 
     expect(await screen.findByText("1x RELAY-C12")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Proposed route" }).closest("section")).toHaveAttribute("data-sample", "true");
     expect(screen.getByText("Hospital Shah Alam Lobby #08")).toBeInTheDocument();
     expect(screen.getByText("Sparkling water: 12 units")).toBeInTheDocument();
     expect(screen.queryByText("Tier-2 approval required")).not.toBeInTheDocument();
@@ -142,6 +145,13 @@ describe("VEN-17 demo route", () => {
 
     expect(await screen.findByText("Tier-2 approval required")).toBeInTheDocument();
     expect(screen.getByText("Sparkling water: 4 units")).toBeInTheDocument();
+    const money = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
+    expect(screen.getByText("Estimated travel cost").nextElementSibling?.textContent).toBe(
+      money.format(shortage.estimated_travel_cost_rm),
+    );
+    expect(screen.getByText("Estimated emergency costs avoided").nextElementSibling?.textContent).toBe(
+      money.format(shortage.prevented_emergency_cost_rm),
+    );
     expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).warehouse_stock_by_sku).toEqual({
       "SKU-SPARKLING": 36,
     });
@@ -181,6 +191,8 @@ describe("VEN-17 demo route", () => {
           <ShahAlamMap showDemo orderedStops={ROUTE.ordered_stops} />
         </LanguageProvider>,
       );
+      const mapRegion = screen.getByRole("region", { name: "Interactive Shah Alam fleet map" });
+      expect(mapRegion).toHaveAttribute("data-sample", "true");
       expect(container.querySelectorAll(".leaflet-marker-icon")).toHaveLength(21);
       expect(screen.getByTitle(/Hospital Shah Alam Lobby #08 · Refill \+ Repair Bundled/)).toBeInTheDocument();
       expect(container.querySelector(".leaflet-overlay-pane svg path")).not.toBeNull();
@@ -194,6 +206,16 @@ describe("VEN-17 demo route", () => {
       const popup = container.querySelector(".leaflet-popup-content");
       expect(popup).toHaveTextContent("Stock: 9");
       expect(popup).toHaveTextContent("1x RELAY-C12");
+
+      rerender(
+        <LanguageProvider>
+          <ShahAlamMap showDemo={false} orderedStops={[]} />
+        </LanguageProvider>,
+      );
+      expect(mapRegion).not.toHaveAttribute("data-sample");
+      expect(container.querySelectorAll(".leaflet-marker-icon")).toHaveLength(1);
+      expect(container.querySelector(".leaflet-overlay-pane svg path")).toBeNull();
+      expect(container.querySelector(".leaflet-popup-content")).toBeNull();
 
       unmount();
       expect(remove).toHaveBeenCalledOnce();
