@@ -215,3 +215,167 @@ export async function createMachineWithSlots(
 
   return machineId;
 }
+
+/* ------------------------------------------------------------------ */
+/* Stock check-in (VEN-20).                                            */
+/* ------------------------------------------------------------------ */
+
+export interface SlotStockChange {
+  slot: SlotRow;
+  newStock: number;
+  emptyEarlier: boolean;
+}
+
+/**
+ * Saves a stock check-in for one machine.
+ * - Updates `slots.current_stock` and `slots.empty_earlier_flag`.
+ * - A lower count is recorded as units sold in `sales_logs` (revenue at retail price).
+ * - A higher count is recorded as a refill in `restock_logs` (cost at wholesale price).
+ * Owners count what is left first and save, then add what they refill and save again.
+ */
+export async function saveStockUpdate(
+  ownerId: string,
+  machineId: string,
+  changes: SlotStockChange[],
+): Promise<void> {
+  if (changes.length === 0) {
+    return;
+  }
+  const client = requireClient();
+  const now = new Date().toISOString();
+
+  for (const change of changes) {
+    const { error } = await client
+      .from("slots")
+      .update({ current_stock: change.newStock, empty_earlier_flag: change.emptyEarlier })
+      .eq("id", change.slot.id);
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  const sales = changes
+    .filter((change) => change.newStock < change.slot.current_stock)
+    .map((change) => {
+      const unitsSold = change.slot.current_stock - change.newStock;
+      return {
+        owner_id: ownerId,
+        machine_id: machineId,
+        slot_id: change.slot.id,
+        sku_code: change.slot.sku_code,
+        units_sold: unitsSold,
+        revenue_rm: Math.round(unitsSold * change.slot.retail_price_rm * 100) / 100,
+        source: "manual",
+        sold_at: now,
+      };
+    });
+
+  const restocks = changes
+    .filter((change) => change.newStock > change.slot.current_stock)
+    .map((change) => {
+      const unitsAdded = change.newStock - change.slot.current_stock;
+      return {
+        owner_id: ownerId,
+        machine_id: machineId,
+        slot_id: change.slot.id,
+        sku_code: change.slot.sku_code,
+        units_added: unitsAdded,
+        stock_before: change.slot.current_stock,
+        stock_after: change.newStock,
+        restock_cost_rm: Math.round(unitsAdded * change.slot.wholesale_cost_rm * 100) / 100,
+        restocked_at: now,
+      };
+    });
+
+  if (sales.length > 0) {
+    const { error } = await client.from("sales_logs").insert(sales);
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+  if (restocks.length > 0) {
+    const { error } = await client.from("restock_logs").insert(restocks);
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 1-tap machine health reports (VEN-20).                              */
+/* ------------------------------------------------------------------ */
+
+/** Issue types allowed by the `health_issues.issue_type` CHECK constraint. */
+export type HealthIssueType = "cooling" | "coil_jam" | "payment" | "power" | "other";
+
+export interface HealthIssueRow {
+  id: string;
+  machine_id: string;
+  issue_type: HealthIssueType;
+  severity: string;
+  status: string;
+  description: string;
+  reported_at: string;
+}
+
+/** Plain English descriptions stored with owner 1-tap reports. */
+const QUICK_REPORT_DESCRIPTIONS: Record<HealthIssueType, string> = {
+  cooling: "Fridge feels warm (owner 1-tap report)",
+  coil_jam: "Slot jammed (owner 1-tap report)",
+  payment: "Coin or QR payment glitch (owner 1-tap report)",
+  power: "Power problem (owner 1-tap report)",
+  other: "Other problem (owner 1-tap report)",
+};
+
+/** Lists issues for one machine that are not yet resolved, newest first. */
+export async function listOpenHealthIssues(machineId: string): Promise<HealthIssueRow[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("health_issues")
+    .select("id, machine_id, issue_type, severity, status, description, reported_at")
+    .eq("machine_id", machineId)
+    .neq("status", "resolved")
+    .order("reported_at", { ascending: false })
+    .returns<HealthIssueRow[]>();
+  if (error) {
+    throw new Error(error.message);
+  }
+  return data ?? [];
+}
+
+/** Saves a 1-tap issue report and returns the new row. */
+export async function reportHealthIssue(
+  ownerId: string,
+  machineId: string,
+  issueType: HealthIssueType,
+): Promise<HealthIssueRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("health_issues")
+    .insert({
+      owner_id: ownerId,
+      machine_id: machineId,
+      issue_type: issueType,
+      severity: "moderate",
+      status: "open",
+      description: QUICK_REPORT_DESCRIPTIONS[issueType],
+    })
+    .select("id, machine_id, issue_type, severity, status, description, reported_at")
+    .single<HealthIssueRow>();
+  if (error || !data) {
+    throw new Error(error?.message ?? "Health issue insert returned no row.");
+  }
+  return data;
+}
+
+/** Marks an issue as fixed. */
+export async function resolveHealthIssue(issueId: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client
+    .from("health_issues")
+    .update({ status: "resolved", resolved_at: new Date().toISOString() })
+    .eq("id", issueId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}

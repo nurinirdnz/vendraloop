@@ -5,6 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthForm } from "../features/auth/AuthForm";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
+import { QuickHealthReport } from "../features/machines/QuickHealthReport";
+import { SlotGrid } from "../features/machines/SlotGrid";
+import { getSlotStatus } from "../features/machines/slotStatus";
+import type { SlotRow } from "../lib/supabase";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { MachinesPage } from "../pages/MachinesPage";
 
@@ -18,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   },
   createMachineWithSlots: vi.fn(),
   listOwnerMachines: vi.fn(),
+  saveStockUpdate: vi.fn(),
+  listOpenHealthIssues: vi.fn(),
+  reportHealthIssue: vi.fn(),
+  resolveHealthIssue: vi.fn(),
 }));
 
 vi.mock("../lib/supabase", async (importOriginal) => {
@@ -27,6 +35,10 @@ vi.mock("../lib/supabase", async (importOriginal) => {
     getSupabaseClient: () => ({ auth: mocks.auth }),
     createMachineWithSlots: mocks.createMachineWithSlots,
     listOwnerMachines: mocks.listOwnerMachines,
+    saveStockUpdate: mocks.saveStockUpdate,
+    listOpenHealthIssues: mocks.listOpenHealthIssues,
+    reportHealthIssue: mocks.reportHealthIssue,
+    resolveHealthIssue: mocks.resolveHealthIssue,
   };
 });
 
@@ -201,5 +213,127 @@ describe("MachinesPage (VEN-16)", () => {
       await screen.findByRole("heading", { name: /add your first machine/i }),
     ).toBeInTheDocument();
     expect(mocks.listOwnerMachines).toHaveBeenCalledTimes(1);
+  });
+});
+
+function makeSlot(overrides: Partial<SlotRow>): SlotRow {
+  return {
+    id: "slot-1",
+    machine_id: "machine-1",
+    selection_code: "A1",
+    sku_code: "SKU-ICED-COFFEE",
+    product_name: "Iced Coffee",
+    category: "coffee_tea",
+    capacity: 10,
+    current_stock: 5,
+    wholesale_cost_rm: 2.1,
+    retail_price_rm: 4.5,
+    empty_earlier_flag: false,
+    ...overrides,
+  };
+}
+
+describe("Slot status (VEN-20)", () => {
+  it("classifies empty, low (<= 30%) and healthy slots", () => {
+    expect(getSlotStatus(0, 10)).toBe("empty");
+    expect(getSlotStatus(3, 10)).toBe("low");
+    expect(getSlotStatus(4, 10)).toBe("healthy");
+  });
+});
+
+describe("SlotGrid (VEN-20)", () => {
+  it("updates counts with - / +, flags an early empty slot and saves only the changes", async () => {
+    mocks.saveStockUpdate.mockResolvedValue(undefined);
+    const coffee = makeSlot({});
+    const water = makeSlot({
+      id: "slot-2",
+      selection_code: "A2",
+      sku_code: "SKU-WATER",
+      product_name: "Mineral Water",
+      current_stock: 8,
+    });
+    const user = userEvent.setup();
+    renderWithLanguage(<SlotGrid ownerId="owner-1" machineId="machine-1" slots={[coffee, water]} />);
+
+    expect(screen.getByRole("button", { name: "Save stock update" })).toBeDisabled();
+
+    // Coffee sold 3 (5 → 2) and ran empty earlier.
+    const remove = screen.getByRole("button", { name: "Remove one Iced Coffee" });
+    await user.click(remove);
+    await user.click(remove);
+    await user.click(remove);
+    await user.click(screen.getAllByLabelText("Ran empty earlier?")[0]);
+    expect(screen.getAllByText("Low").length).toBeGreaterThan(0);
+    expect(screen.getByText("1 slot(s) changed")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save stock update" }));
+
+    await waitFor(() => expect(mocks.saveStockUpdate).toHaveBeenCalledTimes(1));
+    expect(mocks.saveStockUpdate).toHaveBeenCalledWith("owner-1", "machine-1", [
+      { slot: coffee, newStock: 2, emptyEarlier: true },
+    ]);
+    expect(await screen.findByText("Stock saved.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save stock update" })).toBeDisabled();
+  });
+
+  it("shows Bahasa Melayu labels for the grid", () => {
+    render(
+      <LanguageProvider initialLanguage="ms">
+        <SlotGrid
+          ownerId="owner-1"
+          machineId="machine-1"
+          slots={[makeSlot({ current_stock: 0 }), makeSlot({ id: "slot-2", current_stock: 9 })]}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByText("Habis")).toBeInTheDocument();
+    expect(screen.getByText("Cukup")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Habis awal tadi?")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Simpan kemas kini stok" })).toBeDisabled();
+  });
+
+  it("stops at 0 and at capacity", () => {
+    renderWithLanguage(
+      <SlotGrid
+        ownerId="owner-1"
+        machineId="machine-1"
+        slots={[
+          makeSlot({ current_stock: 0 }),
+          makeSlot({ id: "slot-2", product_name: "Teh Botol", current_stock: 10 }),
+        ]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove one Iced Coffee" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add one Teh Botol" })).toBeDisabled();
+    expect(screen.getByText("Empty")).toBeInTheDocument();
+  });
+});
+
+describe("QuickHealthReport (VEN-20)", () => {
+  it("saves a 1-tap report, blocks duplicates and lets the owner mark it fixed", async () => {
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    mocks.reportHealthIssue.mockResolvedValue({
+      id: "issue-1",
+      machine_id: "machine-1",
+      issue_type: "cooling",
+      severity: "moderate",
+      status: "open",
+      description: "Fridge feels warm (owner 1-tap report)",
+      reported_at: "2026-12-02T03:00:00Z",
+    });
+    mocks.resolveHealthIssue.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderWithLanguage(<QuickHealthReport ownerId="owner-1" machineId="machine-1" />);
+
+    expect(await screen.findByText("No open problems.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^warm fridge/i }));
+
+    expect(mocks.reportHealthIssue).toHaveBeenCalledWith("owner-1", "machine-1", "cooling");
+    expect(await screen.findByText("Warm fridge reported.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^warm fridge/i })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Mark Warm fridge as fixed" }));
+    expect(mocks.resolveHealthIssue).toHaveBeenCalledWith("issue-1");
+    expect(await screen.findByText("No open problems.")).toBeInTheDocument();
   });
 });
