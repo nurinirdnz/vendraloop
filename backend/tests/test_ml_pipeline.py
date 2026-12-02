@@ -1,0 +1,170 @@
+"""Unit tests for VEN-12 shared temporal feature builder and Kaggle preprocessing.
+
+Verifies:
+1. Kaggle Central NJ column normalisation handles raw headers and invalid rows.
+2. Daily demand panel fills every missing operating day with 0.0.
+3. Strict shift(1) feature engineering has zero target leakage from day t or future days.
+4. Offline (`ml/preprocess.py`) and online (`features.py`) feature builders produce
+   identical 8-feature values in identical column order.
+5. `ml/train.py` and `DecisionPredictor` consume the exact same 8 `FEATURE_COLUMNS`.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from datetime import date
+from pathlib import Path
+from typing import Sequence
+
+import pandas as pd
+import pytest
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from app.core.config import Settings
+from app.decision_engine.features import (
+    FEATURE_COLUMNS,
+    build_temporal_feature_row,
+)
+from app.decision_engine.predictor import DecisionPredictor
+from app.schemas.decision import SlotInput
+from ml.preprocess import (
+    add_leak_free_lag_features,
+    build_daily_demand_panel,
+    normalize_kaggle_transactions,
+)
+from ml.train import FEATURE_COLUMNS as TRAIN_FEATURE_COLUMNS
+
+
+class _RecordingRegressor:
+    """Stub quantile regressor that records the exact DataFrame columns passed to predict()."""
+
+    def __init__(self, constant_prediction: float) -> None:
+        self._constant = constant_prediction
+        self.received_columns: list[str] = []
+        self.received_rows: list[list[float]] = []
+
+    def predict(self, x: pd.DataFrame) -> Sequence[float]:
+        self.received_columns = list(x.columns)
+        self.received_rows = x.values.tolist()
+        return [self._constant] * len(x)
+
+
+def test_normalize_kaggle_transactions_maps_raw_headers_and_drops_bad_rows() -> None:
+    """Raw Kaggle Central NJ columns convert cleanly into VendraLoop canonical schema."""
+    raw = pd.DataFrame(
+        {
+            "Device ID": ["  VM-NJ-01 ", "VM-NJ-01", "", "VM-NJ-02"],
+            "Product": ["Coca Cola 330ml", "Coca Cola 330ml", "Pepsi", "Water"],
+            "TransDate": ["2022-01-01", "not-a-date", "2022-01-02", "2022-01-03"],
+            "RQty": [2, 5, 1, -3],
+        }
+    )
+    cleaned = normalize_kaggle_transactions(raw)
+    assert list(cleaned.columns) == ["machine_id", "sku_code", "sale_date", "units_sold"]
+    assert len(cleaned) == 2
+    assert cleaned.iloc[0]["machine_id"] == "VM-NJ-01"
+    assert cleaned.iloc[0]["units_sold"] == 2.0
+    # Negative quantities are clipped to 0.0
+    assert cleaned.iloc[1]["units_sold"] == 0.0
+
+
+def test_daily_demand_panel_zero_fills_missing_dates() -> None:
+    """Operating days without sales are explicitly filled with 0.0 per (machine, sku)."""
+    raw = pd.DataFrame(
+        {
+            "Device ID": ["M1", "M1"],
+            "Product": ["MILO", "MILO"],
+            "TransDate": ["2026-11-01", "2026-11-05"],
+            "RQty": [4, 2],
+        }
+    )
+    panel = build_daily_demand_panel(raw)
+    assert len(panel) == 5
+    assert panel["units_sold"].tolist() == [4.0, 0.0, 0.0, 0.0, 2.0]
+
+
+def test_lag_features_have_zero_target_leakage() -> None:
+    """Changing units_sold on day t or t+1 must not alter any feature on day t."""
+    base_df = pd.DataFrame(
+        {
+            "machine_id": ["M1"] * 10,
+            "sku_code": ["SKU1"] * 10,
+            "sale_date": pd.date_range("2026-11-01", periods=10, freq="D"),
+            "units_sold": [2.0, 3.0, 1.0, 4.0, 5.0, 0.0, 2.0, 6.0, 3.0, 1.0],
+        }
+    )
+    mutated_df = base_df.copy()
+    # Spike day index 8 (day t) and day index 9 (day t+1)
+    mutated_df.loc[8, "units_sold"] = 999.0
+    mutated_df.loc[9, "units_sold"] = 500.0
+
+    base_feat = add_leak_free_lag_features(base_df)
+    mutated_feat = add_leak_free_lag_features(mutated_df)
+
+    cols = list(FEATURE_COLUMNS)
+    assert base_feat.loc[8, cols].tolist() == pytest.approx(mutated_feat.loc[8, cols].tolist())
+
+
+def test_offline_and_online_feature_builders_match_exactly() -> None:
+    """Offline preprocess.py and online features.py emit identical 8 floats for day t."""
+    sales = [2.0, 0.0, 5.0, 3.0, 1.0, 4.0, 6.0, 2.0, 7.0, 3.0]
+    panel = pd.DataFrame(
+        {
+            "machine_id": ["M1"] * len(sales),
+            "sku_code": ["MILO-240"] * len(sales),
+            "sale_date": pd.date_range("2026-11-01", periods=len(sales), freq="D"),
+            "units_sold": sales,
+        }
+    )
+    featured = add_leak_free_lag_features(panel)
+
+    # Check day index 8 (2026-11-09) using strictly prior days sales[:8]
+    target_idx = 8
+    target_date = featured.loc[target_idx, "sale_date"].date()
+    offline_row = [float(featured.loc[target_idx, col]) for col in FEATURE_COLUMNS]
+    online_row = build_temporal_feature_row(
+        recent_daily_sales=sales[:target_idx],
+        fallback_daily_mean=99.0,  # ignored when recent_daily_sales is present
+        reference_date=target_date,
+    )
+
+    assert len(online_row) == 8
+    for off_val, on_val in zip(offline_row, online_row):
+        assert math.isclose(off_val, on_val, rel_tol=1e-9, abs_tol=1e-9)
+
+
+def test_train_and_predictor_share_identical_feature_columns() -> None:
+    """ml/train.py and DecisionPredictor consume the exact same 8 columns in order."""
+    assert tuple(TRAIN_FEATURE_COLUMNS) == FEATURE_COLUMNS
+
+    settings = Settings(app_env="test", cold_start_min_days=14)
+    predictor = DecisionPredictor(settings=settings)
+    stub_p50 = _RecordingRegressor(3.0)
+    stub_p80 = _RecordingRegressor(5.0)
+    stub_p90 = _RecordingRegressor(7.0)
+    predictor._models = {"p50": stub_p50, "p80": stub_p80, "p90": stub_p90}
+    predictor._artefacts_loaded = True
+
+    slot = SlotInput(
+        slot_code="A1",
+        sku_code="MILO-240",
+        product_name="Milo 240ml",
+        current_stock=4,
+        capacity=20,
+        wholesale_cost_rm=1.80,
+        retail_price_rm=3.50,
+        history_days=21,
+        recent_daily_sales=[2.0, 3.0, 1.0, 4.0, 5.0, 2.0, 3.0],
+    )
+    forecasts, mode = predictor.predict_slots([slot], reference_date=date(2026, 12, 2))
+
+    assert mode == "calibrated_quantile_lgbm"
+    assert len(forecasts) == 1
+    assert stub_p50.received_columns == list(FEATURE_COLUMNS)
+    assert stub_p80.received_columns == list(FEATURE_COLUMNS)
+    assert stub_p90.received_columns == list(FEATURE_COLUMNS)
+    assert len(stub_p50.received_rows[0]) == 8

@@ -11,6 +11,62 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+CANONICAL_COLUMNS: tuple[str, ...] = ("machine_id", "sku_code", "sale_date", "units_sold")
+
+# Column aliases from the public Kaggle Central NJ Vending Machine Sales CSV.
+_KAGGLE_COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
+    "machine_id": ("machine_id", "device id", "device_id", "machine", "location"),
+    "sku_code": ("sku_code", "product", "item", "sku", "category"),
+    "sale_date": ("sale_date", "transdate", "trans_date", "transaction_date", "date"),
+    "units_sold": ("units_sold", "rqty", "mqty", "quantity", "qty", "units"),
+}
+
+
+def normalize_kaggle_transactions(raw_df: pd.DataFrame) -> pd.DataFrame:
+    """Normalise raw Kaggle Central NJ or canonical CSV columns into VendraLoop schema.
+
+    Accepts either already-canonical columns `(machine_id, sku_code, sale_date,
+    units_sold)` or raw Kaggle Central NJ columns (`Device ID`, `Product`,
+    `TransDate`, `RQty`). Drops rows missing an identifier or valid date and
+    clips negative quantities to `0.0`.
+    """
+    lowered_map = {str(col).strip().lower(): col for col in raw_df.columns}
+    resolved: dict[str, str] = {}
+    missing: list[str] = []
+
+    for canonical_name, aliases in _KAGGLE_COLUMN_ALIASES.items():
+        matched_col = next((lowered_map[a] for a in aliases if a in lowered_map), None)
+        if matched_col is None:
+            missing.append(canonical_name)
+        else:
+            resolved[canonical_name] = matched_col
+
+    if missing:
+        raise ValueError(f"Missing required transaction columns: {sorted(missing)}")
+
+    cleaned = pd.DataFrame(
+        {
+            "machine_id": raw_df[resolved["machine_id"]].astype(str).str.strip(),
+            "sku_code": raw_df[resolved["sku_code"]].astype(str).str.strip(),
+            "sale_date": pd.to_datetime(raw_df[resolved["sale_date"]], errors="coerce").dt.normalize(),
+            "units_sold": pd.to_numeric(raw_df[resolved["units_sold"]], errors="coerce")
+            .fillna(0.0)
+            .clip(lower=0.0),
+        }
+    )
+
+    valid_mask = (
+        cleaned["machine_id"].ne("")
+        & cleaned["machine_id"].ne("nan")
+        & cleaned["sku_code"].ne("")
+        & cleaned["sku_code"].ne("nan")
+        & cleaned["sale_date"].notna()
+    )
+    cleaned = cleaned.loc[valid_mask, list(CANONICAL_COLUMNS)].reset_index(drop=True)
+    if cleaned.empty:
+        raise ValueError("No valid transaction rows remain after Kaggle column normalisation.")
+    return cleaned
+
 
 def build_daily_demand_panel(transactions_df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate transaction rows into a complete daily `(machine_id, sku_code, sale_date)` panel.
@@ -18,14 +74,7 @@ def build_daily_demand_panel(transactions_df: pd.DataFrame) -> pd.DataFrame:
     Explicitly fills operating days with zero recorded transactions using `0`
     so intermittent vending SKUs are not biased upward during model training.
     """
-    required_cols = {"machine_id", "sku_code", "sale_date", "units_sold"}
-    missing = required_cols - set(transactions_df.columns)
-    if missing:
-        raise ValueError(f"Missing required transaction columns: {sorted(missing)}")
-
-    df = transactions_df.copy()
-    df["sale_date"] = pd.to_datetime(df["sale_date"]).dt.normalize()
-    df["units_sold"] = pd.to_numeric(df["units_sold"], errors="coerce").fillna(0.0).clip(lower=0.0)
+    df = normalize_kaggle_transactions(transactions_df)
 
     daily = (
         df.groupby(["machine_id", "sku_code", "sale_date"], as_index=False)["units_sold"]

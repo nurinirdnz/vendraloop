@@ -25,7 +25,10 @@ class DecisionEngineService:
         """Compute slot-level and machine-level replenishment recommendations."""
         start = time.perf_counter()
 
-        forecasts, inference_mode = self._predictor.predict_slots(request.slots)
+        forecasts, inference_mode = self._predictor.predict_slots(
+            request.slots,
+            reference_date=request.reference_date,
+        )
         slot_decisions = [
             evaluate_slot_replenishment(
                 slot=slot,
