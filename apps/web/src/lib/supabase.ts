@@ -22,3 +22,196 @@ export function getSupabaseClient(): SupabaseClient | null {
   }
   return cachedClient;
 }
+
+/* ------------------------------------------------------------------ */
+/* Machine + slot data (direct Supabase CRUD protected by RLS).        */
+/* Every insert sends `owner_id` explicitly so `auth.uid() = owner_id`. */
+/* ------------------------------------------------------------------ */
+
+/** Slot categories allowed by the `slots.category` CHECK constraint. */
+export const SLOT_CATEGORIES = [
+  "chilled_beverage",
+  "coffee_tea",
+  "ambient_snack",
+  "fresh_chilled",
+] as const;
+
+export type SlotCategory = (typeof SLOT_CATEGORIES)[number];
+
+/** Limits mirrored from `supabase/migrations/202612010001_initial_schema.sql`. */
+export const SLOT_LIMITS = {
+  minCapacity: 1,
+  maxCapacity: 200,
+  maxPriceRm: 999999.99,
+} as const;
+
+export interface SlotRow {
+  id: string;
+  machine_id: string;
+  selection_code: string;
+  sku_code: string;
+  product_name: string;
+  category: SlotCategory;
+  capacity: number;
+  current_stock: number;
+  wholesale_cost_rm: number;
+  retail_price_rm: number;
+  empty_earlier_flag: boolean;
+}
+
+export interface MachineWithSlots {
+  id: string;
+  machine_code: string;
+  name: string;
+  location_name: string;
+  district: string;
+  status: string;
+  created_at: string;
+  slots: SlotRow[];
+}
+
+export interface NewSlotInput {
+  selection_code: string;
+  product_name: string;
+  category: SlotCategory;
+  capacity: number;
+  current_stock: number;
+  wholesale_cost_rm: number;
+  retail_price_rm: number;
+}
+
+export interface NewMachineInput {
+  name: string;
+  location_name: string;
+  slots: NewSlotInput[];
+}
+
+/** Thrown when a data helper is called while Supabase keys are missing. */
+export class SupabaseNotConfiguredError extends Error {
+  constructor() {
+    super("Supabase is not configured.");
+    this.name = "SupabaseNotConfiguredError";
+  }
+}
+
+function requireClient(): SupabaseClient {
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new SupabaseNotConfiguredError();
+  }
+  return client;
+}
+
+const UNIQUE_VIOLATION = "23505";
+
+/**
+ * Builds a stable SKU code from the product name, e.g. "Iced Coffee 240ml" →
+ * "SKU-ICED-COFFEE-240ML". Falls back to the slot code for non-Latin names.
+ */
+export function makeSkuCode(productName: string, selectionCode: string): string {
+  const slug = productName
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  return `SKU-${slug || selectionCode.toUpperCase()}`;
+}
+
+/** Owner-facing machine number, e.g. 0 existing machines → "VM-01". */
+export function makeMachineCode(existingCount: number): string {
+  return `VM-${String(existingCount + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Lists the signed-in owner's machines with their slots, oldest first.
+ * RLS guarantees only rows where `owner_id = auth.uid()` are returned.
+ */
+export async function listOwnerMachines(): Promise<MachineWithSlots[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("machines")
+    .select(
+      "id, machine_code, name, location_name, district, status, created_at, " +
+        "slots(id, machine_id, selection_code, sku_code, product_name, category, capacity, " +
+        "current_stock, wholesale_cost_rm, retail_price_rm, empty_earlier_flag)",
+    )
+    .order("created_at", { ascending: true })
+    .returns<MachineWithSlots[]>();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data ?? []).map((machine) => ({
+    ...machine,
+    slots: [...(machine.slots ?? [])]
+      .map((slot) => ({
+        ...slot,
+        // PostgreSQL NUMERIC values are normalised to plain numbers for RM maths.
+        capacity: Number(slot.capacity),
+        current_stock: Number(slot.current_stock),
+        wholesale_cost_rm: Number(slot.wholesale_cost_rm),
+        retail_price_rm: Number(slot.retail_price_rm),
+      }))
+      .sort((a, b) =>
+        a.selection_code.localeCompare(b.selection_code, undefined, { numeric: true }),
+      ),
+  }));
+}
+
+/**
+ * Creates one machine and its starter slots for the signed-in owner.
+ * If the slot insert fails, the new machine row is removed again so the owner
+ * never ends up with a half-saved machine. Returns the new machine id.
+ */
+export async function createMachineWithSlots(
+  ownerId: string,
+  input: NewMachineInput,
+  existingMachineCount: number,
+): Promise<string> {
+  const client = requireClient();
+
+  const insertMachine = (machineCode: string) =>
+    client
+      .from("machines")
+      .insert({
+        owner_id: ownerId,
+        machine_code: machineCode,
+        name: input.name.trim(),
+        location_name: input.location_name.trim(),
+      })
+      .select("id")
+      .single<{ id: string }>();
+
+  let machineResult = await insertMachine(makeMachineCode(existingMachineCount));
+  if (machineResult.error?.code === UNIQUE_VIOLATION) {
+    // Machine number already taken (e.g. after a deletion) — retry with a unique suffix.
+    machineResult = await insertMachine(`VM-${Date.now().toString().slice(-6)}`);
+  }
+  if (machineResult.error || !machineResult.data) {
+    throw new Error(machineResult.error?.message ?? "Machine insert returned no row.");
+  }
+
+  const machineId = machineResult.data.id;
+  const { error: slotError } = await client.from("slots").insert(
+    input.slots.map((slot) => ({
+      owner_id: ownerId,
+      machine_id: machineId,
+      selection_code: slot.selection_code.trim().toUpperCase(),
+      sku_code: makeSkuCode(slot.product_name, slot.selection_code),
+      product_name: slot.product_name.trim(),
+      category: slot.category,
+      capacity: slot.capacity,
+      current_stock: slot.current_stock,
+      wholesale_cost_rm: slot.wholesale_cost_rm,
+      retail_price_rm: slot.retail_price_rm,
+    })),
+  );
+
+  if (slotError) {
+    await client.from("machines").delete().eq("id", machineId);
+    throw new Error(slotError.message);
+  }
+
+  return machineId;
+}

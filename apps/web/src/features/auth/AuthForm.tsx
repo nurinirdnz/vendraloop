@@ -1,0 +1,273 @@
+import { useId, useState, type FormEvent } from "react";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
+import type { AuthError } from "@supabase/supabase-js";
+import { ErrorBanner } from "../../components/ErrorBanner";
+import { useLanguage } from "../../i18n/LanguageContext";
+import type { TranslationDictionary } from "../../i18n/en";
+import { cn } from "../../lib/cn";
+import { formatText } from "../../lib/format";
+import { getSupabaseClient } from "../../lib/supabase";
+
+type AuthMode = "signIn" | "signUp";
+
+interface FieldErrors {
+  email?: string;
+  password?: string;
+}
+
+const MIN_PASSWORD_LENGTH = 6;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const INPUT_CLASS =
+  "mt-1.5 w-full rounded-md border bg-surface px-3 py-2.5 text-base text-ink sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
+/** Maps Supabase Auth error codes to plain bilingual owner-facing copy. */
+function describeAuthError(error: AuthError, t: TranslationDictionary): string {
+  switch (error.code) {
+    case "invalid_credentials":
+      return t.auth.errorInvalidCredentials;
+    case "user_already_exists":
+    case "email_exists":
+      return t.auth.errorAlreadyExists;
+    case "weak_password":
+      return t.auth.errorWeakPassword;
+    case "email_not_confirmed":
+      return t.auth.errorEmailNotConfirmed;
+    case "over_request_rate_limit":
+    case "over_email_send_rate_limit":
+      return t.auth.errorRateLimit;
+    default:
+      return t.auth.errorGeneric;
+  }
+}
+
+/**
+ * Accessible email + password form that switches between Sign in and
+ * Create account. Session changes are picked up by `useAuth` automatically.
+ */
+export function AuthForm() {
+  const { t } = useLanguage();
+  const baseId = useId();
+  const [mode, setMode] = useState<AuthMode>("signIn");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState("");
+  const [confirmEmailFor, setConfirmEmailFor] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const emailId = `${baseId}-email`;
+  const passwordId = `${baseId}-password`;
+  const emailErrorId = `${emailId}-error`;
+  const passwordHelpId = `${passwordId}-help`;
+  const passwordErrorId = `${passwordId}-error`;
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setFieldErrors({});
+    setFormError("");
+    setConfirmEmailFor("");
+  };
+
+  const validate = (): FieldErrors => {
+    const errors: FieldErrors = {};
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      errors.email = t.auth.emailError;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      errors.password = t.auth.passwordError;
+    }
+    return errors;
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    const errors = validate();
+    setFieldErrors(errors);
+    setFormError("");
+    setConfirmEmailFor("");
+    if (errors.email || errors.password) {
+      return;
+    }
+
+    const client = getSupabaseClient();
+    if (!client) {
+      setFormError(t.auth.errorGeneric);
+      return;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    setIsSubmitting(true);
+    try {
+      if (mode === "signIn") {
+        const { error } = await client.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (error) {
+          setFormError(describeAuthError(error, t));
+        }
+      } else {
+        const { data, error } = await client.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) {
+          setFormError(describeAuthError(error, t));
+        } else if (data.user && data.user.identities?.length === 0) {
+          // Supabase hides existing accounts behind an empty identities list.
+          setFormError(t.auth.errorAlreadyExists);
+        } else if (!data.session) {
+          // Email confirmation is switched on: no session until the link is opened.
+          setConfirmEmailFor(cleanEmail);
+          setPassword("");
+        }
+      }
+    } catch {
+      setFormError(t.auth.errorGeneric);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const tabClass = (active: boolean) =>
+    cn(
+      "flex-1 cursor-pointer rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+      active ? "bg-surface text-primary shadow-sm" : "text-muted hover:text-ink",
+    );
+
+  const submitLabel = isSubmitting
+    ? mode === "signIn"
+      ? t.auth.submittingSignIn
+      : t.auth.submittingSignUp
+    : mode === "signIn"
+      ? t.auth.submitSignIn
+      : t.auth.submitSignUp;
+
+  return (
+    <div className="space-y-4">
+      <div
+        role="group"
+        aria-label={t.auth.modeLabel}
+        className="flex gap-1 rounded-lg border border-border bg-canvas p-1"
+      >
+        <button
+          type="button"
+          aria-pressed={mode === "signIn"}
+          onClick={() => switchMode("signIn")}
+          className={tabClass(mode === "signIn")}
+        >
+          {t.auth.signInTab}
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "signUp"}
+          onClick={() => switchMode("signUp")}
+          className={tabClass(mode === "signUp")}
+        >
+          {t.auth.signUpTab}
+        </button>
+      </div>
+
+      {confirmEmailFor && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary-soft p-4 text-sm text-ink"
+        >
+          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <p className="max-w-prose leading-relaxed">
+            {formatText(t.auth.checkEmail, { email: confirmEmailFor })}
+          </p>
+        </div>
+      )}
+
+      {formError && <ErrorBanner message={formError} />}
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+        <div>
+          <label htmlFor={emailId} className="block text-sm font-medium text-ink">
+            {t.auth.emailLabel}
+          </label>
+          <input
+            id={emailId}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? emailErrorId : undefined}
+            className={cn(INPUT_CLASS, fieldErrors.email ? "border-red-700" : "border-border")}
+          />
+          {fieldErrors.email && (
+            <p id={emailErrorId} className="mt-1.5 text-xs font-medium text-red-700">
+              {fieldErrors.email}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor={passwordId} className="block text-sm font-medium text-ink">
+            {t.auth.passwordLabel}
+          </label>
+          <div className="relative">
+            <input
+              id={passwordId}
+              type={showPassword ? "text" : "password"}
+              autoComplete={mode === "signIn" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={
+                [
+                  mode === "signUp" ? passwordHelpId : "",
+                  fieldErrors.password ? passwordErrorId : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+              className={cn(
+                INPUT_CLASS,
+                "pr-12",
+                fieldErrors.password ? "border-red-700" : "border-border",
+              )}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
+              aria-pressed={showPassword}
+              className="absolute inset-y-0 right-0 mt-1.5 inline-flex w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          {mode === "signUp" && (
+            <p id={passwordHelpId} className="mt-1.5 text-xs text-muted">
+              {t.auth.passwordHelpSignUp}
+            </p>
+          )}
+          {fieldErrors.password && (
+            <p id={passwordErrorId} className="mt-1.5 text-xs font-medium text-red-700">
+              {fieldErrors.password}
+            </p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitLabel}
+        </button>
+      </form>
+    </div>
+  );
+}
