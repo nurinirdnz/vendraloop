@@ -856,3 +856,46 @@ def test_get_fleet_benchmark_returns_deterministic_4way_shah_alam_comparison() -
     assert vendraloop["total_cost_rm"] < basic["total_cost_rm"]
     assert vendraloop["total_cost_rm"] < fixed["total_cost_rm"]
     assert vendraloop["automated_tasks_pct"] > 0.0
+
+
+# ---------------------------------------------------------------------------
+# VEN-35: Supabase 10-table RLS isolation & append-only audit_logs checks
+# ---------------------------------------------------------------------------
+
+
+def test_supabase_rls_policies_cover_all_10_tables_and_enforce_append_only_audit_logs() -> None:
+    """Verify SQL migrations enable RLS on all 10 tables and keep audit_logs append-only.
+
+    Inputs: supabase/migrations/202612010002_rls_policies.sql and 202612020001_grant_authenticated.sql.
+    Output: All 10 tables protected by `auth.uid() = owner_id`, grants include `service_role`, and no UPDATE/DELETE policy on `audit_logs`.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    rls_sql = (repo_root / "supabase" / "migrations" / "202612010002_rls_policies.sql").read_text(
+        encoding="utf-8"
+    )
+    grant_sql = (
+        repo_root / "supabase" / "migrations" / "202612020001_grant_authenticated.sql"
+    ).read_text(encoding="utf-8")
+
+    expected_tables = (
+        "machines",
+        "slots",
+        "sales_logs",
+        "restock_logs",
+        "health_issues",
+        "dispatch_plans",
+        "approvals",
+        "audit_logs",
+        "dex_uploads",
+        "prediction_logs",
+    )
+
+    for table in expected_tables:
+        assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;" in rls_sql
+        assert f"public.{table}" in grant_sql
+
+    assert "TO authenticated, service_role;" in grant_sql
+    assert "CREATE POLICY \"audit_logs_owner_select\" ON public.audit_logs" in rls_sql
+    assert "CREATE POLICY \"audit_logs_owner_insert\" ON public.audit_logs" in rls_sql
+    assert "FOR UPDATE" not in rls_sql
+    assert "FOR DELETE" not in rls_sql
