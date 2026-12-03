@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthForm } from "../features/auth/AuthForm";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
 import { NextVisitCard } from "../features/decision/NextVisitCard";
@@ -19,6 +19,7 @@ import type { MachineWithSlots, SlotRow } from "../lib/supabase";
 import type { MachineDecisionSignal, SlotDecision } from "../types/api";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { MachinesPage } from "../pages/MachinesPage";
+import { ShoppingPage } from "../pages/ShoppingPage";
 import { AppRoutes } from "../routes/AppRoutes";
 
 const mocks = vi.hoisted(() => ({
@@ -306,7 +307,7 @@ describe("SlotGrid (VEN-20)", () => {
     expect(screen.getByText("Habis")).toBeInTheDocument();
     expect(screen.getByText("Cukup")).toBeInTheDocument();
     expect(screen.getAllByLabelText("Habis awal tadi?")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Simpan kemas kini stok" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Simpan stok" })).toBeDisabled();
   });
 
   it("stops at 0 and at capacity", () => {
@@ -484,6 +485,7 @@ function makePlan(overrides: Partial<MachineDecisionSignal>): MachineDecisionSig
       makeDecision({
         sku_code: "SKU-CHIPS",
         product_name: "Chips",
+        category: "ambient_snack",
         recommended_restock_qty: 2,
         days_to_stockout: 2.5,
       }),
@@ -649,5 +651,126 @@ describe("NextVisitCard (VEN-26)", () => {
     expect(await screen.findByText("Sample slot data")).toBeInTheDocument();
     expect(document.querySelector("[data-sample=\"true\"]")).not.toBeNull();
     expect(screen.queryByRole("heading", { name: "Next visit" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ShoppingPage (VEN-29)", () => {
+  function mockLivePlan(): void {
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    mocks.listRecentSales.mockResolvedValue([]);
+    mocks.fetchDecisionRecommendation.mockResolvedValue(makePlan({}));
+  }
+
+  beforeEach(() => {
+    // A fresh in-memory localStorage per test (some Node versions don't provide one).
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks guests to sign in instead of loading data", async () => {
+    renderWithLanguage(<ShoppingPage />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Sign in to see your shopping list" }),
+    ).toBeInTheDocument();
+    expect(mocks.listOwnerMachines).not.toHaveBeenCalled();
+  });
+
+  it("groups items into cartons with RM cost vs. profit, most urgent first", async () => {
+    mockLivePlan();
+    renderWithLanguage(<ShoppingPage />);
+
+    expect(await screen.findByRole("heading", { name: "What to buy" })).toBeInTheDocument();
+    expect(screen.getByText("9 pcs · buy 1 carton(s) of 24")).toBeInTheDocument();
+    expect(screen.getByText("2 pcs · buy 1 carton(s) of 20")).toBeInTheDocument();
+    // 24 x RM 2.10 + 20 x RM 2.10 at the wholesaler; profit 11 x (RM 4.50 - RM 2.10).
+    expect(screen.getByText("RM 92.40")).toBeInTheDocument();
+    expect(screen.getByText("RM 26.40")).toBeInTheDocument();
+
+    const names = screen
+      .getAllByRole("listitem")
+      .map((row) => row.querySelector("p")?.textContent)
+      .filter(Boolean);
+    expect(names.slice(0, 2)).toEqual(["Iced Coffee", "Chips"]);
+  });
+
+  it("lets the owner tick Bought / Packed and remembers it", async () => {
+    const user = userEvent.setup();
+    mockLivePlan();
+    const { unmount } = renderWithLanguage(<ShoppingPage />);
+
+    const packed = await screen.findByRole("checkbox", { name: "Packed Iced Coffee" });
+    await user.click(screen.getByRole("checkbox", { name: "Bought Iced Coffee" }));
+    await user.click(packed);
+    expect(packed).toBeChecked();
+    expect(screen.getByText("1 of 2 packed")).toBeInTheDocument();
+
+    unmount();
+    renderWithLanguage(<ShoppingPage />);
+    expect(await screen.findByRole("checkbox", { name: "Packed Iced Coffee" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Packed Chips" })).not.toBeChecked();
+  });
+
+  it("shares a Bahasa Melayu list to WhatsApp and copies the same text", async () => {
+    const user = userEvent.setup();
+    mockLivePlan();
+    render(
+      <LanguageProvider initialLanguage="ms">
+        <MemoryRouter>
+          <ShoppingPage />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+
+    const share = await screen.findByRole("link", { name: "Kongsi ke WhatsApp" });
+    const href = share.getAttribute("href") ?? "";
+    expect(href.startsWith("https://wa.me/?text=")).toBe(true);
+    const message = decodeURIComponent(href.replace("https://wa.me/?text=", ""));
+    expect(message).toContain("*Senarai tambah stok*");
+    expect(message).toContain("1. Iced Coffee – 9 biji (1 karton, 24 sekarton)");
+    expect(message).toContain("2. Chips – 2 biji (1 karton, 20 sekarton)");
+    expect(message).toContain("Jumlah: 2 karton, lebih kurang RM 92.40");
+    expect(message).toContain("Anggaran untung: RM 26.40");
+
+    await user.click(screen.getByRole("button", { name: "Salin teks" }));
+    expect(await screen.findByText(/dah disalin/i)).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(message);
+  });
+
+  it("shows slow sellers as separate tips", async () => {
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    mocks.listRecentSales.mockResolvedValue([]);
+    mocks.fetchDecisionRecommendation.mockResolvedValue(
+      makePlan({
+        slot_decisions: [
+          makeDecision({
+            sku_code: "SKU-CHIPS",
+            product_name: "Chips",
+            pred_daily_p50: 0.3,
+            current_stock: 8,
+            capacity: 10,
+            recommended_restock_qty: 0,
+          }),
+        ],
+      }),
+    );
+    renderWithLanguage(<ShoppingPage />);
+
+    expect(await screen.findByRole("heading", { name: "Slow sellers" })).toBeInTheDocument();
+    expect(screen.getByText(/Chips at UiTM FSKM Machine sells less than 1 a day/)).toBeInTheDocument();
+    expect(screen.getAllByText("Nothing to buy right now. All slots have enough stock.")).toHaveLength(1);
   });
 });
