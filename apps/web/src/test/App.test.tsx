@@ -5,6 +5,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { AppRoutes } from "../routes/AppRoutes";
 
+// This file tests the app shell without accounts: keep Supabase switched off so a
+// developer's local .env keys never make it call the real Supabase mid-test.
+vi.mock("../lib/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/env")>();
+  return {
+    getFrontendEnv: () => ({
+      ...actual.getFrontendEnv(),
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+      isSupabaseConfigured: false,
+    }),
+  };
+});
+
 describe("VendraLoop frontend shell", () => {
   afterEach(() => {
     vi.restoreAllMocks();
