@@ -14,9 +14,14 @@ export function InsightsPage() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">
-        {t.insights.title}
-      </h1>
+      <div>
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">
+          {t.insights.title}
+        </h1>
+        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">
+          {t.insights.subtitle}
+        </p>
+      </div>
       <Suspense fallback={<LoadingState message={t.insights.loadingForecast} />}>
         <ForecastComparisonChart />
       </Suspense>

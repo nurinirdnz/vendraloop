@@ -312,4 +312,28 @@ describe("VEN-23 machine audits", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/pembaca fail audit belum tersedia/i);
     expect(parsed).not.toHaveBeenCalled();
   });
+
+  it("turns on the demo fleet at 50% stock and requests a route plan when clicking the 1-click example button (VEN-45)", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(ROUTE));
+    renderFleet();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Show me an example (half stock)" }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const requestBody = JSON.parse(String(fetch.mock.calls[0][1]?.body)) as {
+      stops: unknown[];
+      warehouse_stock_by_sku: Record<string, number>;
+    };
+    expect(requestBody.stops).toHaveLength(20);
+    expect(requestBody.warehouse_stock_by_sku["SKU-SPARKLING"]).toBe(36);
+    expect(screen.getByRole("checkbox", { name: /20-Machine Shah Alam Demo Fleet/i })).toBeChecked();
+    const wazeLink = await screen.findByRole("link", { name: /open in waze/i });
+    expect(wazeLink).toHaveAttribute(
+      "href",
+      "https://waze.com/ul?ll=3.071900%2C101.489700&navigate=yes",
+    );
+    expect(wazeLink).toHaveAttribute("target", "_blank");
+    expect(wazeLink).toHaveAttribute("rel", "noopener noreferrer");
+  });
 });

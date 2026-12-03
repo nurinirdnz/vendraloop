@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ChevronRight,
   LogIn,
+  Map as MapIcon,
   MessageCircle,
   ShoppingBasket,
   UserPlus,
@@ -41,13 +42,19 @@ export function HomePage() {
           <h2 id="quick-actions" className="text-base font-bold leading-tight tracking-tight text-ink">
             {home.quickTitle}
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <QuickAction to="/machines" icon={Box} title={home.quickStock} hint={home.quickStockHint} />
             <QuickAction
               to="/shopping"
               icon={ShoppingBasket}
               title={home.quickShopping}
               hint={home.quickShoppingHint}
+            />
+            <QuickAction
+              to="/fleet"
+              icon={MapIcon}
+              title={home.quickFleet}
+              hint={home.quickFleetHint}
             />
           </div>
         </section>

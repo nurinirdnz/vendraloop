@@ -26,7 +26,13 @@ export function ModelMonitoringPanel() {
     ["seasonal_naive_7d", copy.seasonalNaive],
     ["moving_average_7d", copy.naive],
     ["lgbm_mse_point", copy.pointModel],
+    ["vendraloop_quantile_lgbm", copy.vendraloopSmart],
   ]);
+
+  /** Maps an internal ML policy key to plain owner-facing wording (never leaks raw code names). */
+  function formatPolicyName(policyKey: string): string {
+    return baselineNames.get(policyKey) ?? copy.otherMethod;
+  }
 
   /** Formats the shared holdout fields in the units returned by the API. */
   function accuracy(metrics: PolicyMetricSummary) {
@@ -80,7 +86,7 @@ export function ModelMonitoringPanel() {
                 <ul className="divide-y divide-border">
                   {Object.entries(report.baselines).map(([name, metric]) => (
                     <li key={name} className="space-y-2 py-3">
-                      <p className="break-words text-sm font-semibold">{baselineNames.get(name) ?? name}</p>
+                      <p className="break-words text-sm font-semibold">{formatPolicyName(name)}</p>
                       <MetricList readings={accuracy(metric)} />
                     </li>
                   ))}
@@ -96,7 +102,7 @@ export function ModelMonitoringPanel() {
                 <ul className="divide-y divide-border">
                   {report.counterfactual_replay.map((row) => (
                     <li key={row.policy_name} className="space-y-2 py-3">
-                      <p className="break-words text-sm font-semibold">{row.policy_name}</p>
+                      <p className="break-words text-sm font-semibold">{formatPolicyName(row.policy_name)}</p>
                       <MetricList readings={[
                         [copy.visits, format.number(row.visits_triggered)],
                         [copy.missedUnits, format.number(row.total_missed_units)],
