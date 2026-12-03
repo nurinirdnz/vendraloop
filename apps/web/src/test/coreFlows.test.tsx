@@ -15,7 +15,15 @@ import {
 import { QuickHealthReport } from "../features/machines/QuickHealthReport";
 import { SlotGrid } from "../features/machines/SlotGrid";
 import { getSlotStatus } from "../features/machines/slotStatus";
+import {
+  buildShoppingList,
+  buildWhatsAppText,
+  buildWhatsAppUrl,
+  type WhatsAppCopy,
+} from "../lib/shopping";
 import type { MachineWithSlots, SlotRow } from "../lib/supabase";
+import { en, type TranslationDictionary } from "../i18n/en";
+import { ms } from "../i18n/ms";
 import type { MachineDecisionSignal, SlotDecision } from "../types/api";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { MachinesPage } from "../pages/MachinesPage";
@@ -772,5 +780,219 @@ describe("ShoppingPage (VEN-29)", () => {
     expect(await screen.findByRole("heading", { name: "Slow sellers" })).toBeInTheDocument();
     expect(screen.getByText(/Chips at UiTM FSKM Machine sells less than 1 a day/)).toBeInTheDocument();
     expect(screen.getAllByText("Nothing to buy right now. All slots have enough stock.")).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// VEN-31: independent checks across all Simple Mode flows (EN + BM).
+// ---------------------------------------------------------------------------
+
+/** WhatsApp wording taken from the real EN or BM dictionary. */
+function whatsAppCopyFor(dictionary: TranslationDictionary["shopping"]): WhatsAppCopy {
+  return {
+    heading: dictionary.waHeading,
+    itemLine: dictionary.waItemLine,
+    totalLine: dictionary.waTotalLine,
+    profitLine: dictionary.waProfitLine,
+    nothingToBuy: dictionary.nothingToBuy,
+  };
+}
+
+describe("Shopping maths and WhatsApp text (VEN-31)", () => {
+  it("rounds cartons up only when a carton is not enough", () => {
+    const exactly = buildShoppingList([
+      { machine: ownerMachine, plan: makePlan({ slot_decisions: [makeDecision({ sku_code: "SKU-ICED-COFFEE", recommended_restock_qty: 24 })] }) },
+    ]);
+    const oneMore = buildShoppingList([
+      { machine: ownerMachine, plan: makePlan({ slot_decisions: [makeDecision({ sku_code: "SKU-ICED-COFFEE", recommended_restock_qty: 25 })] }) },
+    ]);
+
+    expect(exactly.items[0]).toMatchObject({ cartons: 1, costRm: 50.4 });
+    expect(oneMore.items[0]).toMatchObject({ cartons: 2, costRm: 100.8 });
+  });
+
+  it("never shows a negative profit when the sell price is below the buy price", () => {
+    const loss: MachineWithSlots = {
+      ...ownerMachine,
+      slots: [makeSlot({ id: "s1", sku_code: "SKU-ICED-COFFEE", wholesale_cost_rm: 5, retail_price_rm: 4 })],
+    };
+    const list = buildShoppingList([
+      { machine: loss, plan: makePlan({ slot_decisions: [makeDecision({ sku_code: "SKU-ICED-COFFEE", recommended_restock_qty: 3 })] }) },
+    ]);
+
+    expect(list.totalProfitRm).toBe(0);
+  });
+
+  it("writes the WhatsApp list in English and Bahasa Melayu with exact counts and RM total", () => {
+    const list = buildShoppingList([{ machine: ownerMachine, plan: makePlan({}) }]);
+
+    expect(buildWhatsAppText(list, whatsAppCopyFor(en.shopping), "Thu, 3 Dec")).toBe(
+      [
+        "*Restock list* – Thu, 3 Dec",
+        "",
+        "1. Iced Coffee – 9 pcs (1 carton(s) of 24)",
+        "2. Chips – 2 pcs (1 carton(s) of 20)",
+        "",
+        "Total: 2 carton(s), about RM 92.40",
+        "Expected profit: RM 26.40",
+      ].join("\n"),
+    );
+
+    const bm = buildWhatsAppText(list, whatsAppCopyFor(ms.shopping), "Kha, 3 Dis");
+    expect(bm).toBe(
+      [
+        "*Senarai tambah stok* – Kha, 3 Dis",
+        "",
+        "1. Iced Coffee – 9 biji (1 karton, 24 sekarton)",
+        "2. Chips – 2 biji (1 karton, 20 sekarton)",
+        "",
+        "Jumlah: 2 karton, lebih kurang RM 92.40",
+        "Anggaran untung: RM 26.40",
+      ].join("\n"),
+    );
+
+    // The share link keeps every character, including "–", "*" and new lines.
+    const url = buildWhatsAppUrl(bm);
+    expect(url.startsWith("https://wa.me/?text=")).toBe(true);
+    expect(decodeURIComponent(url.slice("https://wa.me/?text=".length))).toBe(bm);
+  });
+
+  it("shares an English list from the Restock list page", async () => {
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    mocks.listRecentSales.mockResolvedValue([]);
+    mocks.fetchDecisionRecommendation.mockResolvedValue(makePlan({}));
+    renderWithLanguage(<ShoppingPage />);
+
+    const share = await screen.findByRole("link", { name: "Share to WhatsApp" });
+    const message = decodeURIComponent((share.getAttribute("href") ?? "").replace("https://wa.me/?text=", ""));
+    expect(message).toContain("*Restock list*");
+    expect(message).toContain("1. Iced Coffee – 9 pcs (1 carton(s) of 24)");
+    expect(message).toContain("Total: 2 carton(s), about RM 92.40");
+    expect(share).toHaveAttribute("target", "_blank");
+    expect(share).toHaveAttribute("rel", "noopener noreferrer");
+  });
+});
+
+describe("Slot Grid toggles (VEN-31)", () => {
+  it("goes back to 'no changes' when + / - and the empty flag are undone", async () => {
+    const user = userEvent.setup();
+    renderWithLanguage(<SlotGrid ownerId="owner-1" machineId="machine-1" slots={[makeSlot({})]} />);
+    const save = screen.getByRole("button", { name: "Save stock update" });
+    const flag = screen.getByLabelText("Ran empty earlier?");
+
+    await user.click(screen.getByRole("button", { name: "Add one Iced Coffee" }));
+    expect(save).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Remove one Iced Coffee" }));
+    expect(save).toBeDisabled();
+
+    await user.click(flag);
+    expect(flag).toBeChecked();
+    expect(save).toBeEnabled();
+    await user.click(flag);
+    expect(flag).not.toBeChecked();
+    expect(save).toBeDisabled();
+    expect(mocks.saveStockUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
+  it("shows the signed-in Home with the live next visit and shortcuts, then switches to BM", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 3, 9, 0) });
+    const user = userEvent.setup();
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    mocks.listRecentSales.mockResolvedValue([]);
+    mocks.fetchDecisionRecommendation.mockResolvedValue(makePlan({}));
+    renderAppAt("/");
+
+    expect(await screen.findByRole("heading", { name: "Your machines today" })).toBeInTheDocument();
+    expect(await screen.findByText("Tomorrow")).toBeInTheDocument();
+    expect(screen.getByText("Visit tomorrow")).toBeInTheDocument();
+    expect(screen.getByText("RM 26.40")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /update stock.*count slots/i })).toHaveAttribute("href", "/machines");
+    expect(screen.getByRole("link", { name: /restock list.*share to whatsapp/i })).toHaveAttribute("href", "/shopping");
+    expect(mocks.fetchDecisionRecommendation).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    vi.useRealTimers();
+
+    expect(document.documentElement.lang).toBe("ms");
+    expect(screen.getByRole("heading", { name: "Mesin anda hari ini" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Lawatan seterusnya" })).toBeInTheDocument();
+    expect(screen.getByText("Esok")).toBeInTheDocument();
+    expect(screen.getByText("Pergi esok")).toBeInTheDocument();
+    expect(screen.getByText("Untung dijangka")).toBeInTheDocument();
+  });
+
+  it("shows guests the welcome banner and the labelled sample, in EN and BM", async () => {
+    const user = userEvent.setup();
+    renderAppAt("/");
+
+    // "How it works" only appears once sign-in has been checked and the visitor is a guest.
+    expect(await screen.findByRole("heading", { name: "How it works" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Plan each machine visit with clear numbers" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector("[data-sample=\"true\"]")).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    expect(screen.getByRole("heading", { name: "Rancang lawatan mesin dengan mudah" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Macam mana ia berfungsi" })).toBeInTheDocument();
+    expect(screen.getByText("Data contoh")).toBeInTheDocument();
+  });
+});
+
+describe("Every English key has a Bahasa Melayu translation (VEN-31)", () => {
+  it("matches EN and BM keys and leaves no BM text empty", () => {
+    for (const [section, value] of Object.entries(en)) {
+      const bmValue = (ms as Record<string, unknown>)[section];
+      if (typeof value === "string") {
+        expect(typeof bmValue, section).toBe("string");
+        continue;
+      }
+      const bmSection = bmValue as Record<string, string>;
+      expect(Object.keys(bmSection).sort(), section).toEqual(Object.keys(value).sort());
+      for (const [key, text] of Object.entries(bmSection)) {
+        expect(text.trim().length, `${section}.${key}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe("Anti-slop hygiene (VEN-31)", () => {
+  const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../test/**"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  });
+  const BANNED_CODE: [string, RegExp][] = [
+    ["console.log", /console\.(log|debug)\(/],
+    ["any type", /:\s*any\b|\bas any\b|<any>/],
+    ["div onClick", /<div[^>]*\sonClick=/],
+    ["hover:scale", /hover:scale-/],
+    ["transition-all", /transition-all/],
+    ["dangerouslySetInnerHTML", /dangerouslySetInnerHTML/],
+    ["gradient headline text", /bg-clip-text/],
+    ["purple / indigo / violet", /\b(purple|indigo|violet)-\d/],
+  ];
+  const HYPE_WORDS = /supercharge|seamless|cutting[- ]edge|revolutionary|effortless|game[- ]chang|unleash/i;
+
+  it("scans every source file", () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(20);
+  });
+
+  it("has no banned code patterns", () => {
+    const problems = Object.entries(sources).flatMap(([file, code]) =>
+      BANNED_CODE.filter(([, pattern]) => pattern.test(code)).map(([name]) => `${file}: ${name}`),
+    );
+    expect(problems).toEqual([]);
+  });
+
+  it("has no hype words in EN or BM copy", () => {
+    const copy = JSON.stringify(en) + JSON.stringify(ms);
+    expect(copy).not.toMatch(HYPE_WORDS);
   });
 });
