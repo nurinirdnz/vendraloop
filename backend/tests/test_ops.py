@@ -805,3 +805,54 @@ def test_approval_policy_tier1_auto_vs_tier2_boundary_and_endpoint() -> None:
         body = resp.json()
         assert body["tier"] == "tier_1_auto"
         assert body["auto_approved"] is True
+
+
+# ---------------------------------------------------------------------------
+# VEN-35: Simulated 4-way Shah Alam fleet benchmark tests
+# ---------------------------------------------------------------------------
+
+
+def test_get_fleet_benchmark_returns_deterministic_4way_shah_alam_comparison() -> None:
+    """Verify GET /api/v1/ops/benchmark returns 4 policies with simulated provenance and disclaimers.
+
+    Inputs: HTTP GET /api/v1/ops/benchmark called twice to confirm determinism.
+    Output: Provenance `simulated_shah_alam_benchmark`, EN/BM disclaimers, and VendraLoop beating baselines.
+    """
+    app = _build_ops_route_test_app()
+    with TestClient(app) as client:
+        first = client.get("/api/v1/ops/benchmark")
+        second = client.get("/api/v1/ops/benchmark")
+
+    assert first.status_code == 200
+    body = first.json()
+    assert body == second.json()
+    assert body["provenance"] == "simulated_shah_alam_benchmark"
+    assert "simulated" in body["disclaimer_en"].lower()
+    assert "simulasi" in body["disclaimer_ms"].lower()
+
+    policies = body["policies"]
+    assert [row["policy_name"] for row in policies] == [
+        "Fixed 3-Day Schedule",
+        "Basic 30% Alerts",
+        "Separate Refill & Repair",
+        "VendraLoop Combined Plan",
+    ]
+
+    by_name = {row["policy_name"]: row for row in policies}
+    fixed = by_name["Fixed 3-Day Schedule"]
+    basic = by_name["Basic 30% Alerts"]
+    separate = by_name["Separate Refill & Repair"]
+    vendraloop = by_name["VendraLoop Combined Plan"]
+
+    # Reactive baselines suffer emergency repairs; preventive policies eliminate them
+    assert fixed["emergency_repairs"] >= 1
+    assert basic["emergency_repairs"] >= 1
+    assert separate["emergency_repairs"] == 0
+    assert vendraloop["emergency_repairs"] == 0
+
+    # VendraLoop Combined Plan cuts distance and total cost below separate refill/repair and baselines
+    assert vendraloop["total_distance_km"] < separate["total_distance_km"]
+    assert vendraloop["total_cost_rm"] < separate["total_cost_rm"]
+    assert vendraloop["total_cost_rm"] < basic["total_cost_rm"]
+    assert vendraloop["total_cost_rm"] < fixed["total_cost_rm"]
+    assert vendraloop["automated_tasks_pct"] > 0.0
