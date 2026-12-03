@@ -23,6 +23,28 @@ export const en = {
     subtitle:
       "Check connection health, review account readiness, and test restock estimates in Malaysian Ringgit before adding your full fleet.",
   },
+  nextVisit: {
+    title: "Next visit",
+    loading: "Working out your next visit...",
+    loadError:
+      "We couldn't work out your next visit right now. The server may be waking up. Please try again in a minute.",
+    noMachines: "Add your machine and its slots to see when to visit next.",
+    addMachine: "Add my machine",
+    updateStock: "Update stock",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    urgencyCritical: "Go today",
+    urgencyHigh: "Needs attention",
+    urgencyModerate: "Plan a visit",
+    urgencyLow: "No rush",
+    bringSummary: "Bring about {units} items (around RM {cost} at wholesale price).",
+    enoughStock: "All slots have enough stock for now.",
+    refillFirst: "Refill first",
+    bringItem: "Bring {qty}",
+    fixOnVisit: "Fix on this visit: {issues}",
+    starterNote:
+      "This is a starting estimate based on your current stock. It gets more accurate as you keep updating stock.",
+  },
   health: {
     title: "Server connection",
     checking: "Checking connection to VendraLoop server...",
