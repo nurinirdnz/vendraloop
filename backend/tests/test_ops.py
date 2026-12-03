@@ -562,3 +562,246 @@ def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPa
             "status": "approved",
             "audit_logged": True,
         }
+
+
+# ---------------------------------------------------------------------------
+# VEN-25: Independent edge-case, Tier-1 boundary, 2-Opt & bilingual 400/422 tests
+# ---------------------------------------------------------------------------
+
+OVERSIZED_REPEAT_COUNT: int = 20_000
+TIER1_POLICY_LIMIT_RM: float = 350.0
+SHAH_ALAM_DEPOT_LAT: float = 3.0825
+SHAH_ALAM_DEPOT_LNG: float = 101.5590
+
+
+def test_ingest_dex_rejects_oversized_and_malformed_files_with_bilingual_errors() -> None:
+    """Reject oversized (> 500 KB) and malformed .DEX/.CSV uploads with 400/422 bilingual errors.
+
+    Inputs: > 500 KB .DEX string, header-only .DEX, CSV missing sku_code, and incomplete JSON.
+    Output: HTTP 400/422 responses and AppError with non-empty EN (`message`) and BM (`message_ms`).
+    """
+    from app.core.errors import AppError
+    from app.ops.dex_parser import parse_audit_payload
+
+    app = _build_ops_route_test_app()
+    oversized_dex = (
+        "ID1*VM-08*SANDEN-VRS40*0412*Hospital Shah Alam Main Lobby\n"
+        + ("PA1*101*450*SKU-ICED-COFFEE*20\n" * OVERSIZED_REPEAT_COUNT)
+    )
+
+    with pytest.raises(AppError) as exc_info:
+        parse_audit_payload(filename="huge_audit.dex", raw_content=oversized_dex)
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.code == "AUDIT_FILE_TOO_LARGE"
+    assert exc_info.value.message
+    assert exc_info.value.message_ms
+
+    with TestClient(app) as client:
+        # API schema enforces max_length=500_000 -> HTTP 422 bilingual envelope
+        oversized_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "huge_audit.dex", "raw_content": oversized_dex},
+        )
+        assert oversized_resp.status_code == 422
+        oversized_err = oversized_resp.json()["error"]
+        assert oversized_err["message"]
+        assert oversized_err["message_ms"]
+
+        # Malformed .DEX without PA1/EA1/EA2 segments -> HTTP 400 UNRECOGNIZED_DEX_PAYLOAD
+        malformed_dex_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "corrupt.dex", "raw_content": "ID1*VM-08*ONLY_HEADER\nZZ9*GARBAGE"},
+        )
+        assert malformed_dex_resp.status_code == 400
+        dex_err = malformed_dex_resp.json()["error"]
+        assert dex_err["code"] == "UNRECOGNIZED_DEX_PAYLOAD"
+        assert dex_err["message"]
+        assert dex_err["message_ms"]
+
+        # Malformed .CSV missing required sku_code column -> HTTP 400 INVALID_CSV_COLUMNS
+        malformed_csv_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "bad_sales.csv", "raw_content": "machine_id,amount\nVM-04,45.00\n"},
+        )
+        assert malformed_csv_resp.status_code == 400
+        csv_err = malformed_csv_resp.json()["error"]
+        assert csv_err["code"] == "INVALID_CSV_COLUMNS"
+        assert csv_err["message"]
+        assert csv_err["message_ms"]
+
+        # Missing required JSON fields -> HTTP 422 bilingual validation envelope
+        validation_resp = client.post("/api/v1/ops/ingest/dex", json={"filename": "missing_body.dex"})
+        assert validation_resp.status_code == 422
+        val_err = validation_resp.json()["error"]
+        assert val_err["message"]
+        assert val_err["message_ms"]
+
+
+def test_route_optimizer_2opt_reorders_crossed_shah_alam_stops() -> None:
+    """Verify 2-Opt local search untangles crossed stops to cut total Shah Alam road distance (km).
+
+    Inputs: 4 stops in zig-zag west-east-southwest-south order from Hicom-Glenmarie depot.
+    Output: Reordered open tour with strictly lower road distance (km) than the crossed input sequence.
+    """
+    from app.ops.route_optimizer import _two_opt_improve, haversine_road_km, optimize_combined_route
+    from app.schemas.ops import RoutePlanRequest, RouteStopSignal
+
+    stops = [
+        RouteStopSignal(
+            machine_id="vm-west-far",
+            machine_name="Setia Alam Mall #02",
+            lat=3.1095,
+            lng=101.4590,
+            total_stockout_regret_rm=160.0,
+            total_recommended_units=30,
+        ),
+        RouteStopSignal(
+            machine_id="vm-east-near",
+            machine_name="MSU Campus #05",
+            lat=3.0785,
+            lng=101.5525,
+            total_stockout_regret_rm=150.0,
+            total_recommended_units=30,
+        ),
+        RouteStopSignal(
+            machine_id="vm-southwest-far",
+            machine_name="Hospital Shah Alam #08",
+            lat=3.0715,
+            lng=101.4898,
+            total_stockout_regret_rm=155.0,
+            total_recommended_units=30,
+        ),
+        RouteStopSignal(
+            machine_id="vm-south-near",
+            machine_name="Seksyen 15 Hub #03",
+            lat=3.0630,
+            lng=101.5320,
+            total_stockout_regret_rm=145.0,
+            total_recommended_units=30,
+        ),
+    ]
+    naive_open_km = 0.0
+    prev_lat, prev_lng = SHAH_ALAM_DEPOT_LAT, SHAH_ALAM_DEPOT_LNG
+    for stop in stops:
+        naive_open_km += haversine_road_km(prev_lat, prev_lng, stop.lat, stop.lng)
+        prev_lat, prev_lng = stop.lat, stop.lng
+
+    # Verify _two_opt_improve untangles crossed tour [1, 2, 3, 4] directly
+    coords = [(SHAH_ALAM_DEPOT_LAT, SHAH_ALAM_DEPOT_LNG)] + [(s.lat, s.lng) for s in stops]
+    dist = [
+        [haversine_road_km(coords[i][0], coords[i][1], coords[j][0], coords[j][1]) for j in range(len(coords))]
+        for i in range(len(coords))
+    ]
+    untangled = _two_opt_improve([1, 2, 3, 4], dist)
+    assert untangled != [1, 2, 3, 4]
+
+    result = optimize_combined_route(
+        RoutePlanRequest(depot_lat=SHAH_ALAM_DEPOT_LAT, depot_lng=SHAH_ALAM_DEPOT_LNG, stops=stops)
+    )
+    assert len(result.ordered_stops) == 4
+    assert result.total_distance_km < round(naive_open_km, 2)
+    ordered_ids = [stop.machine_id for stop in result.ordered_stops]
+    assert ordered_ids.index("vm-east-near") < ordered_ids.index("vm-west-far")
+
+
+def test_route_optimizer_edge_cases_empty_stops_and_zero_warehouse_stock() -> None:
+    """Ensure empty stops (HTTP 422) and zero warehouse stock edge cases behave deterministically.
+
+    Inputs: (1) POST /ops/routes/plan with `stops=[]`; (2) `warehouse_stock_by_sku={"SKU-SPARKLING": 0}`.
+    Output: Bilingual HTTP 422 for empty stops, and 0 allocated units + Tier-2 escalation for zero stock.
+    """
+    from app.ops.route_optimizer import optimize_combined_route
+    from app.schemas.ops import RoutePlanRequest, RouteStopSignal
+
+    app = _build_ops_route_test_app()
+    with TestClient(app) as client:
+        empty_resp = client.post(
+            "/api/v1/ops/routes/plan",
+            json={"depot_lat": SHAH_ALAM_DEPOT_LAT, "depot_lng": SHAH_ALAM_DEPOT_LNG, "stops": []},
+        )
+        assert empty_resp.status_code == 422
+        err = empty_resp.json()["error"]
+        assert err["message"]
+        assert err["message_ms"]
+
+    zero_stock_result = optimize_combined_route(
+        RoutePlanRequest(
+            depot_lat=SHAH_ALAM_DEPOT_LAT,
+            depot_lng=SHAH_ALAM_DEPOT_LNG,
+            warehouse_stock_by_sku={"SKU-SPARKLING": 0},
+            stops=[
+                RouteStopSignal(
+                    machine_id="vm-01",
+                    machine_name="Avisena Hospital #01",
+                    lat=3.0738,
+                    lng=101.5183,
+                    total_stockout_regret_rm=140.0,
+                    total_recommended_units=40,
+                    sku_demands={"SKU-SPARKLING": 40},
+                    unit_margin_by_sku_rm={"SKU-SPARKLING": 2.40},
+                )
+            ],
+        )
+    )
+    assert zero_stock_result.ordered_stops == []
+    assert zero_stock_result.total_distance_km == 0.0
+    assert zero_stock_result.estimated_travel_cost_rm == 0.0
+    assert zero_stock_result.estimated_stop_cost_rm == 0.0
+    assert len(zero_stock_result.scarcity_shortages) == 1
+    assert zero_stock_result.scarcity_shortages[0].available == 0
+    assert zero_stock_result.scarcity_shortages[0].requested == 40
+    assert zero_stock_result.approval_evaluation.tier == "tier_2_owner_approval"
+    assert zero_stock_result.approval_evaluation.auto_approved is False
+
+
+def test_approval_policy_tier1_auto_vs_tier2_boundary_and_endpoint() -> None:
+    """Verify Tier-1 auto-approval at <= RM 350.00 vs Tier-2 owner escalation above RM 350.00.
+
+    Inputs: Plan costs at exact RM 350.00 boundary, RM 350.01 overage, and POST /ops/approvals/evaluate.
+    Output: `tier_1_auto` (`auto_approved=True`) at <= RM 350.00 and `tier_2_owner_approval` above limit.
+    """
+    from app.ops.approval_policy import evaluate_approval_tier
+    from app.schemas.ops import ApprovalEvaluationRequest
+
+    boundary_ok = evaluate_approval_tier(
+        ApprovalEvaluationRequest(
+            plan_id="plan-tier1-350",
+            estimated_cost_rm=TIER1_POLICY_LIMIT_RM,
+            action_type="routine_restock",
+            contains_warehouse_shortage=False,
+            critical_health_flag=False,
+        ),
+        tier1_limit_rm=TIER1_POLICY_LIMIT_RM,
+    )
+    assert boundary_ok.tier == "tier_1_auto"
+    assert boundary_ok.auto_approved is True
+    assert "WITHIN_TIER1_AUTO_POLICY" in boundary_ok.matched_rules
+    assert boundary_ok.owner_summary_en
+    assert boundary_ok.owner_summary_ms
+
+    over_limit = evaluate_approval_tier(
+        ApprovalEvaluationRequest(
+            plan_id="plan-tier2-351",
+            estimated_cost_rm=TIER1_POLICY_LIMIT_RM + 0.01,
+            action_type="routine_restock",
+        ),
+        tier1_limit_rm=TIER1_POLICY_LIMIT_RM,
+    )
+    assert over_limit.tier == "tier_2_owner_approval"
+    assert over_limit.auto_approved is False
+    assert "EXCEEDS_TIER1_COST_LIMIT" in over_limit.matched_rules
+
+    app = _build_ops_route_test_app()
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/ops/approvals/evaluate",
+            json={
+                "plan_id": "plan-routine-180",
+                "estimated_cost_rm": 180.0,
+                "action_type": "routine_restock",
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["tier"] == "tier_1_auto"
+        assert body["auto_approved"] is True
