@@ -5,8 +5,13 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthForm } from "../features/auth/AuthForm";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
-import { NextVisitCard } from "../features/machines/NextVisitCard";
-import { formatVisitDate, localDateString, pickUrgentItems } from "../features/machines/nextVisit";
+import { NextVisitCard } from "../features/decision/NextVisitCard";
+import {
+  formatVisitDate,
+  localDateString,
+  pickUrgentItems,
+  summariseSales,
+} from "../features/decision/nextVisit";
 import { QuickHealthReport } from "../features/machines/QuickHealthReport";
 import { SlotGrid } from "../features/machines/SlotGrid";
 import { getSlotStatus } from "../features/machines/slotStatus";
@@ -30,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   listOpenHealthIssues: vi.fn(),
   reportHealthIssue: vi.fn(),
   resolveHealthIssue: vi.fn(),
+  listRecentSales: vi.fn(),
   fetchDecisionRecommendation: vi.fn(),
 }));
 
@@ -47,6 +53,7 @@ vi.mock("../lib/supabase", async (importOriginal) => {
     listOwnerMachines: mocks.listOwnerMachines,
     saveStockUpdate: mocks.saveStockUpdate,
     listOpenHealthIssues: mocks.listOpenHealthIssues,
+    listRecentSales: mocks.listRecentSales,
     reportHealthIssue: mocks.reportHealthIssue,
     resolveHealthIssue: mocks.resolveHealthIssue,
   };
@@ -439,7 +446,8 @@ const ownerMachine: MachineWithSlots = {
   location_name: "UiTM Shah Alam",
   district: "Shah Alam",
   status: "active",
-  created_at: "2026-12-01T00:00:00Z",
+  // Added on 1 Dec (local time), so on 3 Dec there are 2 full past days of history.
+  created_at: new Date(2026, 11, 1, 9, 0).toISOString(),
   slots: [
     makeSlot({
       id: "s1",
@@ -484,6 +492,7 @@ function makePlan(overrides: Partial<MachineDecisionSignal>): MachineDecisionSig
         product_name: "Iced Coffee",
         recommended_restock_qty: 9,
         days_to_stockout: 0.8,
+        censoring_adjusted: true,
       }),
     ],
     prediction_log_id: "log-1",
@@ -500,7 +509,7 @@ function signInOwner(): void {
 }
 
 describe("NextVisitCard (VEN-26)", () => {
-  it("shows the live next visit, what to bring first and open problems", async () => {
+  it("shows the live next visit, RM cost and profit, what to bring first and open problems", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 3, 7, 30) });
     signInOwner();
     mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
@@ -515,14 +524,25 @@ describe("NextVisitCard (VEN-26)", () => {
         reported_at: "2026-12-03T00:00:00Z",
       },
     ]);
+    mocks.listRecentSales.mockResolvedValue([
+      { slot_id: "s1", units_sold: 3, sold_at: new Date(2026, 11, 2, 12, 0).toISOString() },
+      // Today's sale is left out: the day is not over yet.
+      { slot_id: "s1", units_sold: 5, sold_at: new Date(2026, 11, 3, 7, 0).toISOString() },
+    ]);
     mocks.fetchDecisionRecommendation.mockResolvedValue(makePlan({}));
     renderWithLanguage(<NextVisitCard />);
 
     expect(await screen.findByText("Tomorrow")).toBeInTheDocument();
     vi.useRealTimers();
     expect(screen.getByRole("heading", { name: "Next visit" })).toBeInTheDocument();
-    expect(screen.getByText("Needs attention")).toBeInTheDocument();
-    expect(screen.getByText(/bring about 11 items \(around RM 23\.10/i)).toBeInTheDocument();
+    expect(screen.getByText("Visit tomorrow")).toBeInTheDocument();
+    expect(screen.getByText("Restock cost")).toBeInTheDocument();
+    expect(screen.getByText("RM 23.10")).toBeInTheDocument();
+    expect(screen.getByText("Expected profit")).toBeInTheDocument();
+    expect(screen.getByText("RM 26.40")).toBeInTheDocument();
+    expect(screen.getByText("Sold out earlier:")).toBeInTheDocument();
+    expect(screen.getByText(/Iced Coffee ran empty before your last count/)).toBeInTheDocument();
+    expect(screen.getByText(/starting estimate/i)).toBeInTheDocument();
     expect(screen.getByText("Fix on this visit: Warm fridge")).toBeInTheDocument();
 
     // The slot that runs out first is listed first.
@@ -542,7 +562,12 @@ describe("NextVisitCard (VEN-26)", () => {
       current_stock: 1,
       capacity: 10,
       empty_earlier_flag: true,
+      history_days: 2,
+      recent_daily_sales: [0, 3],
+      observed_daily_sales_mean: 1.5,
     });
+    // A slot with no sale on those days counts as 0 sold once the owner has recorded sales.
+    expect(request.slots[1]).toMatchObject({ history_days: 2, recent_daily_sales: [0, 0] });
   });
 
   it("shows a friendly error with Try again, then loads on retry", async () => {
@@ -550,6 +575,7 @@ describe("NextVisitCard (VEN-26)", () => {
     signInOwner();
     mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
     mocks.listOpenHealthIssues.mockResolvedValue([]);
+    mocks.listRecentSales.mockResolvedValue([]);
     mocks.fetchDecisionRecommendation
       .mockRejectedValueOnce(new Error("timeout"))
       .mockResolvedValueOnce(
@@ -600,5 +626,28 @@ describe("NextVisitCard (VEN-26)", () => {
       makeDecision({ sku_code: "E", days_to_stockout: 2 }),
     ]);
     expect(picked.map((item) => item.sku_code)).toEqual(["C", "D", "E"]);
+  });
+
+  it("sends no sales history until the owner has recorded a sale", () => {
+    const now = new Date(2026, 11, 3, 10, 0);
+    const createdAt = new Date(2026, 10, 1, 9, 0).toISOString(); // over 14 days ago
+
+    expect(summariseSales(createdAt, [], now).historyDays).toBe(0);
+
+    const history = summariseSales(
+      createdAt,
+      [{ slot_id: "s1", units_sold: 4, sold_at: new Date(2026, 11, 2, 18, 0).toISOString() }],
+      now,
+    );
+    expect(history.historyDays).toBe(14);
+    expect(history.dailyBySlot.get("s1")?.at(-1)).toBe(4);
+  });
+
+  it("opens Home for a guest with only the sample preview, no crash", async () => {
+    renderAppAt("/");
+
+    expect(await screen.findByText("Sample slot data")).toBeInTheDocument();
+    expect(document.querySelector("[data-sample=\"true\"]")).not.toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next visit" })).not.toBeInTheDocument();
   });
 });

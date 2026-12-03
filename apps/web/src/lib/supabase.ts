@@ -367,6 +367,32 @@ const QUICK_REPORT_DESCRIPTIONS: Record<HealthIssueType, string> = {
   other: "Other problem (owner 1-tap report)",
 };
 
+/** One recorded sale (units sold for a slot at a point in time). */
+export interface RecentSaleRow {
+  slot_id: string | null;
+  units_sold: number;
+  sold_at: string;
+}
+
+/**
+ * Lists one machine's sales recorded since `sinceIso` (ISO timestamp), oldest first.
+ * Used to give the next-visit estimate the owner's real selling speed.
+ */
+export async function listRecentSales(machineId: string, sinceIso: string): Promise<RecentSaleRow[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("sales_logs")
+    .select("slot_id, units_sold, sold_at")
+    .eq("machine_id", machineId)
+    .gte("sold_at", sinceIso)
+    .order("sold_at", { ascending: true })
+    .returns<RecentSaleRow[]>();
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => ({ ...row, units_sold: Number(row.units_sold) }));
+}
+
 /** Lists issues for one machine that are not yet resolved, newest first. */
 export async function listOpenHealthIssues(machineId: string): Promise<HealthIssueRow[]> {
   const client = requireClient();
