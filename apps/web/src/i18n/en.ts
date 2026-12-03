@@ -420,6 +420,10 @@ export const en = {
     saving: "Saving your decision…",
     auditUnconfirmed: "The audit entry has yet to be confirmed.",
     approved: "Order approved.",
+    approvedNextStep:
+      "Saved to your history below. Next: follow the route stops above, pack your cartons in Restock, and update stock in Machines after your visit.",
+    openRestock: "Open Restock list",
+    openMachines: "Update stock in Machines",
     rejected: "Plan rejected.",
     ownerApproval: "Owner approval required",
     approve: "Approve order",

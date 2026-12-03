@@ -419,6 +419,10 @@ export const ms: TranslationDictionary = {
     saving: "Sedang simpan keputusan anda…",
     auditUnconfirmed: "Rekod aktiviti belum dapat disahkan.",
     approved: "Pesanan diluluskan.",
+    approvedNextStep:
+      "Disimpan dalam rekod di bawah. Seterusnya: ikut laluan di atas, sediakan karton di Tambah stok, dan kemas kini stok di Mesin selepas lawatan.",
+    openRestock: "Buka senarai tambah stok",
+    openMachines: "Kemas kini stok di Mesin",
     rejected: "Pelan ditolak.",
     ownerApproval: "Perlu kelulusan anda",
     approve: "Luluskan pesanan",

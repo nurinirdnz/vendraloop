@@ -159,6 +159,25 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
               {outcome.response.status === "approved" ? copy.approved : copy.rejected}
               {!outcome.response.audit_logged && ` ${copy.auditUnconfirmed}`}
             </p>
+            {outcome.response.status === "approved" && (
+              <div className="space-y-2 pt-1">
+                <p className="max-w-prose leading-relaxed text-muted">{copy.approvedNextStep}</p>
+                <div className="flex flex-wrap gap-3">
+                  <a
+                    href="/shopping"
+                    className="font-semibold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {copy.openRestock}
+                  </a>
+                  <a
+                    href="/machines"
+                    className="font-semibold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {copy.openMachines}
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         )}
         {client && (ownerId === undefined || (ownerId && !current)) && (
