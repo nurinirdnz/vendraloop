@@ -36,14 +36,15 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5">
-      <div>
+      <div data-reveal="load">
         <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">
           {t.login.title}
         </h1>
         <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">{t.login.intro}</p>
       </div>
 
-      <Card>
+      <div data-reveal="load">
+        <Card>
         {!isConfigured ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -61,6 +62,7 @@ export function LoginPage() {
           <AuthForm key={initialMode} initialMode={initialMode} />
         )}
       </Card>
+      </div>
 
       <p className="text-sm text-muted">
         {t.login.sampleHint}{" "}

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   BarChart3,
@@ -12,6 +13,7 @@ import {
 import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
+import { useRevealOnRoute } from "../lib/useReveal";
 
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -26,6 +28,11 @@ export function AppLayout() {
   const { language, setLanguage, t } = useLanguage();
   const location = useLocation();
   const { isConfigured, isLoading: isAuthLoading, user } = useAuth();
+  useRevealOnRoute(location.pathname);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [location.pathname]);
 
   const tabs = [
     { to: "/", label: t.nav.home, icon: Home, end: true },

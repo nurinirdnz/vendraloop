@@ -89,11 +89,11 @@ export function FleetPage() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <div>
+      <div data-reveal="load">
         <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">{fleet.title}</h1>
         <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">{fleet.subtitle}</p>
       </div>
-      <section aria-labelledby="fleet-step-1" className="space-y-4">
+      <section aria-labelledby="fleet-step-1" className="space-y-4" data-reveal="load">
         <h2 id="fleet-step-1" className="text-base font-bold leading-tight tracking-tight text-ink">
           {fleet.step1Heading}
         </h2>
@@ -156,9 +156,11 @@ export function FleetPage() {
           <StatusBadge tone="neutral" label={fleet.healthy} />
         </div>
       )}
-      <Suspense fallback={<LoadingState message={fleet.mapLoading} />}>
-        <ShahAlamMap showDemo={showDemo} orderedStops={orderedStops} sampleAudits={sampleAudits} />
-      </Suspense>
+      <div data-reveal="">
+        <Suspense fallback={<LoadingState message={fleet.mapLoading} />}>
+          <ShahAlamMap showDemo={showDemo} orderedStops={orderedStops} sampleAudits={sampleAudits} />
+        </Suspense>
+      </div>
       {!showDemo && <p className="text-sm text-muted">{fleet.demoHint}</p>}
       {showDemo && !current && <LoadingState message={fleet.routeLoading} />}
       {showDemo && current && "error" in current && (
@@ -169,13 +171,13 @@ export function FleetPage() {
         />
       )}
       {showDemo && route && <RouteSummaryPanel route={route} orderedStops={orderedStops} />}
-      <section aria-labelledby="fleet-step-2" className="space-y-3">
+      <section aria-labelledby="fleet-step-2" className="space-y-3" data-reveal="">
         <h2 id="fleet-step-2" className="text-base font-bold leading-tight tracking-tight text-ink">
           {fleet.step2Heading}
         </h2>
         <DexUploader onParsed={refreshDemoAudit} />
       </section>
-      <section aria-labelledby="fleet-step-3" className="space-y-3">
+      <section aria-labelledby="fleet-step-3" className="space-y-3" data-reveal="">
         <h2 id="fleet-step-3" className="text-base font-bold leading-tight tracking-tight text-ink">
           {fleet.step3Heading}
         </h2>

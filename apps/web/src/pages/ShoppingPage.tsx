@@ -100,11 +100,11 @@ export function ShoppingPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <div data-reveal="load">
         <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">{copy.title}</h1>
         <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">{copy.subtitle}</p>
       </div>
-      {renderBody()}
+      <div data-reveal="">{renderBody()}</div>
     </div>
   );
 }

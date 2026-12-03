@@ -14,11 +14,16 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">
+      <h1
+        data-reveal="load"
+        className="text-2xl font-bold leading-tight tracking-tight text-ink"
+      >
         {t.settings.title}
       </h1>
 
-      <Card>
+      <div className="space-y-5" data-reveal-group="">
+        <div data-reveal="">
+          <Card>
         <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
           {t.settings.languageSectionTitle}
         </h2>
@@ -53,10 +58,12 @@ export function SettingsPage() {
           </button>
         </div>
       </Card>
+        </div>
 
-      <Card>
-        <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
-          {t.settings.envSectionTitle}
+        <div data-reveal="">
+          <Card>
+            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
+              {t.settings.envSectionTitle}
         </h2>
         <dl className="mt-4 space-y-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -76,8 +83,12 @@ export function SettingsPage() {
           </div>
         </dl>
       </Card>
+        </div>
 
-      <SystemHealthPanel />
+        <div data-reveal="">
+          <SystemHealthPanel />
+        </div>
+      </div>
     </div>
   );
 }

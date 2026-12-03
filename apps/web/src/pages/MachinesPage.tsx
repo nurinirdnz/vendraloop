@@ -131,10 +131,13 @@ export function MachinesPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">
+      <h1
+        data-reveal="load"
+        className="text-2xl font-bold leading-tight tracking-tight text-ink"
+      >
         {t.machines.title}
       </h1>
-      {renderBody()}
+      <div data-reveal="">{renderBody()}</div>
     </div>
   );
 }
