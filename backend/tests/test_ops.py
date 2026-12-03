@@ -635,3 +635,70 @@ def test_ingest_dex_rejects_oversized_and_malformed_files_with_bilingual_errors(
         val_err = validation_resp.json()["error"]
         assert val_err["message"]
         assert val_err["message_ms"]
+
+
+def test_route_optimizer_2opt_reorders_crossed_shah_alam_stops() -> None:
+    """Verify 2-Opt local search untangles crossed stops to cut total Shah Alam road distance (km).
+
+    Inputs: 4 stops in zig-zag west-east-southwest-south order from Hicom-Glenmarie depot.
+    Output: Reordered open tour with strictly lower road distance (km) than the crossed input sequence.
+    """
+    from app.ops.route_optimizer import _two_opt_improve, haversine_road_km, optimize_combined_route
+    from app.schemas.ops import RoutePlanRequest, RouteStopSignal
+
+    stops = [
+        RouteStopSignal(
+            machine_id="vm-west-far",
+            machine_name="Setia Alam Mall #02",
+            lat=3.1095,
+            lng=101.4590,
+            total_stockout_regret_rm=160.0,
+            total_recommended_units=30,
+        ),
+        RouteStopSignal(
+            machine_id="vm-east-near",
+            machine_name="MSU Campus #05",
+            lat=3.0785,
+            lng=101.5525,
+            total_stockout_regret_rm=150.0,
+            total_recommended_units=30,
+        ),
+        RouteStopSignal(
+            machine_id="vm-southwest-far",
+            machine_name="Hospital Shah Alam #08",
+            lat=3.0715,
+            lng=101.4898,
+            total_stockout_regret_rm=155.0,
+            total_recommended_units=30,
+        ),
+        RouteStopSignal(
+            machine_id="vm-south-near",
+            machine_name="Seksyen 15 Hub #03",
+            lat=3.0630,
+            lng=101.5320,
+            total_stockout_regret_rm=145.0,
+            total_recommended_units=30,
+        ),
+    ]
+    naive_open_km = 0.0
+    prev_lat, prev_lng = SHAH_ALAM_DEPOT_LAT, SHAH_ALAM_DEPOT_LNG
+    for stop in stops:
+        naive_open_km += haversine_road_km(prev_lat, prev_lng, stop.lat, stop.lng)
+        prev_lat, prev_lng = stop.lat, stop.lng
+
+    # Verify _two_opt_improve untangles crossed tour [1, 2, 3, 4] directly
+    coords = [(SHAH_ALAM_DEPOT_LAT, SHAH_ALAM_DEPOT_LNG)] + [(s.lat, s.lng) for s in stops]
+    dist = [
+        [haversine_road_km(coords[i][0], coords[i][1], coords[j][0], coords[j][1]) for j in range(len(coords))]
+        for i in range(len(coords))
+    ]
+    untangled = _two_opt_improve([1, 2, 3, 4], dist)
+    assert untangled != [1, 2, 3, 4]
+
+    result = optimize_combined_route(
+        RoutePlanRequest(depot_lat=SHAH_ALAM_DEPOT_LAT, depot_lng=SHAH_ALAM_DEPOT_LNG, stops=stops)
+    )
+    assert len(result.ordered_stops) == 4
+    assert result.total_distance_km < round(naive_open_km, 2)
+    ordered_ids = [stop.machine_id for stop in result.ordered_stops]
+    assert ordered_ids.index("vm-east-near") < ordered_ids.index("vm-west-far")
