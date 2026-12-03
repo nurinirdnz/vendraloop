@@ -46,7 +46,7 @@
 ### Hard Gates (Zero Tolerance)
 - **NEVER use:** Purple/indigo/violet accents, gradient headline text (`bg-clip-text`), `hover:scale-*`, `transition-all`, glassmorphic navbars, emoji as UI icons (use monochrome **Lucide** icons only), `<div onClick>`, `any` types, `console.log`, `dangerouslySetInnerHTML`, or client-side secrets.
 - **ALWAYS enforce:** `<html lang>` synced to active language (`en`/`ms`), landmarks (`header`, `nav`, `main`, `footer`), real `<button>` and `<a>` controls, visible `<label>` on every input, visible `focus-visible` outlines, colour paired with text/icon (never colour alone), `prefers-reduced-motion` static fallback, and `375 / 768 / 1024 / 1440 px` zero horizontal scroll.
-- **Copy & Honesty:** Everyday Malaysian English & Bahasa Melayu (*Stock, Restock, Next visit, Needs attention, RM 25* — zero internal ML jargon on owner screens, zero hype words like *Supercharge / Seamless / Cutting-edge*). **Never fabricate metrics or testimonials;** label all sample/simulated data with `data-sample="true"` and visible disclaimers.
+- **Copy & Honesty (Simple Everyday Words Only):** Every label, heading, chart key, button, card, and message in the UI (`en.ts`, `ms.ts`, and components) MUST use **simple, very easy-to-understand everyday words** in Malaysian English and polite Bahasa Melayu (*Stock, Restock, Next visit, Needs attention, Sold out early, RM 25*; use polite BM *ini / itu / sahaja*, avoid slang *ni / tu / je*). **NEVER show hard, heavy, or technical/ML/dev jargon or raw code names in the UI** (no *P50/P90, Newsvendor, conformal, pinball, counterfactual, censoring, RLS, JWT, `vendraloop_quantile_lgbm`, `seasonal_naive_7d`*, and zero hype words like *Supercharge / Seamless / Cutting-edge*). **Never fabricate metrics or testimonials;** label all sample/simulated data with `data-sample="true"` and visible disclaimers.
 
 ---
 
@@ -81,8 +81,8 @@
 - **Security & Error Handling:**
   - Validate all external input at system boundaries (Pydantic on server, validation on client); enforce auth & Supabase RLS on server/DB, never only in the UI.
   - Return friendly bilingual user-safe error envelopes—never expose stack traces, secrets, file paths, or tokens in responses or logs.
-- **Plain-Language Owner Copy (EN & BM):**
-  - Write for busy non-technical vending owners (*Stock, Restock, Next visit, Needs attention, Saved, RM 25*). Avoid internal ML/dev jargon in UI text; use specific action buttons (*Save changes*, *Approve order*, *Share to WhatsApp*).
+- **Plain-Language Owner Copy (EN & BM — Zero Jargon):**
+  - Write every UI string for a busy, non-technical Malaysian vending owner so anyone can understand it in 5 seconds (*Stock, Restock, Next visit, Needs attention, Saved, RM 25*). Never use hard or heavy words, academic/ML jargon, or raw snake_case code names in any screen, chart, table, or error banner; use clear action buttons (*Save changes*, *Approve order*, *Share to WhatsApp*).
   - Handle all 4 UI states honestly (`loading`, `empty`, `error`, `success`); never claim an action succeeded until confirmed.
 - **Testing & Verification Workflow (`Inspect → Plan → Implement → Verify → Report`):**
   - Add/update tests for normal, boundary, and invalid cases (`pytest -v` for backend; `npm run typecheck`, `lint`, `test`, `build` for frontend).
