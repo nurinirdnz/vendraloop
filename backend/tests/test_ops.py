@@ -562,3 +562,76 @@ def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPa
             "status": "approved",
             "audit_logged": True,
         }
+
+
+# ---------------------------------------------------------------------------
+# VEN-25: Independent edge-case, Tier-1 boundary, 2-Opt & bilingual 400/422 tests
+# ---------------------------------------------------------------------------
+
+OVERSIZED_REPEAT_COUNT: int = 20_000
+TIER1_POLICY_LIMIT_RM: float = 350.0
+SHAH_ALAM_DEPOT_LAT: float = 3.0825
+SHAH_ALAM_DEPOT_LNG: float = 101.5590
+
+
+def test_ingest_dex_rejects_oversized_and_malformed_files_with_bilingual_errors() -> None:
+    """Reject oversized (> 500 KB) and malformed .DEX/.CSV uploads with 400/422 bilingual errors.
+
+    Inputs: > 500 KB .DEX string, header-only .DEX, CSV missing sku_code, and incomplete JSON.
+    Output: HTTP 400/422 responses and AppError with non-empty EN (`message`) and BM (`message_ms`).
+    """
+    from app.core.errors import AppError
+    from app.ops.dex_parser import parse_audit_payload
+
+    app = _build_ops_route_test_app()
+    oversized_dex = (
+        "ID1*VM-08*SANDEN-VRS40*0412*Hospital Shah Alam Main Lobby\n"
+        + ("PA1*101*450*SKU-ICED-COFFEE*20\n" * OVERSIZED_REPEAT_COUNT)
+    )
+
+    with pytest.raises(AppError) as exc_info:
+        parse_audit_payload(filename="huge_audit.dex", raw_content=oversized_dex)
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.code == "AUDIT_FILE_TOO_LARGE"
+    assert exc_info.value.message
+    assert exc_info.value.message_ms
+
+    with TestClient(app) as client:
+        # API schema enforces max_length=500_000 -> HTTP 422 bilingual envelope
+        oversized_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "huge_audit.dex", "raw_content": oversized_dex},
+        )
+        assert oversized_resp.status_code == 422
+        oversized_err = oversized_resp.json()["error"]
+        assert oversized_err["message"]
+        assert oversized_err["message_ms"]
+
+        # Malformed .DEX without PA1/EA1/EA2 segments -> HTTP 400 UNRECOGNIZED_DEX_PAYLOAD
+        malformed_dex_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "corrupt.dex", "raw_content": "ID1*VM-08*ONLY_HEADER\nZZ9*GARBAGE"},
+        )
+        assert malformed_dex_resp.status_code == 400
+        dex_err = malformed_dex_resp.json()["error"]
+        assert dex_err["code"] == "UNRECOGNIZED_DEX_PAYLOAD"
+        assert dex_err["message"]
+        assert dex_err["message_ms"]
+
+        # Malformed .CSV missing required sku_code column -> HTTP 400 INVALID_CSV_COLUMNS
+        malformed_csv_resp = client.post(
+            "/api/v1/ops/ingest/dex",
+            json={"filename": "bad_sales.csv", "raw_content": "machine_id,amount\nVM-04,45.00\n"},
+        )
+        assert malformed_csv_resp.status_code == 400
+        csv_err = malformed_csv_resp.json()["error"]
+        assert csv_err["code"] == "INVALID_CSV_COLUMNS"
+        assert csv_err["message"]
+        assert csv_err["message_ms"]
+
+        # Missing required JSON fields -> HTTP 422 bilingual validation envelope
+        validation_resp = client.post("/api/v1/ops/ingest/dex", json={"filename": "missing_body.dex"})
+        assert validation_resp.status_code == 422
+        val_err = validation_resp.json()["error"]
+        assert val_err["message"]
+        assert val_err["message_ms"]
