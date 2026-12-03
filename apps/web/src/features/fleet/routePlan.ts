@@ -1,4 +1,5 @@
 import { apiRequest } from "../../lib/api";
+import { getSupabaseClient } from "../../lib/supabase";
 import type { DexIngestResponse, RoutePlanResponse } from "../../types/api";
 import { DEMO_MACHINES, DEPOT, SPARKLING_WATER_SKU } from "./demoFleet";
 
@@ -8,8 +9,26 @@ export const FULL_STOCK_PERCENT = 100;
 // The simulated depot has 72 bottles against 60 requested by the demo machines.
 const FULL_DEPOT_STOCK_UNITS = 72;
 
-/** Builds a read-only route preview from demo stop signals and available depot stock. */
-export function requestDemoRoute(
+/** Returns the active Supabase access token when an owner is signed in, or undefined for guests. */
+async function readOptionalAccessToken(): Promise<string | undefined> {
+  const client = getSupabaseClient();
+  if (!client) return undefined;
+  try {
+    const { data, error } = await client.auth.getSession();
+    if (error) return undefined;
+    return data.session?.access_token ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Requests a combined refill + repair route plan from `/api/v1/ops/routes/plan`.
+ * Attaches the owner's Supabase Bearer token when signed in so Tier-2 plans
+ * persist into `approvals` and appear in the Approval Inbox; guests still get a
+ * read-only route preview without persistence.
+ */
+export async function requestDemoRoute(
   stockPercent: number,
   signal: AbortSignal,
   sampleAudits: Readonly<Record<string, DexIngestResponse>>,
@@ -30,6 +49,8 @@ export function requestDemoRoute(
     };
   });
 
+  const accessToken = await readOptionalAccessToken();
+
   return apiRequest<RoutePlanResponse>("/api/v1/ops/routes/plan", {
     method: "POST",
     body: {
@@ -40,6 +61,7 @@ export function requestDemoRoute(
         [SPARKLING_WATER_SKU]: Math.floor((FULL_DEPOT_STOCK_UNITS * stockPercent) / FULL_STOCK_PERCENT),
       },
     },
+    accessToken,
     signal,
   });
 }
