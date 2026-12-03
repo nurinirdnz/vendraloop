@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CalendarClock, Plus } from "lucide-react";
+import { AlertTriangle, CalendarClock, Plus, Search } from "lucide-react";
 import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
@@ -11,12 +11,18 @@ import { formatText } from "../../lib/format";
 import {
   listOpenHealthIssues,
   listOwnerMachines,
+  listRecentSales,
   type HealthIssueRow,
   type MachineWithSlots,
 } from "../../lib/supabase";
 import type { MachineDecisionSignal, VisitUrgency } from "../../types/api";
 import { useAuth } from "../auth/useAuth";
-import { buildDecisionRequest, formatVisitDate, pickUrgentItems } from "./nextVisit";
+import {
+  buildDecisionRequest,
+  formatVisitDate,
+  historyWindowStartIso,
+  pickUrgentItems,
+} from "./nextVisit";
 
 /** One machine's live plan: its stock forecast plus problems still open. */
 interface MachineVisit {
@@ -25,11 +31,10 @@ interface MachineVisit {
   issues: HealthIssueRow[];
 }
 
+type UrgencyLabelKey = "urgencyCritical" | "urgencyHigh" | "urgencyModerate" | "urgencyLow";
+
 /** Badge colour and label key per urgency (the label text always goes with the colour). */
-const URGENCY_BADGE: Record<
-  VisitUrgency,
-  { tone: BadgeTone; labelKey: "urgencyCritical" | "urgencyHigh" | "urgencyModerate" | "urgencyLow" }
-> = {
+const URGENCY_BADGE: Record<VisitUrgency, { tone: BadgeTone; labelKey: UrgencyLabelKey }> = {
   critical: { tone: "warning", labelKey: "urgencyCritical" },
   high: { tone: "warning", labelKey: "urgencyHigh" },
   moderate: { tone: "neutral", labelKey: "urgencyModerate" },
@@ -37,20 +42,24 @@ const URGENCY_BADGE: Record<
 };
 
 /**
- * Loads every machine the owner has (RLS), asks the server for each machine's
- * next visit, and fetches its open problems. Results are sorted so the machine
- * that needs a visit first is on top.
+ * Loads every machine the owner has (RLS), reads each machine's recent sales
+ * and open problems, then asks the server for its next visit. Sorted so the
+ * machine that needs a visit first is on top.
  */
 async function loadMachineVisits(ownerId: string): Promise<MachineVisit[]> {
   const machines = await listOwnerMachines();
+  const sinceIso = historyWindowStartIso();
   const visits = await Promise.all(
     machines
       .filter((machine) => machine.slots.length > 0)
       .map(async (machine) => {
-        const [plan, issues] = await Promise.all([
-          fetchDecisionRecommendation(buildDecisionRequest(machine, ownerId)),
+        const [sales, issues] = await Promise.all([
+          listRecentSales(machine.id, sinceIso),
           listOpenHealthIssues(machine.id),
         ]);
+        const plan = await fetchDecisionRecommendation(
+          buildDecisionRequest(machine, ownerId, sales),
+        );
         return { machine, plan, issues };
       }),
   );
@@ -61,9 +70,10 @@ async function loadMachineVisits(ownerId: string): Promise<MachineVisit[]> {
 
 /**
  * Home "Next visit" card for signed-in owners. Shows when to visit each machine,
- * what to bring (top items + RM cost), and problems to fix on that visit.
- * Renders nothing for guests or when Supabase is not set up (the account card
- * covers those cases).
+ * the RM restock cost and expected profit, what to refill first, slots that
+ * sold out early, and problems to fix on that visit. Renders nothing for guests
+ * or when Supabase is not set up (the sample preview and account card cover those).
+ * Reloads every time Home opens, so a stock update on Machines shows straight away.
  */
 export function NextVisitCard() {
   const { language, t } = useLanguage();
@@ -132,6 +142,10 @@ export function NextVisitCard() {
       <ul className="space-y-4">
         {visits.map(({ machine, plan, issues }) => {
           const urgentItems = pickUrgentItems(plan.slot_decisions);
+          const soldOutEarly = plan.slot_decisions
+            .filter((decision) => decision.censoring_adjusted)
+            .map((decision) => decision.product_name);
+          const badge = URGENCY_BADGE[plan.visit_urgency];
           return (
             <li key={machine.id} className="rounded-lg border border-border p-4">
               <p className="text-sm font-semibold text-ink">{machine.name}</p>
@@ -143,20 +157,33 @@ export function NextVisitCard() {
                 <p className="font-display text-2xl font-bold leading-tight tracking-tight text-ink">
                   {formatVisitDate(plan.next_best_visit_date, locale, dateLabels)}
                 </p>
-                <StatusBadge
-                  tone={URGENCY_BADGE[plan.visit_urgency].tone}
-                  label={copy[URGENCY_BADGE[plan.visit_urgency].labelKey]}
-                />
+                <StatusBadge tone={badge.tone} label={copy[badge.labelKey]} />
               </div>
 
-              <p className="mt-2 text-sm leading-relaxed text-ink">
-                {plan.total_recommended_units > 0
-                  ? formatText(copy.bringSummary, {
-                      units: plan.total_recommended_units,
-                      cost: plan.estimated_restock_cost_rm.toFixed(2),
-                    })
-                  : copy.enoughStock}
-              </p>
+              {plan.total_recommended_units > 0 ? (
+                <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-muted">{copy.itemsLabel}</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-ink">
+                      {plan.total_recommended_units}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{copy.costLabel}</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-ink">
+                      RM {plan.estimated_restock_cost_rm.toFixed(2)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{copy.profitLabel}</dt>
+                    <dd className="mt-0.5 text-base font-bold tabular-nums text-primary">
+                      RM {plan.estimated_gross_profit_rm.toFixed(2)}
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="mt-2 text-sm leading-relaxed text-ink">{copy.enoughStock}</p>
+              )}
 
               {urgentItems.length > 0 && (
                 <div className="mt-3">
@@ -175,6 +202,16 @@ export function NextVisitCard() {
                     ))}
                   </ul>
                 </div>
+              )}
+
+              {soldOutEarly.length > 0 && (
+                <p className="mt-3 flex items-start gap-2 rounded-md border border-primary/25 bg-primary-soft p-2.5 text-sm text-ink">
+                  <Search className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    <span className="font-semibold">{copy.soldOutTitle}</span>{" "}
+                    {formatText(copy.soldOutBody, { products: soldOutEarly.join(", ") })}
+                  </span>
+                </p>
               )}
 
               {issues.length > 0 && (

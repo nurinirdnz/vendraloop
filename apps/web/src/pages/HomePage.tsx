@@ -1,7 +1,7 @@
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
 import { DecisionPreviewPanel } from "../features/decision/DecisionPreviewPanel";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
-import { NextVisitCard } from "../features/machines/NextVisitCard";
+import { NextVisitCard } from "../features/decision/NextVisitCard";
 import { useLanguage } from "../i18n/LanguageContext";
 
 /**
