@@ -1,4 +1,4 @@
-﻿"""Operational backend route contracts (approval rules, DEX/CSV ingestion, combined routing)."""
+﻿"""Operational backend route contracts (approval rules, DEX/CSV ingestion, combined routing, benchmark)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from app.core.errors import AppError
 from app.db.ops_repo import OpsRepository
 from app.ops.approval_policy import evaluate_approval_tier
 from app.ops.dex_parser import parse_audit_payload
+from app.ops.fleet_benchmark import run_shah_alam_fleet_benchmark
 from app.ops.route_optimizer import optimize_combined_route
 from app.schemas.ops import (
     ApprovalDecisionRequest,
@@ -17,11 +18,18 @@ from app.schemas.ops import (
     ApprovalEvaluationResponse,
     DexIngestRequest,
     DexIngestResponse,
+    FleetBenchmarkResponse,
     RoutePlanRequest,
     RoutePlanResponse,
 )
 
 router = APIRouter(prefix="/ops", tags=["Operations"])
+
+
+@router.get("/benchmark", response_model=FleetBenchmarkResponse)
+async def get_fleet_benchmark() -> FleetBenchmarkResponse:
+    """Return deterministic 4-way simulated Shah Alam fleet benchmark comparison."""
+    return run_shah_alam_fleet_benchmark()
 
 
 @router.post("/approvals/evaluate", response_model=ApprovalEvaluationResponse)
