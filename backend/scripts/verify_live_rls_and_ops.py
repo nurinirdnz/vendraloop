@@ -86,7 +86,7 @@ def verify_supabase_rls_two_accounts(
     """Verify User B sees 0 rows of User A across all 10 tables and audit_logs is append-only."""
     base = f"{supabase_url.rstrip('/')}/rest/v1"
     tag = uuid.uuid4().hex[:8]
-    machine_id = f"rls-probe-{tag}"
+    machine_id = str(uuid.uuid4())
     slot_id = str(uuid.uuid4())
     sales_id = str(uuid.uuid4())
     restock_id = str(uuid.uuid4())
@@ -104,11 +104,13 @@ def verify_supabase_rls_two_accounts(
             {
                 "id": machine_id,
                 "owner_id": user_a.user_id,
+                "machine_code": f"RLS-{tag.upper()}",
                 "name": f"RLS Probe {tag}",
-                "location": "Shah Alam Seksyen 7",
-                "latitude": 3.0738,
-                "longitude": 101.5183,
-                "status": "healthy",
+                "location_name": "Seksyen 7 Commercial Centre",
+                "district": "Shah Alam",
+                "lat": 3.0738,
+                "lng": 101.5183,
+                "status": "active",
             },
         ),
         (
@@ -118,13 +120,15 @@ def verify_supabase_rls_two_accounts(
                 "id": slot_id,
                 "owner_id": user_a.user_id,
                 "machine_id": machine_id,
-                "slot_code": "A1",
-                "sku_code": "DRINK-100PLUS",
-                "sku_name": "100PLUS 325ml",
-                "unit_price_rm": 2.50,
-                "unit_margin_rm": 1.10,
-                "current_stock": 10,
+                "selection_code": "101",
+                "sku_code": "SKU-ISOTONIC",
+                "product_name": "Isotonic Drink 325ml",
+                "category": "chilled_beverage",
                 "capacity": 20,
+                "current_stock": 10,
+                "wholesale_cost_rm": 1.35,
+                "retail_price_rm": 3.00,
+                "empty_earlier_flag": False,
             },
         ),
         (
@@ -135,9 +139,10 @@ def verify_supabase_rls_two_accounts(
                 "owner_id": user_a.user_id,
                 "machine_id": machine_id,
                 "slot_id": slot_id,
+                "sku_code": "SKU-ISOTONIC",
                 "units_sold": 3,
-                "revenue_rm": 7.50,
-                "source": "rls_probe",
+                "revenue_rm": 9.00,
+                "source": "manual",
             },
         ),
         (
@@ -148,7 +153,12 @@ def verify_supabase_rls_two_accounts(
                 "owner_id": user_a.user_id,
                 "machine_id": machine_id,
                 "slot_id": slot_id,
+                "sku_code": "SKU-ISOTONIC",
                 "units_added": 5,
+                "stock_before": 5,
+                "stock_after": 10,
+                "restock_cost_rm": 6.75,
+                "notes": "RLS probe restock",
             },
         ),
         (
@@ -158,11 +168,10 @@ def verify_supabase_rls_two_accounts(
                 "id": issue_id,
                 "owner_id": user_a.user_id,
                 "machine_id": machine_id,
-                "issue_code": "COOLING_DRIFT",
-                "severity": "warning",
-                "summary_en": "RLS probe warning",
-                "summary_ms": "Amaran ujian RLS",
-                "resolved": False,
+                "issue_type": "cooling",
+                "severity": "moderate",
+                "status": "open",
+                "description": "RLS probe cooling drift",
             },
         ),
         (
@@ -171,10 +180,13 @@ def verify_supabase_rls_two_accounts(
             {
                 "id": plan_id,
                 "owner_id": user_a.user_id,
-                "total_distance_km": 12.4,
-                "estimated_cost_rm": 48.00,
+                "plan_date": "2026-12-03",
+                "tier": "tier_1_auto",
                 "status": "draft",
-                "stops_json": [],
+                "total_stops": 1,
+                "total_distance_km": 12.40,
+                "estimated_cost_rm": 48.00,
+                "plan_payload": {"probe": tag},
             },
         ),
         (
@@ -183,12 +195,13 @@ def verify_supabase_rls_two_accounts(
             {
                 "id": approval_id,
                 "owner_id": user_a.user_id,
-                "plan_id": plan_id,
-                "tier": "tier_1_auto",
-                "total_cost_rm": 48.00,
-                "status": "auto_approved",
-                "reason_en": "RLS probe",
-                "reason_ms": "Ujian RLS",
+                "dispatch_plan_id": plan_id,
+                "action_type": "routine_restock",
+                "estimated_cost_rm": 48.00,
+                "status": "pending",
+                "matched_rules": [],
+                "owner_summary_en": "RLS probe approval",
+                "owner_summary_ms": "Kelulusan ujian RLS",
             },
         ),
         (
@@ -197,10 +210,10 @@ def verify_supabase_rls_two_accounts(
             {
                 "id": audit_id,
                 "owner_id": user_a.user_id,
-                "entity_type": "rls_probe",
-                "entity_id": machine_id,
-                "action": "created",
-                "details_json": {"probe": tag},
+                "actor": "owner",
+                "event_type": "rls_probe",
+                "summary": f"RLS probe {tag}",
+                "payload": {"probe": tag},
             },
         ),
         (
@@ -211,22 +224,10 @@ def verify_supabase_rls_two_accounts(
                 "owner_id": user_a.user_id,
                 "machine_id": machine_id,
                 "filename": f"probe_{tag}.dex",
-                "raw_sha256": uuid.uuid4().hex + uuid.uuid4().hex,
-                "parsed_summary_json": {},
-            },
-        ),
-        (
-            "prediction_logs",
-            pred_id,
-            {
-                "id": pred_id,
-                "owner_id": user_a.user_id,
-                "machine_id": machine_id,
-                "slot_id": slot_id,
-                "model_version": "rls-probe",
-                "p10_demand": 2.0,
-                "p50_demand": 4.0,
-                "p90_demand": 6.0,
+                "file_format": "dex",
+                "record_count": 1,
+                "warning_count": 0,
+                "parsed_summary": {"probe": tag},
             },
         ),
     ]
@@ -256,7 +257,7 @@ def verify_supabase_rls_two_accounts(
         upd = client.patch(
             f"{base}/audit_logs?id=eq.{audit_id}",
             headers=_rest_headers(anon_key, user_a.access_token),
-            json={"action": "tampered"},
+            json={"summary": "tampered"},
         )
         assert upd.status_code in (200, 204, 403), f"Unexpected audit_logs UPDATE status: {upd.status_code}"
         if upd.status_code == 200:
@@ -270,6 +271,32 @@ def verify_supabase_rls_two_accounts(
         if dlt.status_code == 200:
             assert dlt.json() == [], "RLS BREACH: audit_logs allowed DELETE!"
         print("[PASS] Append-only enforcement verified on `audit_logs` (UPDATE & DELETE blocked).")
+
+        # 4. Verify `prediction_logs` enforces read-only isolation for authenticated users (direct INSERT blocked)
+        pred_ins = client.post(
+            f"{base}/prediction_logs",
+            headers=_rest_headers(anon_key, user_a.access_token),
+            json={
+                "id": pred_id,
+                "owner_id": user_a.user_id,
+                "machine_id": machine_id,
+                "sku_code": "SKU-ISOTONIC",
+                "model_version": "rls-probe",
+                "inference_mode": "cold_start_prior",
+                "predicted_daily_p50": 2.0,
+                "predicted_daily_p80": 3.0,
+                "predicted_daily_p90": 4.0,
+                "predicted_days_left": 5.0,
+                "inference_latency_ms": 1.2,
+            },
+        )
+        assert pred_ins.status_code in (401, 403), f"Expected 401/403 for direct INSERT into prediction_logs, got {pred_ins.status_code}"
+        pred_sel = client.get(
+            f"{base}/prediction_logs?select=id&limit=1",
+            headers=_rest_headers(anon_key, user_b.access_token),
+        )
+        assert pred_sel.status_code == 200 and pred_sel.json() == []
+        print("[PASS] Read-only RLS isolation verified on `prediction_logs` (direct INSERT blocked, User B sees 0 rows).")
 
     finally:
         # Clean up mutable probe rows owned by User A (reverse FK order; audit_logs stays append-only)
