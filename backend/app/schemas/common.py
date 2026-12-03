@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+ErrorDetailValue = str | int | float | bool | None
 
 
 class HealthResponse(BaseModel):
@@ -40,7 +42,7 @@ class ErrorBody(BaseModel):
     message: str
     message_ms: str
     request_id: str
-    details: list[dict[str, Any]] = Field(default_factory=list)
+    details: list[dict[str, ErrorDetailValue]] = Field(default_factory=list)
 
 
 class ErrorResponse(BaseModel):

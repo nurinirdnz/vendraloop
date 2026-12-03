@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +10,9 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("vendraloop.errors")
+
+ErrorDetailValue = str | int | float | bool | None
+ErrorDetail = dict[str, ErrorDetailValue]
 
 
 class AppError(Exception):
@@ -27,14 +29,14 @@ class AppError(Exception):
         message: str,
         message_ms: str,
         status_code: int = status.HTTP_400_BAD_REQUEST,
-        details: list[dict[str, Any]] | None = None,
+        details: list[ErrorDetail] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.message_ms = message_ms
         self.status_code = status_code
-        self.details = details or []
+        self.details: list[ErrorDetail] = details or []
 
 
 def _get_request_id(request: Request) -> str:
@@ -49,7 +51,7 @@ def _error_response(
     code: str,
     message: str,
     message_ms: str,
-    details: list[dict[str, Any]] | None = None,
+    details: list[ErrorDetail] | None = None,
 ) -> JSONResponse:
     """Build a consistent JSON error envelope safe for end-user display."""
     return JSONResponse(
