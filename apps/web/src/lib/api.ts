@@ -87,8 +87,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       throw new ApiClientError(
         0,
         "TIMEOUT",
-        "The request took too long. Check that the backend server is running and try again.",
-        "Permintaan mengambil masa terlalu lama. Pastikan pelayan sedang berjalan dan cuba lagi.",
+        "VendraLoop is taking longer than usual. It may still be starting up. Please try again in a minute.",
+        "VendraLoop mengambil masa lebih lama daripada biasa. Sistem mungkin masih sedang dihidupkan. Cuba lagi dalam seminit.",
       );
     }
     throw new ApiClientError(

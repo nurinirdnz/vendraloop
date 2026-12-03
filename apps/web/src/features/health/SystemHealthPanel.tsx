@@ -141,7 +141,7 @@ export function SystemHealthPanel() {
             <div className="rounded-md bg-canvas p-3">
               <dt className="text-xs font-medium text-muted">{t.health.versionLabel}</dt>
               <dd className="mt-1 text-sm font-semibold text-ink">
-                {state.health.version} ({state.health.environment})
+                {state.health.version}
               </dd>
             </div>
 
@@ -161,9 +161,6 @@ export function SystemHealthPanel() {
                   <StatusBadge
                     {...mapComponentStatus(state.readiness.checks.decision_engine_artefacts.status)}
                   />
-                  <span className="text-xs text-muted">
-                    {state.readiness.checks.decision_engine_artefacts.detail}
-                  </span>
                 </dd>
               </div>
             )}
