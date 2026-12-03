@@ -702,3 +702,53 @@ def test_route_optimizer_2opt_reorders_crossed_shah_alam_stops() -> None:
     assert result.total_distance_km < round(naive_open_km, 2)
     ordered_ids = [stop.machine_id for stop in result.ordered_stops]
     assert ordered_ids.index("vm-east-near") < ordered_ids.index("vm-west-far")
+
+
+def test_route_optimizer_edge_cases_empty_stops_and_zero_warehouse_stock() -> None:
+    """Ensure empty stops (HTTP 422) and zero warehouse stock edge cases behave deterministically.
+
+    Inputs: (1) POST /ops/routes/plan with `stops=[]`; (2) `warehouse_stock_by_sku={"SKU-SPARKLING": 0}`.
+    Output: Bilingual HTTP 422 for empty stops, and 0 allocated units + Tier-2 escalation for zero stock.
+    """
+    from app.ops.route_optimizer import optimize_combined_route
+    from app.schemas.ops import RoutePlanRequest, RouteStopSignal
+
+    app = _build_ops_route_test_app()
+    with TestClient(app) as client:
+        empty_resp = client.post(
+            "/api/v1/ops/routes/plan",
+            json={"depot_lat": SHAH_ALAM_DEPOT_LAT, "depot_lng": SHAH_ALAM_DEPOT_LNG, "stops": []},
+        )
+        assert empty_resp.status_code == 422
+        err = empty_resp.json()["error"]
+        assert err["message"]
+        assert err["message_ms"]
+
+    zero_stock_result = optimize_combined_route(
+        RoutePlanRequest(
+            depot_lat=SHAH_ALAM_DEPOT_LAT,
+            depot_lng=SHAH_ALAM_DEPOT_LNG,
+            warehouse_stock_by_sku={"SKU-SPARKLING": 0},
+            stops=[
+                RouteStopSignal(
+                    machine_id="vm-01",
+                    machine_name="Avisena Hospital #01",
+                    lat=3.0738,
+                    lng=101.5183,
+                    total_stockout_regret_rm=140.0,
+                    total_recommended_units=40,
+                    sku_demands={"SKU-SPARKLING": 40},
+                    unit_margin_by_sku_rm={"SKU-SPARKLING": 2.40},
+                )
+            ],
+        )
+    )
+    assert zero_stock_result.ordered_stops == []
+    assert zero_stock_result.total_distance_km == 0.0
+    assert zero_stock_result.estimated_travel_cost_rm == 0.0
+    assert zero_stock_result.estimated_stop_cost_rm == 0.0
+    assert len(zero_stock_result.scarcity_shortages) == 1
+    assert zero_stock_result.scarcity_shortages[0].available == 0
+    assert zero_stock_result.scarcity_shortages[0].requested == 40
+    assert zero_stock_result.approval_evaluation.tier == "tier_2_owner_approval"
+    assert zero_stock_result.approval_evaluation.auto_approved is False
