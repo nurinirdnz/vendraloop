@@ -869,6 +869,7 @@ def test_supabase_rls_policies_cover_all_10_tables_and_enforce_append_only_audit
     Inputs: supabase/migrations/202612010002_rls_policies.sql and 202612020001_grant_authenticated.sql.
     Output: All 10 tables protected by `auth.uid() = owner_id`, grants include `service_role`, and no UPDATE/DELETE policy on `audit_logs`.
     """
+    from pathlib import Path
     repo_root = Path(__file__).resolve().parents[2]
     rls_sql = (repo_root / "supabase" / "migrations" / "202612010002_rls_policies.sql").read_text(
         encoding="utf-8"
@@ -899,3 +900,4 @@ def test_supabase_rls_policies_cover_all_10_tables_and_enforce_append_only_audit
     assert "CREATE POLICY \"audit_logs_owner_insert\" ON public.audit_logs" in rls_sql
     assert "FOR UPDATE" not in rls_sql
     assert "FOR DELETE" not in rls_sql
+
