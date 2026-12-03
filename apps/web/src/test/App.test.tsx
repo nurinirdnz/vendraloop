@@ -10,7 +10,7 @@ describe("VendraLoop frontend shell", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the home workspace, displays live health status, and switches to Bahasa Melayu", async () => {
+  it("renders the home workspace, switches to Bahasa Melayu, and shows live health status on Settings", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith("/api/v1/health")) {
@@ -53,17 +53,17 @@ describe("VendraLoop frontend shell", () => {
       screen.getByRole("heading", { name: /plan each machine visit with clear numbers/i }),
     ).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByText("Connected")).toBeInTheDocument();
-    });
-
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
     expect(
-      screen.getByRole("heading", {
-        name: /rancang setiap lawatan mesin dengan angka yang jelas/i,
-      }),
+      screen.getByRole("heading", { name: /rancang lawatan mesin dengan mudah/i }),
     ).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("ms");
+
+    // Server status now lives on Settings (kept off the owner's Home screen).
+    await user.click(screen.getAllByRole("link", { name: "Tetapan" })[0]);
+    await waitFor(() => {
+      expect(screen.getByText("Bersambung")).toBeInTheDocument();
+    });
   });
 
   it("renders friendly empty states and handles unknown routes cleanly", () => {
@@ -85,7 +85,7 @@ describe("VendraLoop frontend shell", () => {
 
     render(
       <LanguageProvider>
-        <MemoryRouter initialEntries={["/"]}>
+        <MemoryRouter initialEntries={["/settings"]}>
           <AppRoutes />
         </MemoryRouter>
       </LanguageProvider>,

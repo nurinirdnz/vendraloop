@@ -6,30 +6,11 @@ import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
 import { StatusBadge, type BadgeTone } from "../../components/StatusBadge";
 import { useLanguage } from "../../i18n/LanguageContext";
-import { fetchDecisionRecommendation } from "../../lib/api";
 import { formatText } from "../../lib/format";
-import {
-  listOpenHealthIssues,
-  listOwnerMachines,
-  listRecentSales,
-  type HealthIssueRow,
-  type MachineWithSlots,
-} from "../../lib/supabase";
-import type { MachineDecisionSignal, VisitUrgency } from "../../types/api";
+import type { VisitUrgency } from "../../types/api";
 import { useAuth } from "../auth/useAuth";
-import {
-  buildDecisionRequest,
-  formatVisitDate,
-  historyWindowStartIso,
-  pickUrgentItems,
-} from "./nextVisit";
-
-/** One machine's live plan: its stock forecast plus problems still open. */
-interface MachineVisit {
-  machine: MachineWithSlots;
-  plan: MachineDecisionSignal;
-  issues: HealthIssueRow[];
-}
+import { loadMachinePlans, type MachineVisit } from "./loadMachinePlans";
+import { formatVisitDate, pickUrgentItems } from "./nextVisit";
 
 type UrgencyLabelKey = "urgencyCritical" | "urgencyHigh" | "urgencyModerate" | "urgencyLow";
 
@@ -40,33 +21,6 @@ const URGENCY_BADGE: Record<VisitUrgency, { tone: BadgeTone; labelKey: UrgencyLa
   moderate: { tone: "neutral", labelKey: "urgencyModerate" },
   low: { tone: "success", labelKey: "urgencyLow" },
 };
-
-/**
- * Loads every machine the owner has (RLS), reads each machine's recent sales
- * and open problems, then asks the server for its next visit. Sorted so the
- * machine that needs a visit first is on top.
- */
-async function loadMachineVisits(ownerId: string): Promise<MachineVisit[]> {
-  const machines = await listOwnerMachines();
-  const sinceIso = historyWindowStartIso();
-  const visits = await Promise.all(
-    machines
-      .filter((machine) => machine.slots.length > 0)
-      .map(async (machine) => {
-        const [sales, issues] = await Promise.all([
-          listRecentSales(machine.id, sinceIso),
-          listOpenHealthIssues(machine.id),
-        ]);
-        const plan = await fetchDecisionRecommendation(
-          buildDecisionRequest(machine, ownerId, sales),
-        );
-        return { machine, plan, issues };
-      }),
-  );
-  return visits.sort((first, second) =>
-    first.plan.next_best_visit_date.localeCompare(second.plan.next_best_visit_date),
-  );
-}
 
 /**
  * Home "Next visit" card for signed-in owners. Shows when to visit each machine,
@@ -92,7 +46,7 @@ export function NextVisitCard() {
     }
     let active = true;
     setLoadError(false);
-    loadMachineVisits(userId)
+    loadMachinePlans(userId)
       .then((rows) => {
         if (active) setVisits(rows);
       })
@@ -147,14 +101,14 @@ export function NextVisitCard() {
             .map((decision) => decision.product_name);
           const badge = URGENCY_BADGE[plan.visit_urgency];
           return (
-            <li key={machine.id} className="rounded-lg border border-border p-4">
+            <li key={machine.id} className="rounded-lg bg-canvas p-4">
               <p className="text-sm font-semibold text-ink">{machine.name}</p>
               {machine.location_name && (
                 <p className="text-xs text-muted">{machine.location_name}</p>
               )}
 
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                <p className="font-display text-2xl font-bold leading-tight tracking-tight text-ink">
+                <p className="font-display text-3xl font-bold leading-tight tracking-tight text-ink">
                   {formatVisitDate(plan.next_best_visit_date, locale, dateLabels)}
                 </p>
                 <StatusBadge tone={badge.tone} label={copy[badge.labelKey]} />

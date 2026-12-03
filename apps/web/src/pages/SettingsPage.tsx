@@ -1,9 +1,13 @@
 import { Card } from "../components/Card";
 import { StatusBadge } from "../components/StatusBadge";
+import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
 import { useLanguage } from "../i18n/LanguageContext";
 import { getFrontendEnv } from "../lib/env";
 
-/** Workspace language and environment connection settings screen. */
+/**
+ * Settings: display language, connection details, and the server status check
+ * (moved here from Home so owners only see technical details when they look for them).
+ */
 export function SettingsPage() {
   const { language, setLanguage, t } = useLanguage();
   const env = getFrontendEnv();
@@ -29,8 +33,8 @@ export function SettingsPage() {
             aria-pressed={language === "en"}
             className={
               language === "en"
-                ? "cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                : "cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                ? "min-h-11 cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                : "min-h-11 cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             }
           >
             {t.language.switchToEn}
@@ -41,8 +45,8 @@ export function SettingsPage() {
             aria-pressed={language === "ms"}
             className={
               language === "ms"
-                ? "cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                : "cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                ? "min-h-11 cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                : "min-h-11 cursor-pointer rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             }
           >
             {t.language.switchToMs}
@@ -57,7 +61,7 @@ export function SettingsPage() {
         <dl className="mt-4 space-y-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <dt className="text-muted">{t.settings.apiEndpointLabel}</dt>
-            <dd className="font-medium text-ink">{env.apiBaseUrl}</dd>
+            <dd className="break-all font-medium text-ink">{env.apiBaseUrl}</dd>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <dt className="text-muted">{t.settings.supabaseStatusLabel}</dt>
@@ -72,6 +76,8 @@ export function SettingsPage() {
           </div>
         </dl>
       </Card>
+
+      <SystemHealthPanel />
     </div>
   );
 }
