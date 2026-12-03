@@ -267,7 +267,7 @@ export const ms: TranslationDictionary = {
     otherMethod: "Kaedah lain",
     mae: "Purata tersasar (barang/hari)",
     rmse: "Tersasar pada hari teruk (barang/hari)",
-    wape: "Kadar tersasar (rendah = baik)",
+    wape: "Jumlah tersasar berbanding jumlah terjual (rendah = baik)",
     pinballP80: "Markah hari sibuk 80% (rendah = bagus)",
     pinballP90: "Markah hari sibuk 90% (rendah = bagus)",
     coverageP80: "Hari jualan dalam julat 80%",
