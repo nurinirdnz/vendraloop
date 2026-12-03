@@ -190,7 +190,8 @@ describe("VEN-28 insights", () => {
     expect(await screen.findByText("VendraLoop (smart buffer)")).toBeInTheDocument();
     expect(screen.getAllByText("Same as last week").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("Other method").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Miss rate (lower is better)").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Total miss compared with total sold (lower is better)").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Miss rate/)).not.toBeInTheDocument();
 
     for (const rawKey of [
       "seasonal_naive_7d",

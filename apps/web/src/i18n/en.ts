@@ -268,7 +268,7 @@ export const en = {
     otherMethod: "Other method",
     mae: "Average miss (items/day)",
     rmse: "Miss on bad days (items/day)",
-    wape: "Miss rate (lower is better)",
+    wape: "Total miss compared with total sold (lower is better)",
     pinballP80: "Busy-day score, 80% (lower is better)",
     pinballP90: "Busy-day score, 90% (lower is better)",
     coverageP80: "Days sales stayed within 80% range",
