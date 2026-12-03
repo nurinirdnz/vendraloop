@@ -1,11 +1,12 @@
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
 import { DecisionPreviewPanel } from "../features/decision/DecisionPreviewPanel";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
+import { NextVisitCard } from "../features/machines/NextVisitCard";
 import { useLanguage } from "../i18n/LanguageContext";
 
 /**
- * Primary workspace landing screen with asymmetric layout: live backend status
- * and account readiness paired with an interactive Decision Engine check.
+ * Primary workspace landing screen: the signed-in owner's live Next visit card
+ * first, then backend status and account readiness, then the sample estimate check.
  */
 export function HomePage() {
   const { t } = useLanguage();
@@ -20,6 +21,9 @@ export function HomePage() {
           {t.home.subtitle}
         </p>
       </div>
+
+      {/* Signed-in owners see their live Next visit first (renders nothing for guests). */}
+      <NextVisitCard />
 
       {/* On phones the account card comes first so guests see "Sign in" right away. */}
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">

@@ -25,6 +25,28 @@ export const ms: TranslationDictionary = {
     subtitle:
       "Semak status sambungan pelayan, kesediaan akaun, dan uji anggaran tambah stok dalam Ringgit Malaysia sebelum menambah semua mesin anda.",
   },
+  nextVisit: {
+    title: "Lawatan seterusnya",
+    loading: "Sedang mengira lawatan seterusnya...",
+    loadError:
+      "Kami tidak dapat mengira lawatan seterusnya sekarang. Pelayan mungkin sedang dihidupkan. Sila cuba lagi dalam seminit.",
+    noMachines: "Tambah mesin dan slot anda untuk melihat bila perlu melawat seterusnya.",
+    addMachine: "Tambah mesin saya",
+    updateStock: "Kemas kini stok",
+    today: "Hari ini",
+    tomorrow: "Esok",
+    urgencyCritical: "Pergi hari ini",
+    urgencyHigh: "Perlu perhatian",
+    urgencyModerate: "Rancang lawatan",
+    urgencyLow: "Tidak perlu tergesa-gesa",
+    bringSummary: "Bawa kira-kira {units} item (sekitar RM {cost} pada harga borong).",
+    enoughStock: "Semua slot masih cukup stok buat masa ini.",
+    refillFirst: "Isi dahulu",
+    bringItem: "Bawa {qty}",
+    fixOnVisit: "Baiki semasa lawatan ini: {issues}",
+    starterNote:
+      "Ini anggaran awal berdasarkan stok semasa anda. Ia akan lebih tepat apabila anda terus mengemas kini stok.",
+  },
   health: {
     title: "Sambungan pelayan",
     checking: "Menyemak sambungan ke pelayan VendraLoop...",

@@ -5,10 +5,13 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthForm } from "../features/auth/AuthForm";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
+import { NextVisitCard } from "../features/machines/NextVisitCard";
+import { formatVisitDate, localDateString, pickUrgentItems } from "../features/machines/nextVisit";
 import { QuickHealthReport } from "../features/machines/QuickHealthReport";
 import { SlotGrid } from "../features/machines/SlotGrid";
 import { getSlotStatus } from "../features/machines/slotStatus";
-import type { SlotRow } from "../lib/supabase";
+import type { MachineWithSlots, SlotRow } from "../lib/supabase";
+import type { MachineDecisionSignal, SlotDecision } from "../types/api";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { MachinesPage } from "../pages/MachinesPage";
 import { AppRoutes } from "../routes/AppRoutes";
@@ -27,7 +30,13 @@ const mocks = vi.hoisted(() => ({
   listOpenHealthIssues: vi.fn(),
   reportHealthIssue: vi.fn(),
   resolveHealthIssue: vi.fn(),
+  fetchDecisionRecommendation: vi.fn(),
 }));
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return { ...actual, fetchDecisionRecommendation: mocks.fetchDecisionRecommendation };
+});
 
 vi.mock("../lib/supabase", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/supabase")>();
@@ -398,5 +407,198 @@ describe("Login page and guest entry points (VEN-16 fix)", () => {
       await screen.findByRole("heading", { name: "Your vending machines" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+});
+
+function makeDecision(overrides: Partial<SlotDecision>): SlotDecision {
+  return {
+    sku_code: "SKU-A",
+    product_name: "Product A",
+    category: "coffee_tea",
+    current_stock: 2,
+    capacity: 10,
+    pred_daily_p50: 3,
+    pred_daily_p80: 4,
+    pred_daily_p90: 5,
+    target_service_alpha: 0.8,
+    target_horizon_demand: 8,
+    stockout_probability: 0.6,
+    expected_stockout_regret_rm: 5,
+    recommended_restock_qty: 6,
+    days_to_stockout: 1,
+    censoring_adjusted: false,
+    slot_inference_mode: "cold_start_prior",
+    ...overrides,
+  };
+}
+
+const ownerMachine: MachineWithSlots = {
+  id: "11111111-1111-1111-1111-111111111111",
+  machine_code: "VM-01",
+  name: "UiTM FSKM Machine",
+  location_name: "UiTM Shah Alam",
+  district: "Shah Alam",
+  status: "active",
+  created_at: "2026-12-01T00:00:00Z",
+  slots: [
+    makeSlot({
+      id: "s1",
+      sku_code: "SKU-ICED-COFFEE",
+      product_name: "Iced Coffee",
+      current_stock: 1,
+      empty_earlier_flag: true,
+    }),
+    makeSlot({
+      id: "s2",
+      sku_code: "SKU-CHIPS",
+      product_name: "Chips",
+      category: "ambient_snack",
+      current_stock: 8,
+    }),
+  ],
+};
+
+function makePlan(overrides: Partial<MachineDecisionSignal>): MachineDecisionSignal {
+  return {
+    machine_id: ownerMachine.id,
+    machine_name: ownerMachine.name,
+    model_version: "test",
+    inference_mode: "cold_start_prior",
+    artefacts_loaded: false,
+    horizon_days: 2,
+    next_best_visit_date: "2026-12-04",
+    visit_urgency: "high",
+    total_stockout_regret_rm: 12.5,
+    total_recommended_units: 11,
+    estimated_restock_cost_rm: 23.1,
+    estimated_gross_profit_rm: 26.4,
+    slot_decisions: [
+      makeDecision({
+        sku_code: "SKU-CHIPS",
+        product_name: "Chips",
+        recommended_restock_qty: 2,
+        days_to_stockout: 2.5,
+      }),
+      makeDecision({
+        sku_code: "SKU-ICED-COFFEE",
+        product_name: "Iced Coffee",
+        recommended_restock_qty: 9,
+        days_to_stockout: 0.8,
+      }),
+    ],
+    prediction_log_id: "log-1",
+    inference_latency_ms: 4,
+    notice: "",
+    ...overrides,
+  };
+}
+
+function signInOwner(): void {
+  mocks.auth.getSession.mockResolvedValue({
+    data: { session: { user: { id: "owner-1", email: "owner@example.com" } } },
+  });
+}
+
+describe("NextVisitCard (VEN-26)", () => {
+  it("shows the live next visit, what to bring first and open problems", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 3, 7, 30) });
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([
+      {
+        id: "i1",
+        machine_id: ownerMachine.id,
+        issue_type: "cooling",
+        severity: "medium",
+        status: "open",
+        description: "",
+        reported_at: "2026-12-03T00:00:00Z",
+      },
+    ]);
+    mocks.fetchDecisionRecommendation.mockResolvedValue(makePlan({}));
+    renderWithLanguage(<NextVisitCard />);
+
+    expect(await screen.findByText("Tomorrow")).toBeInTheDocument();
+    vi.useRealTimers();
+    expect(screen.getByRole("heading", { name: "Next visit" })).toBeInTheDocument();
+    expect(screen.getByText("Needs attention")).toBeInTheDocument();
+    expect(screen.getByText(/bring about 11 items \(around RM 23\.10/i)).toBeInTheDocument();
+    expect(screen.getByText("Fix on this visit: Warm fridge")).toBeInTheDocument();
+
+    // The slot that runs out first is listed first.
+    const items = screen.getAllByText(/^Bring \d+$/).map((el) => el.textContent);
+    expect(items).toEqual(["Bring 9", "Bring 2"]);
+
+    // Real machine data is sent, dated by the owner's local day (not the server's UTC day).
+    const request = mocks.fetchDecisionRecommendation.mock.calls[0][0];
+    expect(request).toMatchObject({
+      machine_id: ownerMachine.id,
+      owner_id: "owner-1",
+      reference_date: "2026-12-03",
+      horizon_days: 2,
+    });
+    expect(request.slots[0]).toMatchObject({
+      sku_code: "SKU-ICED-COFFEE",
+      current_stock: 1,
+      capacity: 10,
+      empty_earlier_flag: true,
+    });
+  });
+
+  it("shows a friendly error with Try again, then loads on retry", async () => {
+    const user = userEvent.setup();
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([ownerMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    mocks.fetchDecisionRecommendation
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce(
+        makePlan({ visit_urgency: "low", total_recommended_units: 0, slot_decisions: [] }),
+      );
+    renderWithLanguage(<NextVisitCard />);
+
+    expect(await screen.findByText(/couldn't work out your next visit/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("No rush")).toBeInTheDocument();
+    expect(screen.getByText("All slots have enough stock for now.")).toBeInTheDocument();
+  });
+
+  it("asks an owner with no machines to add one, without calling the server", async () => {
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([]);
+    renderWithLanguage(<NextVisitCard />);
+
+    expect(await screen.findByRole("link", { name: "Add my machine" })).toHaveAttribute(
+      "href",
+      "/machines",
+    );
+    expect(mocks.fetchDecisionRecommendation).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing to guests", async () => {
+    renderWithLanguage(<NextVisitCard />);
+
+    await waitFor(() => expect(mocks.auth.getSession).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Next visit" })).not.toBeInTheDocument();
+    expect(mocks.listOwnerMachines).not.toHaveBeenCalled();
+  });
+
+  it("formats visit dates as Today / Tomorrow / a short date and picks urgent items", () => {
+    const now = new Date(2026, 11, 3, 23, 50);
+    const labels = { today: "Today", tomorrow: "Tomorrow" };
+    expect(localDateString(now)).toBe("2026-12-03");
+    expect(formatVisitDate("2026-12-03", "en-MY", labels, now)).toBe("Today");
+    expect(formatVisitDate("2026-12-04", "en-MY", labels, now)).toBe("Tomorrow");
+    expect(formatVisitDate("2026-12-06", "en-MY", labels, now)).toMatch(/6 Dec/);
+
+    const picked = pickUrgentItems([
+      makeDecision({ sku_code: "A", recommended_restock_qty: 0, days_to_stockout: 0 }),
+      makeDecision({ sku_code: "B", days_to_stockout: 3 }),
+      makeDecision({ sku_code: "C", days_to_stockout: 0.5 }),
+      makeDecision({ sku_code: "D", days_to_stockout: 1 }),
+      makeDecision({ sku_code: "E", days_to_stockout: 2 }),
+    ]);
+    expect(picked.map((item) => item.sku_code)).toEqual(["C", "D", "E"]);
   });
 });
