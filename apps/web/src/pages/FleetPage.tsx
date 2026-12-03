@@ -4,6 +4,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
 import { ApprovalInbox } from "../features/approvals/ApprovalInbox";
+import { useAuth } from "../features/auth/useAuth";
 import { DexUploader } from "../features/dex/DexUploader";
 import { DEMO_MACHINES } from "../features/fleet/demoFleet";
 import { RouteSummaryPanel } from "../features/fleet/RouteSummaryPanel";
@@ -24,6 +25,7 @@ type PlanResult =
 /** Displays the Shah Alam fleet preview and recalculates it when simulated stock changes. */
 export function FleetPage() {
   const { language, t } = useLanguage();
+  const { isConfigured, user } = useAuth();
   const [showDemo, setShowDemo] = useState(false);
   const [stockPercent, setStockPercent] = useState(FULL_STOCK_PERCENT);
   const [retry, setRetry] = useState(0);
@@ -72,6 +74,13 @@ export function FleetPage() {
     setRetry((value) => value + 1);
   }
 
+  /** Turns on the 20-machine Shah Alam demo at 50% depot stock in a single click. */
+  function startHalfStockExample(): void {
+    setResult(null);
+    setStockPercent(MIN_STOCK_PERCENT);
+    setShowDemo(true);
+  }
+
   const errorMessage = error instanceof ApiClientError
     ? error.statusCode === 501
       ? fleet.routeUnavailable
@@ -80,48 +89,66 @@ export function FleetPage() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">{fleet.title}</h1>
-      <Card className="space-y-4" data-sample="true">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label htmlFor="fleet-demo" className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
-            <input
-              id="fleet-demo"
-              type="checkbox"
-              checked={showDemo}
-              onChange={(event) => {
-                setResult(null);
-                setStockPercent(FULL_STOCK_PERCENT);
-                setShowDemo(event.currentTarget.checked);
-              }}
-              className="h-5 w-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              data-sample="true"
-            />
-            {fleet.demoToggle}
-          </label>
-          <StatusBadge tone="neutral" label={fleet.sampleBadge} />
-        </div>
-        {showDemo && (
-          <div className="space-y-2 border-t border-border pt-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <label htmlFor="depot-stock" className="text-sm font-semibold">{fleet.stockSlider}</label>
-              <output htmlFor="depot-stock" className="text-sm font-semibold tabular-nums" aria-live="off">
-                {stockPercent}%
-              </output>
-            </div>
-            <input
-              id="depot-stock"
-              type="range"
-              min={MIN_STOCK_PERCENT}
-              max={FULL_STOCK_PERCENT}
-              value={stockPercent}
-              aria-valuetext={`${stockPercent}%`}
-              onChange={(event) => setStockPercent(event.currentTarget.valueAsNumber)}
-              className="h-8 w-full cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              data-sample="true"
-            />
+      <div>
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">{fleet.title}</h1>
+        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">{fleet.subtitle}</p>
+      </div>
+      <section aria-labelledby="fleet-step-1" className="space-y-4">
+        <h2 id="fleet-step-1" className="text-base font-bold leading-tight tracking-tight text-ink">
+          {fleet.step1Heading}
+        </h2>
+        <Card className="space-y-4" data-sample="true">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label htmlFor="fleet-demo" className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
+              <input
+                id="fleet-demo"
+                type="checkbox"
+                checked={showDemo}
+                onChange={(event) => {
+                  setResult(null);
+                  setStockPercent(FULL_STOCK_PERCENT);
+                  setShowDemo(event.currentTarget.checked);
+                }}
+                className="h-5 w-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                data-sample="true"
+              />
+              {fleet.demoToggle}
+            </label>
+            <StatusBadge tone="neutral" label={fleet.sampleBadge} />
           </div>
-        )}
-      </Card>
+          {!showDemo && (
+            <button
+              type="button"
+              onClick={startHalfStockExample}
+              className="inline-flex min-h-11 cursor-pointer items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              data-sample="true"
+            >
+              {fleet.tryExample}
+            </button>
+          )}
+          {showDemo && (
+            <div className="space-y-2 border-t border-border pt-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <label htmlFor="depot-stock" className="text-sm font-semibold">{fleet.stockSlider}</label>
+                <output htmlFor="depot-stock" className="text-sm font-semibold tabular-nums" aria-live="off">
+                  {stockPercent}%
+                </output>
+              </div>
+              <input
+                id="depot-stock"
+                type="range"
+                min={MIN_STOCK_PERCENT}
+                max={FULL_STOCK_PERCENT}
+                value={stockPercent}
+                aria-valuetext={`${stockPercent}%`}
+                onChange={(event) => setStockPercent(event.currentTarget.valueAsNumber)}
+                className="h-8 w-full cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                data-sample="true"
+              />
+            </div>
+          )}
+        </Card>
+      </section>
       {showDemo && (
         <div data-sample="true" className="flex flex-wrap gap-2" aria-label={fleet.legend} role="group">
           <StatusBadge tone="success" label={fleet.refill} />
@@ -142,8 +169,21 @@ export function FleetPage() {
         />
       )}
       {showDemo && route && <RouteSummaryPanel route={route} orderedStops={orderedStops} />}
-      <DexUploader onParsed={refreshDemoAudit} />
-      <ApprovalInbox refreshKey={approvalRefreshKey} />
+      <section aria-labelledby="fleet-step-2" className="space-y-3">
+        <h2 id="fleet-step-2" className="text-base font-bold leading-tight tracking-tight text-ink">
+          {fleet.step2Heading}
+        </h2>
+        <DexUploader onParsed={refreshDemoAudit} />
+      </section>
+      <section aria-labelledby="fleet-step-3" className="space-y-3">
+        <h2 id="fleet-step-3" className="text-base font-bold leading-tight tracking-tight text-ink">
+          {fleet.step3Heading}
+        </h2>
+        {isConfigured && !user && (
+          <p className="text-sm text-muted">{fleet.guestApprovalHint}</p>
+        )}
+        <ApprovalInbox refreshKey={approvalRefreshKey} />
+      </section>
     </div>
   );
 }

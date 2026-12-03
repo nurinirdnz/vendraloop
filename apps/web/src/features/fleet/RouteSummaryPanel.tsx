@@ -1,8 +1,10 @@
+import { Navigation } from "lucide-react";
 import { Card } from "../../components/Card";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { PlannedRouteStop, RoutePlanResponse } from "../../types/api";
 import { SPARKLING_WATER_SKU } from "./demoFleet";
+import { buildWazeUrl } from "./routePlan";
 
 interface RouteSummaryPanelProps {
   route: RoutePlanResponse;
@@ -94,6 +96,16 @@ export function RouteSummaryPanel({ route, orderedStops }: RouteSummaryPanelProp
                     {allocated !== undefined && (
                       <p className="text-sm text-muted">{fleet.sparklingWater}: {allocated} {fleet.units}</p>
                     )}
+                    <a
+                      href={buildWazeUrl(stop.lat, stop.lng)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {fleet.openInWaze}
+                      <span className="sr-only">{` — ${stop.machine_name}`}</span>
+                    </a>
                   </div>
                 </li>
               );

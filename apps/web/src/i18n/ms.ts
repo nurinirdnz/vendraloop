@@ -39,6 +39,8 @@ export const ms: TranslationDictionary = {
     quickStockHint: "Kira slot dan lapor masalah",
     quickShopping: "Senarai beli stok",
     quickShoppingHint: "Apa nak beli dan kongsi ke WhatsApp",
+    quickFleet: "Peta dan laluan mesin",
+    quickFleetHint: "Susun lawatan, semak fail mesin dan luluskan pelan",
   },
   nextVisit: {
     title: "Lawatan seterusnya",
@@ -236,6 +238,8 @@ export const ms: TranslationDictionary = {
   },
   insights: {
     title: "Laporan jualan dan ketepatan",
+    subtitle:
+      "Lihat sejauh mana ketepatan ramalan jualan harian VendraLoop dan berapa hari stok habis dapat dielakkan.",
     forecastTitle: "Jualan harian vs. jangkaan kami",
     forecastMachine: "UiTM FSKM #04 · Kopi ais",
     sampleForecast: "Jualan demo simulasi, bukan data mesin anda. Jangkaan dikira daripada contoh ni.",
@@ -259,9 +263,11 @@ export const ms: TranslationDictionary = {
     baselines: "Cara mudah sebagai perbandingan",
     seasonalNaive: "Sama macam minggu lepas",
     pointModel: "VendraLoop (satu nombor)",
+    vendraloopSmart: "VendraLoop (anggaran pintar)",
+    otherMethod: "Kaedah lain",
     mae: "Purata tersasar (barang/hari)",
     rmse: "Tersasar pada hari teruk (barang/hari)",
-    wape: "Kadar tersasar",
+    wape: "Kadar tersasar (rendah = baik)",
     pinballP80: "Markah hari sibuk 80% (rendah = bagus)",
     pinballP90: "Markah hari sibuk 90% (rendah = bagus)",
     coverageP80: "Hari jualan dalam julat 80%",
@@ -302,6 +308,14 @@ export const ms: TranslationDictionary = {
   },
   fleet: {
     title: "Peta dan laluan mesin",
+    subtitle:
+      "Rancang satu laluan ringkas yang menggabungkan isi stok dan baiki awal untuk semua mesin anda.",
+    step1Heading: "1. Pilih mesin dan stok",
+    step2Heading: "2. Semak fail mesin (pilihan)",
+    step3Heading: "3. Semak dan luluskan lawatan",
+    tryExample: "Tunjukkan contoh (separuh stok)",
+    guestApprovalHint: "Log masuk untuk melihat pesanan yang menunggu kelulusan anda.",
+    openInWaze: "Buka di Waze",
     mapLabel: "Peta mesin di Shah Alam",
     mapLoading: "Sedang buka peta Shah Alam…",
     demoToggle: "Demo 20 mesin Shah Alam",

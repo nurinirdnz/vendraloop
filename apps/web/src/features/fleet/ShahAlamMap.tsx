@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { divIcon, type LatLngTuple } from "leaflet";
+import { Navigation } from "lucide-react";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { StatusBadge, type BadgeTone } from "../../components/StatusBadge";
@@ -7,6 +8,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { DexIngestResponse, PlannedRouteStop } from "../../types/api";
 import { AuditDetails } from "../dex/AuditDetails";
 import { DEMO_MACHINES, DEPOT, SHAH_ALAM_CENTER, SPARKLING_WATER_SKU } from "./demoFleet";
+import { buildWazeUrl } from "./routePlan";
 
 const DEPOT_POSITION: LatLngTuple = [DEPOT.lat, DEPOT.lng];
 const OVERVIEW_ZOOM = 12;
@@ -83,7 +85,19 @@ export function ShahAlamMap({ showDemo, orderedStops, sampleAudits }: ShahAlamMa
         />
         <FleetViewport showDemo={showDemo} />
         <Marker position={DEPOT_POSITION} title={DEPOT.name} icon={makePin("D", "neutral", showDemo ? -19 : 0)}>
-          <Popup>{DEPOT.name}</Popup>
+          <Popup>
+            <strong className="block pb-2">{DEPOT.name}</strong>
+            <a
+              href={buildWazeUrl(DEPOT.lat, DEPOT.lng)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-xs font-semibold !text-primary no-underline transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {fleet.openInWaze}
+              <span className="sr-only">{` — ${DEPOT.name}`}</span>
+            </a>
+          </Popup>
         </Marker>
         {showDemo && orderedStops.length > 0 && (
           <Polyline positions={path} pathOptions={{ color: ROUTE_COLOR, weight: 4, interactive: false }} />
@@ -130,6 +144,16 @@ export function ShahAlamMap({ showDemo, orderedStops, sampleAudits }: ShahAlamMa
                     {fleet.sparklingWater}: {stop.allocated_units_by_sku[SPARKLING_WATER_SKU]} {fleet.units}
                   </span>
                 )}
+                <a
+                  href={buildWazeUrl(machine.lat, machine.lng)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-xs font-semibold !text-primary no-underline transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {fleet.openInWaze}
+                  <span className="sr-only">{` — ${label}`}</span>
+                </a>
               </Popup>
             </Marker>
           );

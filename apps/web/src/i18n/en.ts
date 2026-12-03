@@ -34,6 +34,8 @@ export const en = {
     quickStockHint: "Count slots and report problems",
     quickShopping: "Restock list",
     quickShoppingHint: "What to buy and share to WhatsApp",
+    quickFleet: "Fleet map and routes",
+    quickFleetHint: "Compare stops, check machine files and approve trips",
   },
   nextVisit: {
     title: "Next visit",
@@ -237,6 +239,8 @@ export const en = {
   },
   insights: {
     title: "Sales and accuracy report",
+    subtitle:
+      "See how closely VendraLoop predicts daily drink sales and how many empty-slot days it prevents.",
     forecastTitle: "Daily sales vs. what we expected",
     forecastMachine: "UiTM FSKM #04 · Iced coffee",
     sampleForecast: "Simulated demo sales, not your machine's data. The expected numbers are worked out from this sample.",
@@ -260,9 +264,11 @@ export const en = {
     baselines: "Simple methods to compare with",
     seasonalNaive: "Same as last week",
     pointModel: "VendraLoop (single number)",
+    vendraloopSmart: "VendraLoop (smart buffer)",
+    otherMethod: "Other method",
     mae: "Average miss (items/day)",
     rmse: "Miss on bad days (items/day)",
-    wape: "Miss rate",
+    wape: "Miss rate (lower is better)",
     pinballP80: "Busy-day score, 80% (lower is better)",
     pinballP90: "Busy-day score, 90% (lower is better)",
     coverageP80: "Days sales stayed within 80% range",
@@ -303,6 +309,14 @@ export const en = {
   },
   fleet: {
     title: "Fleet map and routes",
+    subtitle:
+      "Plan one short driving route that combines refills and early repairs across your machines.",
+    step1Heading: "1. Pick fleet and stock",
+    step2Heading: "2. Check machine file (optional)",
+    step3Heading: "3. Review and approve trip",
+    tryExample: "Show me an example (half stock)",
+    guestApprovalHint: "Sign in to see orders waiting for your approval.",
+    openInWaze: "Open in Waze",
     mapLabel: "Interactive Shah Alam fleet map",
     mapLoading: "Opening the Shah Alam map…",
     demoToggle: "20-Machine Shah Alam Demo Fleet",

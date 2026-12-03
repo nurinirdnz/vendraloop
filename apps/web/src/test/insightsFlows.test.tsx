@@ -157,4 +157,50 @@ describe("VEN-28 insights", () => {
     const latency = await screen.findByText("Purata masa respons (ms)");
     expect(latency.nextElementSibling).toHaveTextContent("Tiada maklumat");
   });
+
+  it("maps all known and unknown snake_case policy names to plain everyday wording (VEN-45)", async () => {
+    const rawPoliciesEvaluation: EvaluationReportResponse = {
+      ...EVALUATION,
+      baselines: {
+        seasonal_naive_7d: { mae: 0.11, rmse: 0.45, wape: 1.61 },
+        moving_average_7d: { mae: 0.1, rmse: 0.34, wape: 1.52 },
+        lgbm_mse_point: { mae: 0.11, rmse: 0.33, wape: 1.62 },
+        mystery_experimental_policy: { mae: 0.2, rmse: 0.5, wape: 1.8 },
+      },
+      counterfactual_replay: [
+        { policy_name: "seasonal_naive_7d", visits_triggered: 46, total_missed_units: 29, stockout_days: 15, simulated_total_cost_rm: 128826 },
+        { policy_name: "moving_average_7d", visits_triggered: 40, total_missed_units: 9, stockout_days: 8, simulated_total_cost_rm: 128105 },
+        { policy_name: "lgbm_mse_point", visits_triggered: 41, total_missed_units: 10, stockout_days: 9, simulated_total_cost_rm: 128236 },
+        { policy_name: "vendraloop_quantile_lgbm", visits_triggered: 42, total_missed_units: 8, stockout_days: 7, simulated_total_cost_rm: 128470 },
+        { policy_name: "unknown_future_model", visits_triggered: 39, total_missed_units: 12, stockout_days: 10, simulated_total_cost_rm: 129000 },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/v1/decision/evaluation") return Response.json(rawPoliciesEvaluation);
+      if (path === "/api/v1/decision/forecast-series/VM-04/SKU-ICED-COFFEE") return Response.json(FORECAST);
+      if (path === "/api/v1/decision/monitoring") return Response.json(MONITORING);
+      if (path === "/api/v1/ops/benchmark") return Response.json(BENCHMARK);
+      throw new Error(`Unexpected insights request ${path}`);
+    });
+
+    render(<LanguageProvider initialLanguage="en"><InsightsPage /></LanguageProvider>);
+
+    expect(await screen.findByText("VendraLoop (smart buffer)")).toBeInTheDocument();
+    expect(screen.getAllByText("Same as last week").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Other method").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Miss rate (lower is better)").length).toBeGreaterThanOrEqual(1);
+
+    for (const rawKey of [
+      "seasonal_naive_7d",
+      "moving_average_7d",
+      "lgbm_mse_point",
+      "vendraloop_quantile_lgbm",
+      "mystery_experimental_policy",
+      "unknown_future_model",
+    ]) {
+      expect(screen.queryByText(rawKey)).not.toBeInTheDocument();
+    }
+  });
 });
