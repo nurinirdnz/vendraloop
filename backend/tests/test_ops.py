@@ -752,3 +752,56 @@ def test_route_optimizer_edge_cases_empty_stops_and_zero_warehouse_stock() -> No
     assert zero_stock_result.scarcity_shortages[0].requested == 40
     assert zero_stock_result.approval_evaluation.tier == "tier_2_owner_approval"
     assert zero_stock_result.approval_evaluation.auto_approved is False
+
+
+def test_approval_policy_tier1_auto_vs_tier2_boundary_and_endpoint() -> None:
+    """Verify Tier-1 auto-approval at <= RM 350.00 vs Tier-2 owner escalation above RM 350.00.
+
+    Inputs: Plan costs at exact RM 350.00 boundary, RM 350.01 overage, and POST /ops/approvals/evaluate.
+    Output: `tier_1_auto` (`auto_approved=True`) at <= RM 350.00 and `tier_2_owner_approval` above limit.
+    """
+    from app.ops.approval_policy import evaluate_approval_tier
+    from app.schemas.ops import ApprovalEvaluationRequest
+
+    boundary_ok = evaluate_approval_tier(
+        ApprovalEvaluationRequest(
+            plan_id="plan-tier1-350",
+            estimated_cost_rm=TIER1_POLICY_LIMIT_RM,
+            action_type="routine_restock",
+            contains_warehouse_shortage=False,
+            critical_health_flag=False,
+        ),
+        tier1_limit_rm=TIER1_POLICY_LIMIT_RM,
+    )
+    assert boundary_ok.tier == "tier_1_auto"
+    assert boundary_ok.auto_approved is True
+    assert "WITHIN_TIER1_AUTO_POLICY" in boundary_ok.matched_rules
+    assert boundary_ok.owner_summary_en
+    assert boundary_ok.owner_summary_ms
+
+    over_limit = evaluate_approval_tier(
+        ApprovalEvaluationRequest(
+            plan_id="plan-tier2-351",
+            estimated_cost_rm=TIER1_POLICY_LIMIT_RM + 0.01,
+            action_type="routine_restock",
+        ),
+        tier1_limit_rm=TIER1_POLICY_LIMIT_RM,
+    )
+    assert over_limit.tier == "tier_2_owner_approval"
+    assert over_limit.auto_approved is False
+    assert "EXCEEDS_TIER1_COST_LIMIT" in over_limit.matched_rules
+
+    app = _build_ops_route_test_app()
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/ops/approvals/evaluate",
+            json={
+                "plan_id": "plan-routine-180",
+                "estimated_cost_rm": 180.0,
+                "action_type": "routine_restock",
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["tier"] == "tier_1_auto"
+        assert body["auto_approved"] is True
