@@ -14,7 +14,7 @@ export function InsightsPage() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <div>
+      <div data-reveal="load">
         <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">
           {t.insights.title}
         </h1>
@@ -22,11 +22,19 @@ export function InsightsPage() {
           {t.insights.subtitle}
         </p>
       </div>
-      <Suspense fallback={<LoadingState message={t.insights.loadingForecast} />}>
-        <ForecastComparisonChart />
-      </Suspense>
-      <ModelMonitoringPanel />
-      <BenchmarkScoreboard />
+      <div className="space-y-5" data-reveal-group="">
+        <div data-reveal="load">
+          <Suspense fallback={<LoadingState message={t.insights.loadingForecast} />}>
+            <ForecastComparisonChart />
+          </Suspense>
+        </div>
+        <div data-reveal="">
+          <ModelMonitoringPanel />
+        </div>
+        <div data-reveal="">
+          <BenchmarkScoreboard />
+        </div>
+      </div>
     </div>
   );
 }

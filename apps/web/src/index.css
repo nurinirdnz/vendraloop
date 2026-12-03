@@ -18,11 +18,26 @@
   --color-muted: #475569;
 }
 
+:root {
+  /* Motion tokens (calm, Apple-style easing and timing) */
+  --ease-standard: cubic-bezier(0.4, 0, 0.6, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-build: cubic-bezier(0.45, 0, 0.55, 1);
+  --rise: 20px;
+  --fade-dur: 0.9s;
+  --move-dur: 0.7s;
+  --stagger: 0.15s;
+  --ui-fast: 0.24s;
+  --ui-med: 0.5s;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
     color: var(--color-ink);
     background-color: var(--color-canvas);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
@@ -30,6 +45,61 @@
   h3 {
     font-family: var(--font-display);
   }
+
+  button,
+  a,
+  input,
+  select,
+  summary,
+  label {
+    touch-action: manipulation;
+  }
+
+  button,
+  a {
+    transition:
+      color var(--ui-fast) var(--ease-standard),
+      background-color var(--ui-fast) var(--ease-standard),
+      border-color var(--ui-fast) var(--ease-standard),
+      opacity var(--ui-fast) var(--ease-standard);
+  }
+
+  button:not(:disabled):active,
+  a:active {
+    opacity: 0.88;
+  }
+}
+
+/* One-shot scroll & page-load reveals (hidden only when JS + IntersectionObserver are active) */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(var(--rise));
+}
+
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--fade-dur) var(--ease-build),
+    transform var(--move-dur) var(--ease-build);
+  transition-delay: calc(var(--i, 0) * var(--stagger));
+}
+
+@keyframes reveal-quick-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.js [data-reveal].reveal-quick,
+.js [data-reveal].reveal-quick.is-in {
+  opacity: 1;
+  transform: none;
+  transition: none;
+  animation: reveal-quick-fade var(--ui-fast) var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -39,5 +109,13 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  .js [data-reveal],
+  .js [data-reveal].reveal-quick {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
   }
 }

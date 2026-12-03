@@ -37,12 +37,14 @@ export function HomePage() {
     return (
       <div className="space-y-5">
         <PageIntro title={home.signedInTitle} subtitle={home.subtitle} />
-        <NextVisitCard />
-        <section aria-labelledby="quick-actions" className="space-y-3">
+        <div data-reveal="load">
+          <NextVisitCard />
+        </div>
+        <section aria-labelledby="quick-actions" className="space-y-3" data-reveal="">
           <h2 id="quick-actions" className="text-base font-bold leading-tight tracking-tight text-ink">
             {home.quickTitle}
           </h2>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3" data-reveal-group="">
             <QuickAction to="/machines" icon={Box} title={home.quickStock} hint={home.quickStockHint} />
             <QuickAction
               to="/shopping"
@@ -58,7 +60,9 @@ export function HomePage() {
             />
           </div>
         </section>
-        <AuthStatusCard />
+        <div data-reveal="">
+          <AuthStatusCard />
+        </div>
       </div>
     );
   }
@@ -81,7 +85,7 @@ export function HomePage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg bg-primary p-5 text-white sm:p-8">
+      <section className="rounded-lg bg-primary p-5 text-white sm:p-8" data-reveal="load">
         <h1 className="max-w-xl text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
           {home.title}
         </h1>
@@ -110,11 +114,11 @@ export function HomePage() {
         <h2 id="how-it-works" className="text-base font-bold leading-tight tracking-tight text-ink">
           {home.stepsTitle}
         </h2>
-        <ol className="grid gap-3 sm:grid-cols-3">
+        <ol className="grid gap-3 sm:grid-cols-3" data-reveal-group="">
           {steps.map((step, index) => {
             const Icon = step.icon;
             return (
-              <li key={step.title}>
+              <li key={step.title} data-reveal="">
                 <Card className="h-full">
                   <div className="flex items-center gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
@@ -141,7 +145,7 @@ export function HomePage() {
 /** Page title and one-line subtitle used at the top of Home. */
 function PageIntro({ title, subtitle }: { title: string; subtitle: string }) {
   return (
-    <div>
+    <div data-reveal="load">
       <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl">{title}</h1>
       <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted sm:text-base">{subtitle}</p>
     </div>
