@@ -40,7 +40,7 @@ Live road-curve APIs (like Google Maps) cost money or can fail during a demo. Ou
 Malaysian small owners buy stock with cash, DuitNow, and WhatsApp — they do not want an app spending their money without asking. VendraLoop does all the planning, lets small routine trips (`<= RM 350`) pass automatically, pauses risky trips (shortages, repairs, or higher spend) for **1-click owner approval**, saves a locked history record, and gives **1-tap WhatsApp** sharing.
 
 ### 11. How do you keep each owner's data private?
-Every owner signs in to their own account, and our database (Supabase) locks all 10 tables so **one owner can never see or change another owner's machines, stock, or approvals**. History logs are locked so nobody can edit or erase past approvals, and no secret keys ever touch the browser.
+Every owner signs in to their own account, and our database (Supabase) locks all 11 tables so **one owner can never see or change another owner's machines, stock, or approvals**. History logs are locked so nobody can edit or erase past approvals, and no secret keys ever touch the browser.
 
 ### 12. How do you keep demo numbers separate from real proof?
 We never mix them:

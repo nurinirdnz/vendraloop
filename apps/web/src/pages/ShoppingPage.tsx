@@ -4,6 +4,7 @@ import { EmptyState } from "../components/EmptyState";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { useAuth } from "../features/auth/useAuth";
+import { riskBySku } from "../features/decision/budgetPlan";
 import { loadMachinePlans } from "../features/decision/loadMachinePlans";
 import { ShoppingListView } from "../features/shopping/ShoppingListView";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -22,6 +23,7 @@ export function ShoppingPage() {
   const copy = t.shopping;
 
   const [list, setList] = useState<ShoppingList | null>(null);
+  const [risk, setRisk] = useState<Map<string, number>>(() => new Map());
   const [hasMachines, setHasMachines] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -38,6 +40,7 @@ export function ShoppingPage() {
         if (!active) return;
         setHasMachines(plans.length > 0);
         setList(buildShoppingList(plans));
+        setRisk(riskBySku(plans));
       })
       .catch(() => {
         if (active) setLoadError(true);
@@ -95,7 +98,7 @@ export function ShoppingPage() {
         />
       );
     }
-    return <ShoppingListView list={list} />;
+    return <ShoppingListView list={list} riskRm={risk} ownerId={user.id} />;
   };
 
   return (
