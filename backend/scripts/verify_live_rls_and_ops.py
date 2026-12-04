@@ -378,9 +378,7 @@ def verify_live_render_ops_endpoints(
     dex_payload = {
         "machine_id": "vm-08",
         "filename": "probe.dex",
-        "raw_content": "DXS*9259610001*VA*V0/6*1
-EA1*E01*2*COOLING_DRIFT
-DXE*1*1",
+        "raw_content": "DXS*9259610001*VA*V0/6*1\nEA1*E01*2*COOLING_DRIFT\nDXE*1*1",
         "persist": True,
     }
     dex_unauth = client.post(f"{api}/ingest/dex", headers=invalid_headers, json=dex_payload)
