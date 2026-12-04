@@ -304,7 +304,7 @@ export const ms: TranslationDictionary = {
     replayCost: "Kos dalam ujian (RM)",
     monitoringTitle: "Penggunaan semasa",
     loadingMonitoring: "Sedang buka penggunaan semasa…",
-    memoryMonitoring: "Nombor sejak server terakhir dihidupkan.",
+    memoryMonitoring: "Nombor sejak VendraLoop dimulakan semula.",
     supabaseMonitoring: "Nombor daripada semua anggaran yang disimpan.",
     noPredictions: "Belum ada anggaran dibuat.",
     modelVersion: "Versi",
@@ -493,7 +493,7 @@ export const ms: TranslationDictionary = {
     languageSectionTitle: "Bahasa",
     languageSectionHelp: "Tukar semua tulisan antara English dan Bahasa Melayu.",
     envSectionTitle: "Maklumat sambungan",
-    apiEndpointLabel: "Alamat server",
+    apiEndpointLabel: "Pautan VendraLoop",
     supabaseStatusLabel: "Log masuk akaun",
   },
   notFound: {

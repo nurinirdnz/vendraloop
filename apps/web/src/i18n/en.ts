@@ -304,7 +304,7 @@ export const en = {
     replayCost: "Cost in test (RM)",
     monitoringTitle: "Live usage",
     loadingMonitoring: "Loading live usage…",
-    memoryMonitoring: "Numbers since the server last restarted.",
+    memoryMonitoring: "Numbers since VendraLoop last restarted.",
     supabaseMonitoring: "Numbers from all saved estimates.",
     noPredictions: "No estimates made yet.",
     modelVersion: "Version",
@@ -493,7 +493,7 @@ export const en = {
     languageSectionTitle: "Display language",
     languageSectionHelp: "Show all words in English or Bahasa Melayu.",
     envSectionTitle: "Connection details",
-    apiEndpointLabel: "Server address",
+    apiEndpointLabel: "VendraLoop link",
     supabaseStatusLabel: "Account sign-in",
   },
   notFound: {
