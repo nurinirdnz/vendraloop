@@ -940,7 +940,7 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
 
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
     expect(screen.getByRole("heading", { name: "Rancang lawatan mesin dengan mudah" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Macam mana ia berfungsi" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bagaimana ia berfungsi" })).toBeInTheDocument();
     expect(screen.getByText("Data contoh")).toBeInTheDocument();
   });
 });

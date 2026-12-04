@@ -32,6 +32,12 @@
 }
 
 @layer base {
+  /* iPhone held sideways: keep content clear of the notch (needs viewport-fit=cover). */
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
   html {
     font-family: var(--font-sans);
     color: var(--color-ink);
@@ -100,6 +106,19 @@
   transform: none;
   transition: none;
   animation: reveal-quick-fade var(--ui-fast) var(--ease-out) both;
+}
+
+/*
+ * iPhone Safari zooms the whole page when you tap a text box whose font is
+ * under 16px. On phone-size screens every typing field uses 16px. This sits
+ * outside @layer on purpose so it wins over text-sm / text-xs utilities.
+ */
+@media (max-width: 639px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
