@@ -9,7 +9,7 @@ interface StatusBadgeProps {
 }
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  success: "bg-primary-soft text-primary border-primary/25",
+  success: "bg-success-soft text-success border-success/25",
   warning: "bg-accent-soft text-accent border-accent/25",
   neutral: "bg-slate-100 text-muted border-border",
 };

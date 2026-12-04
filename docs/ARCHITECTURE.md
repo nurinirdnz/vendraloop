@@ -49,8 +49,8 @@ flowchart LR
 
 ## 4. UI & Brand Design System
 
-- **Brand Tokens (`apps/web/src/index.css`):** Primary Deep Teal `#0F766E`, Accent Warm Clay `#B45309`, Page `#F8FAFC`, Card `#FFFFFF`, Border `#E2E8F0`, Ink `#0F172A`, Muted `#475569`.
-- **Typography:** Display `Bricolage Grotesque` (`500/700`), Body `Inter` (`400/500/700`).
+- **Brand Tokens (`apps/web/src/index.css`, "Night Aurora"):** Primary Berry Plum `#8E2A6B`, Success Green `#15803D`, Accent Warm Amber `#B45309`, Aluminium cabinet `#E9EBF3`, keypad display Blush `#FBF0F7` / ink `#4A1538`, Page `#F7F7FB`, Card `#FFFFFF`, Border `#E3E3EE`, Ink `#14142E`, Muted `#4F4F6C`. The aurora glow (`--aurora-*`) is decoration only.
+- **Typography:** `Plus Jakarta Sans` (`400/500/600/700/800`) for headings and body. Frosted `.glass` on the header, side rail and phone tab bar only.
 - **Hard Gates:** Zero purple/indigo, zero gradient text, zero `hover:scale-*`, zero `transition-all`, monochrome Lucide icons only, real `<button>`/`<a>` (no `div onClick`), visible `<label>` and `focus-visible` states, colour never the only indicator, `prefers-reduced-motion` static fallback, zero hardcoded metrics, and `data-sample="true"` on all simulated demos/benchmarks.
 
 ---

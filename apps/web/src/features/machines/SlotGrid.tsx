@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleX, Minus, Plus, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleX,
+  Minus,
+  PackageCheck,
+  Plus,
+  RotateCcw,
+  type LucideIcon,
+} from "lucide-react";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { cn } from "../../lib/cn";
@@ -23,20 +32,33 @@ function toDraftMap(slots: SlotRow[]): DraftMap {
   );
 }
 
-const STATUS_STYLES: Record<SlotStatus, { card: string; badge: string }> = {
+const STATUS_STYLES: Record<SlotStatus, { card: string; badge: string; fill: string }> = {
   healthy: {
-    card: "border-l-primary",
-    badge: "border-primary/25 bg-primary-soft text-primary",
+    card: "border-l-success",
+    badge: "border-success/25 bg-success-soft text-success",
+    fill: "bg-success",
   },
   low: {
     card: "border-l-accent",
     badge: "border-accent/25 bg-accent-soft text-accent",
+    fill: "bg-accent",
   },
   empty: {
     card: "border-l-red-700",
     badge: "border-red-200 bg-red-50 text-red-800",
+    fill: "bg-red-700",
   },
 };
+
+/** Status icon shown with every status colour (colour is never used alone). */
+const STATUS_ICON: Record<SlotStatus, LucideIcon> = {
+  healthy: CheckCircle2,
+  low: AlertTriangle,
+  empty: CircleX,
+};
+
+/** Order of the summary chips: problems first, so they are seen first. */
+const SUMMARY_ORDER: SlotStatus[] = ["empty", "low", "healthy"];
 
 const STEP_BUTTON =
   "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40";
@@ -48,8 +70,10 @@ interface SlotGridProps {
 }
 
 /**
- * 30-second stock check-in: one card per slot with − / + buttons, a status
- * badge (text + icon + colour) and a "Ran empty earlier?" flag. Saving writes
+ * 30-second stock check-in, drawn as the inside of a vending machine: a dark
+ * cabinet holding one "shelf" per slot with its selection code plate, a stock
+ * bar over a spiral coil, − / + buttons, a status badge (text + icon + colour)
+ * and a "Ran empty earlier?" flag. Saving writes
  * the new counts to Supabase `slots`, plus `sales_logs` / `restock_logs`.
  */
 export function SlotGrid({ ownerId, machineId, slots }: SlotGridProps) {
@@ -77,7 +101,10 @@ export function SlotGrid({ ownerId, machineId, slots }: SlotGridProps) {
   const updateDraft = (slotId: string, patch: Partial<SlotDraft>) => {
     setShowSaved(false);
     setSaveError("");
-    setDraft((current) => ({ ...current, [slotId]: { ...current[slotId], ...patch } }));
+    setDraft((current) => ({
+      ...current,
+      [slotId]: { ...current[slotId], ...patch },
+    }));
   };
 
   const handleSave = async (): Promise<void> => {
@@ -99,6 +126,11 @@ export function SlotGrid({ ownerId, machineId, slots }: SlotGridProps) {
     }
   };
 
+  const statusCounts: Record<SlotStatus, number> = { healthy: 0, low: 0, empty: 0 };
+  savedSlots.forEach((slot) => {
+    statusCounts[getSlotStatus(draft[slot.id].stock, slot.capacity)] += 1;
+  });
+
   const statusLabel: Record<SlotStatus, string> = {
     healthy: t.grid.statusHealthy,
     low: t.grid.statusLow,
@@ -113,104 +145,167 @@ export function SlotGrid({ ownerId, machineId, slots }: SlotGridProps) {
       <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{t.grid.hint}</p>
       <p className="mt-0.5 max-w-prose text-xs leading-relaxed text-muted">{t.grid.help}</p>
 
-      <ul className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {savedSlots.map((slot) => {
-          const current = draft[slot.id];
-          const status = getSlotStatus(current.stock, slot.capacity);
-          const isChanged =
-            current.stock !== slot.current_stock ||
-            current.emptyEarlier !== slot.empty_earlier_flag;
-          const StatusIcon =
-            status === "healthy" ? CheckCircle2 : status === "low" ? AlertTriangle : CircleX;
-          const flagId = `${slot.id}-empty-earlier`;
-
+      {/* Live count of slots per status, updated as the owner taps. */}
+      <ul className="mt-3 flex flex-wrap gap-2" aria-label={t.grid.summaryLabel}>
+        {SUMMARY_ORDER.map((status) => {
+          const Icon = STATUS_ICON[status];
           return (
             <li
-              key={slot.id}
+              key={status}
               className={cn(
-                "flex min-w-0 flex-col rounded-lg border border-l-4 bg-surface p-3",
-                STATUS_STYLES[status].card,
-                isChanged ? "border-y-primary border-r-primary" : "border-y-border border-r-border",
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+                STATUS_STYLES[status].badge,
               )}
             >
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <span className="text-xs font-bold text-muted">{slot.selection_code}</span>
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
-                    STATUS_STYLES[status].badge,
-                  )}
-                >
-                  <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  {statusLabel[status]}
-                </span>
-              </div>
-
-              <p className="mt-1.5 line-clamp-2 break-words text-sm font-medium leading-snug text-ink">
-                {slot.product_name}
-              </p>
-
-              <div className="mt-2 flex items-center justify-between gap-1">
-                <button
-                  type="button"
-                  onClick={() => updateDraft(slot.id, { stock: current.stock - 1 })}
-                  disabled={current.stock <= 0 || isSaving}
-                  aria-label={formatText(t.grid.removeOne, { product: slot.product_name })}
-                  className={STEP_BUTTON}
-                >
-                  <Minus className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <p className="min-w-0 text-center" aria-live="polite">
-                  <span className="sr-only">
-                    {formatText(t.grid.stockFor, { product: slot.product_name })}:{" "}
-                  </span>
-                  <span className="block font-display text-2xl font-bold leading-none text-ink">
-                    {current.stock}
-                  </span>
-                  <span className="block text-xs text-muted">
-                    {formatText(t.grid.ofCapacity, { capacity: slot.capacity })}
-                  </span>
-                </p>
-                <button
-                  type="button"
-                  onClick={() => updateDraft(slot.id, { stock: current.stock + 1 })}
-                  disabled={current.stock >= slot.capacity || isSaving}
-                  aria-label={formatText(t.grid.addOne, { product: slot.product_name })}
-                  className={STEP_BUTTON}
-                >
-                  <Plus className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-
-              <label
-                htmlFor={flagId}
-                className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-1 text-xs font-medium text-ink hover:bg-slate-50"
-              >
-                <input
-                  id={flagId}
-                  type="checkbox"
-                  checked={current.emptyEarlier}
-                  onChange={(e) => updateDraft(slot.id, { emptyEarlier: e.target.checked })}
-                  disabled={isSaving}
-                  className="h-5 w-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                />
-                {t.grid.emptyEarlier}
-              </label>
-
-              {isChanged && (
-                <span className="mt-1 text-xs font-medium text-primary">{t.grid.changed}</span>
-              )}
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tabular-nums">{`${statusCounts[status]} ${statusLabel[status]}`}</span>
             </li>
           );
         })}
       </ul>
+
+      <div className="machine-cabinet mt-3">
+        <ul className="grid grid-cols-2 gap-2 rounded-2xl bg-white/70 p-2 sm:gap-3 sm:p-3 lg:grid-cols-3">
+          {savedSlots.map((slot) => {
+            const current = draft[slot.id];
+            const status = getSlotStatus(current.stock, slot.capacity);
+            const isChanged =
+              current.stock !== slot.current_stock ||
+              current.emptyEarlier !== slot.empty_earlier_flag;
+            const StatusIcon = STATUS_ICON[status];
+            const flagId = `${slot.id}-empty-earlier`;
+            const fillRatio = slot.capacity > 0 ? Math.min(current.stock / slot.capacity, 1) : 0;
+
+            return (
+              <li
+                key={slot.id}
+                className={cn(
+                  "flex min-w-0 flex-col rounded-lg border border-l-4 bg-surface p-3",
+                  STATUS_STYLES[status].card,
+                  isChanged
+                    ? "border-y-primary border-r-primary"
+                    : "border-y-border border-r-border",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="rounded-sm bg-slate-700 px-1.5 py-0.5 font-mono text-xs font-bold text-white">
+                    {slot.selection_code}
+                  </span>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
+                      STATUS_STYLES[status].badge,
+                    )}
+                  >
+                    <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    {statusLabel[status]}
+                  </span>
+                </div>
+
+                <p className="mt-1.5 line-clamp-2 break-words text-sm font-medium leading-snug text-ink">
+                  {slot.product_name}
+                </p>
+
+                {/* Stock bar over the spiral coil (the number below says the same in words). */}
+                <div aria-hidden="true" className="mt-2">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className={cn(
+                        "stock-fill h-full w-full rounded-full",
+                        STATUS_STYLES[status].fill,
+                      )}
+                      style={{ transform: `scaleX(${fillRatio})` }}
+                    />
+                  </div>
+                  <div className="machine-coil mt-1" />
+                </div>
+
+                <div className="mt-2 flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateDraft(slot.id, { stock: current.stock - 1 })}
+                    disabled={current.stock <= 0 || isSaving}
+                    aria-label={formatText(t.grid.removeOne, {
+                      product: slot.product_name,
+                    })}
+                    className={STEP_BUTTON}
+                  >
+                    <Minus className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                  <p className="min-w-0 text-center" aria-live="polite">
+                    <span className="sr-only">
+                      {formatText(t.grid.stockFor, {
+                        product: slot.product_name,
+                      })}
+                      :{" "}
+                    </span>
+                    {/* `key` replays the small settle animation each time the number changes. */}
+                    <span
+                      key={current.stock}
+                      className="count-settle block font-display text-2xl font-bold leading-none text-ink"
+                    >
+                      {current.stock}
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {formatText(t.grid.ofCapacity, {
+                        capacity: slot.capacity,
+                      })}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => updateDraft(slot.id, { stock: current.stock + 1 })}
+                    disabled={current.stock >= slot.capacity || isSaving}
+                    aria-label={formatText(t.grid.addOne, {
+                      product: slot.product_name,
+                    })}
+                    className={STEP_BUTTON}
+                  >
+                    <Plus className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => updateDraft(slot.id, { stock: slot.capacity })}
+                  disabled={current.stock >= slot.capacity || isSaving}
+                  aria-label={formatText(t.grid.fillFullLabel, { product: slot.product_name })}
+                  className="mt-2 inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-primary/40 px-2 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:border-border disabled:text-muted"
+                >
+                  <PackageCheck className="h-4 w-4" aria-hidden="true" />
+                  {t.grid.fillFull}
+                </button>
+
+                <label
+                  htmlFor={flagId}
+                  className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-1 text-xs font-medium text-ink hover:bg-slate-50"
+                >
+                  <input
+                    id={flagId}
+                    type="checkbox"
+                    checked={current.emptyEarlier}
+                    onChange={(e) => updateDraft(slot.id, { emptyEarlier: e.target.checked })}
+                    disabled={isSaving}
+                    className="h-5 w-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  />
+                  {t.grid.emptyEarlier}
+                </label>
+
+                {isChanged && (
+                  <span className="mt-1 text-xs font-medium text-primary">{t.grid.changed}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
 
       <div className="mt-4 space-y-3">
         {saveError && <ErrorBanner message={saveError} />}
         {showSaved && changes.length === 0 && (
           <p
             role="status"
-            className="flex items-center gap-2 rounded-lg border border-primary/25 bg-primary-soft p-3 text-sm font-medium text-primary"
+            className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft p-3 text-sm font-medium text-success"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             {t.grid.saved}

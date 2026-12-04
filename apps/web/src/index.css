@@ -1,21 +1,49 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
 
-  /* Verified high-contrast palette from domain guidelines: deep teal + clay */
-  --color-primary: #0f766e;
-  --color-primary-hover: #115e59;
-  --color-primary-soft: #f0fdfa;
-  --color-accent: #b45309;
+  /*
+   * "Night Aurora" palette, taken from the team's gradient reference.
+   * Contrast (white text on): primary 7.8:1, success 5.0:1, accent 5.0:1.
+   * Ink on white 17:1,
+   * muted on white 7.9:1.
+   */
+  --color-primary: #8e2a6b; /* berry plum (from the gradient's magenta): buttons, links, active tabs */
+  --color-primary-hover: #74215a;
+  --color-primary-soft: #fbf0f7;
+  --color-success: #15803d; /* green: Healthy stock, saved, all packed */
+  --color-success-soft: #f0fdf4;
+  --color-accent: #b45309; /* warm amber: low stock, urgency, warnings */
   --color-accent-soft: #fffbeb;
+  --color-night: #0b0b1f; /* machine cabinet and aurora base */
+  --color-lcd-screen: #fbf0f7; /* soft blush vending display */
+  --color-lcd-ink: #4a1538; /* dark plum text on the display (13:1) */
+  --color-cabinet: #e9ebf3; /* light aluminium machine frame */
 
-  --color-canvas: #f8fafc;
+  --color-canvas: #f7f7fb;
   --color-surface: #ffffff;
-  --color-border: #e2e8f0;
-  --color-ink: #0f172a;
-  --color-muted: #475569;
+  --color-border: #e3e3ee;
+  --color-ink: #14142e;
+  --color-muted: #4f4f6c;
+
+  /*
+   * Neutral scale retuned from Tailwind's blue-grey "slate" to a navy-tinted
+   * grey, so every hover, divider and skeleton across all pages sits with the
+   * night palette without touching each component.
+   */
+  --color-slate-50: #f7f7fb;
+  --color-slate-100: #efeff6;
+  --color-slate-200: #e3e3ee;
+  --color-slate-300: #c9c9db;
+  --color-slate-400: #9a9ab4;
+  --color-slate-500: #6b6b88;
+  --color-slate-600: #4f4f6c;
+  --color-slate-700: #3a3a56;
+  --color-slate-800: #24243f;
+  --color-slate-900: #17172f;
+  --color-slate-950: #0b0b1f;
 }
 
 :root {
@@ -29,6 +57,19 @@
   --stagger: 0.15s;
   --ui-fast: 0.24s;
   --ui-med: 0.5s;
+
+  /*
+   * Aurora glow palette from Nurin's reference: night navy, electric blue,
+   * soft white, lime light and pink-magenta. Used ONLY for the decorative
+   * glow behind the machine "glass" - never for buttons, links or text, which
+   * use the brand cobalt / amber tokens.
+   */
+  --aurora-base: #f3f2fb;
+  --aurora-blue: 79 84 214;
+  --aurora-white: 241 245 255;
+  --aurora-lime: 232 246 160;
+  --aurora-pink: 226 122 178;
+  --aurora-magenta: 162 28 140;
 }
 
 @layer base {
@@ -41,7 +82,19 @@
   html {
     font-family: var(--font-sans);
     color: var(--color-ink);
+    /*
+     * Light "galaxy" page background in the aurora colours: soft glows pinned
+     * to the screen corners over the pale canvas. Kept pale on purpose so dark
+     * text that sits straight on the page still passes contrast (muted text
+     * stays above 4.5:1 even on the strongest glow). No animation, no cost.
+     */
     background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(50% 55% at 22% 0%, rgb(var(--aurora-blue) / 0.3), transparent 70%),
+      radial-gradient(45% 50% at 100% 0%, rgb(var(--aurora-pink) / 0.4), transparent 70%),
+      radial-gradient(50% 50% at 15% 100%, rgb(var(--aurora-lime) / 0.8), transparent 70%),
+      radial-gradient(50% 55% at 100% 100%, rgb(var(--aurora-magenta) / 0.25), transparent 70%);
+    background-attachment: fixed;
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
@@ -50,6 +103,7 @@
   h2,
   h3 {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   button,
@@ -74,6 +128,54 @@
   a:active {
     opacity: 0.88;
   }
+}
+
+/*
+ * Snack wrapper backdrop: faint outlines of cans, chips, candy, coffee,
+ * cookies and bottles in food colours behind every page. White cards sit on
+ * top, so the pattern never sits behind body text. One fixed layer drifts
+ * diagonally by exactly one 200px tile per loop (seamless), using transform
+ * only. Reduced-motion users get the same pattern, standing still.
+ */
+body::before {
+  content: "";
+  position: fixed;
+  top: -200px;
+  left: -200px;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' fill='none' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E %3Cg stroke='%233347d1' transform='rotate(-12 32 38)'%3E%3Crect x='20' y='20' width='24' height='36' rx='5'/%3E%3Cpath d='M20 27h24M20 49h24'/%3E%3C/g%3E %3Cg stroke='%23d97706' transform='rotate(8 127 40)'%3E%3Cpath d='M110 18l4 4 4-4 4 4 4-4 4 4 4-4 4 4v6l-3 26 3 6v2l-4-4-4 4-4-4-4 4-4-4-4 4-4-4v-2l3-6-3-26z'/%3E%3Ccircle cx='127' cy='42' r='6'/%3E%3C/g%3E %3Cg stroke='%23db2777' transform='rotate(-20 60 128)'%3E%3Ccircle cx='60' cy='128' r='9'/%3E%3Cpath d='M51 128l-10-7v14zM69 128l10-7v14z'/%3E%3C/g%3E %3Cg stroke='%2392400e' transform='rotate(10 152 128)'%3E%3Cpath d='M138 114h28M141 114l3 28h16l3-28M144 108h16'/%3E%3C/g%3E %3Cg stroke='%2365a30d' transform='rotate(14 176 70)'%3E%3Cpath d='M172 52h8v6l4 6v26a3 3 0 0 1-3 3h-10a3 3 0 0 1-3-3V64l4-6z'/%3E%3C/g%3E %3Cg stroke='%23d97706' transform='rotate(-8 108 178)'%3E%3Ccircle cx='108' cy='178' r='11'/%3E%3Ccircle cx='104' cy='174' r='1.5'/%3E%3Ccircle cx='112' cy='180' r='1.5'/%3E%3Ccircle cx='106' cy='183' r='1.5'/%3E%3C/g%3E %3Cg stroke='%23db2777'%3E%3Cpath d='M14 168h22l-2 18H16z M18 168c0-6 14-6 14 0'/%3E%3C/g%3E %3C/svg%3E");
+  background-size: 200px 200px;
+  animation: snack-drift 140s linear infinite;
+  will-change: transform;
+}
+
+@keyframes snack-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(200px, 200px, 0);
+  }
+}
+
+/* A snack dropping into the machine's pick-up tray: falls, then settles (no bounce). */
+@keyframes snack-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.snack-drop {
+  animation: snack-drop var(--ui-med) var(--ease-out) both;
 }
 
 /* One-shot scroll & page-load reveals (hidden only when JS + IntersectionObserver are active) */
@@ -109,6 +211,131 @@
 }
 
 /*
+ * Pastel aurora behind the vending machine "glass" (palette tokens above).
+ * Light on purpose: dark text sits on it, and it avoids a harsh black/white
+ * jump against the light page.
+ * Pure CSS (no canvas, no JS). Only the ::before layer moves, using
+ * transform, so the phone's graphics chip does the work. Reduced-motion users
+ * get the same glow, standing still.
+ */
+.aurora {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--aurora-base);
+}
+
+.aurora::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  background:
+    radial-gradient(42% 48% at 20% 48%, rgb(var(--aurora-blue) / 0.5), transparent 72%),
+    radial-gradient(36% 38% at 40% 80%, rgb(var(--aurora-white)), transparent 72%),
+    radial-gradient(36% 36% at 60% 86%, rgb(var(--aurora-lime) / 0.9), transparent 72%),
+    radial-gradient(34% 42% at 80% 68%, rgb(var(--aurora-pink) / 0.6), transparent 72%),
+    radial-gradient(36% 46% at 88% 36%, rgb(var(--aurora-magenta) / 0.3), transparent 72%);
+  filter: blur(28px);
+  animation: aurora-drift 26s var(--ease-standard) infinite alternate;
+  will-change: transform;
+}
+
+/* Fine grain so the glow looks like frosted glass, not a flat gradient. */
+.aurora::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.04;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes aurora-drift {
+  from {
+    transform: translate3d(-4%, -3%, 0) rotate(0.001deg);
+  }
+  to {
+    transform: translate3d(4%, 3%, 0) rotate(0.001deg);
+  }
+}
+
+/* A stock number "settles" into place when it changes (small rise, no scale). */
+@keyframes count-settle {
+  from {
+    opacity: 0.4;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.count-settle {
+  animation: count-settle var(--ui-fast) var(--ease-out);
+}
+
+/*
+ * Vending machine cabinet: light brushed-aluminium frame (soft, Apple-like),
+ * a white highlight on the top edge and a wide, faint shadow under it.
+ */
+.machine-cabinet {
+  border-radius: 1.5rem;
+  background-color: var(--color-cabinet);
+  padding: 0.625rem;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 0 0 1px rgb(11 11 31 / 0.04),
+    0 24px 48px -28px rgb(11 11 31 / 0.35);
+}
+
+/*
+ * Frosted glass for the header, side rail and phone tab bar only (the galaxy
+ * background shows through, blurred). Cards stay solid so text stays crisp.
+ * Falls back to near-solid white where blur is missing or the person asked
+ * for less transparency.
+ */
+.glass {
+  background-color: rgb(255 255 255 / 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background-color: rgb(255 255 255 / 0.96);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background-color: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Spiral coil under each product, drawn with a repeating gradient. */
+.machine-coil {
+  height: 6px;
+  border-radius: 9999px;
+  background: repeating-linear-gradient(
+    100deg,
+    var(--color-slate-400) 0 2px,
+    transparent 2px 7px
+  );
+  opacity: 0.7;
+}
+
+/* Stock level bar: only transform animates, so it stays smooth on old phones. */
+.stock-fill {
+  transform-origin: left center;
+  transition: transform var(--ui-med) var(--ease-out);
+}
+
+/*
  * iPhone Safari zooms the whole page when you tap a text box whose font is
  * under 16px. On phone-size screens every typing field uses 16px. This sits
  * outside @layer on purpose so it wins over text-sm / text-xs utilities.
@@ -128,6 +355,16 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  body::before {
+    animation: none !important;
+    transform: none;
+  }
+
+  .aurora::before {
+    animation: none !important;
+    transform: none;
   }
 
   .js [data-reveal],
