@@ -378,7 +378,7 @@ def verify_live_render_ops_endpoints(
     dex_payload = {
         "machine_id": "vm-08",
         "filename": "probe.dex",
-        "raw_content": "DXS*9259610001*VA*V0/6*1\nEA1*E01*2*COOLING_DRIFT\nDXE*1*1",
+        "raw_content": "DXS*9259610001*VA*V0/6*1\nPA1*A1*350*100PLUS*12\nEA1*E01*20261201*143000*2\nEA2*E01*1*0*COOLING_DRIFT*1\nDXE*1*1",
         "persist": True,
     }
     dex_unauth = client.post(f"{api}/ingest/dex", headers=invalid_headers, json=dex_payload)
@@ -394,19 +394,19 @@ def verify_live_render_ops_endpoints(
 
     # 3. POST /ops/routes/plan (invalid JWT -> 401, valid JWT -> 200)
     route_payload = {
-        "depot_latitude": 3.0825,
-        "depot_longitude": 101.5590,
+        "depot_lat": 3.0825,
+        "depot_lng": 101.5590,
         "stops": [
             {
                 "machine_id": "vm-01",
                 "machine_name": "UiTM Shah Alam",
-                "latitude": 3.0738,
-                "longitude": 101.5183,
-                "stockout_regret_rm": 42.0,
-                "refill_units": 12,
-                "repair_required": False,
-                "repair_cost_rm": 0.0,
-                "top_sku": "100PLUS 325ml",
+                "lat": 3.0738,
+                "lng": 101.5183,
+                "total_stockout_regret_rm": 42.0,
+                "health_downtime_risk_rm": 0.0,
+                "total_recommended_units": 12,
+                "sku_demands": {"100PLUS_325ML": 12},
+                "unit_margin_by_sku_rm": {"100PLUS_325ML": 1.4},
             }
         ],
     }

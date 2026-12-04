@@ -12,6 +12,13 @@
 9. `dex_uploads` — Record of uploaded `.dex` and `.csv` audit files and parsing warning counts.
 10. `prediction_logs` — Live ML observability rows (`model_version`, `inference_mode`, `predicted_daily_p50/p80/p90`, `actual_observed_units`, `inference_latency_ms`).
 
+## Migration Order & Role Permissions
+1. `202612010001_initial_schema.sql` — Creates all 10 relational tables, constraints, and indexes.
+2. `202612010002_rls_policies.sql` — Enables Row-Level Security (RLS) on every table and defines owner-isolation policies.
+3. `202612020001_grant_authenticated.sql` — Grants `USAGE` on schema `public` and table privileges to signed-in `authenticated` users (bounded by RLS).
+4. `202612030001_grant_service_role.sql` — Grants schema and table privileges to backend `service_role` operations (used by FastAPI for `prediction_logs` writes and ops orchestration).
+
 ## Security & Multi-Owner Isolation
 - Every table has Row-Level Security enabled in `202612010002_rls_policies.sql`.
 - Owners only access records where `auth.uid() = owner_id` (or via parent `machines.owner_id` for server-written `prediction_logs`).
+- Seed scripts in `supabase/seed/` (`dev_seed_shah_alam.sql` and `demo_fleet_20_shah_alam.sql`) contain simulated demo data only and use `<OWNER_UUID>` placeholders with zero hardcoded credentials or personal data.

@@ -241,8 +241,8 @@ def _parse_dex_content(raw_content: str, machine_id_override: Optional[str]) -> 
         raise AppError(
             code="UNRECOGNIZED_DEX_PAYLOAD",
             status_code=status.HTTP_400_BAD_REQUEST,
-            message="No valid EVA-DTS slot or fault segments (PA1, EA1/EA2) were found in the .DEX file.",
-            message_ms="Tiada segmen slot atau ralat EVA-DTS yang sah (PA1, EA1/EA2) ditemui dalam fail .DEX.",
+            message="We could not read any products or machine alerts from this file. Please check it is the right machine file and try again.",
+            message_ms="Kami tidak dapat membaca sebarang produk atau amaran mesin daripada fail ini. Sila pastikan ia fail mesin yang betul dan cuba lagi.",
         )
 
     return _ParsedPayload(
@@ -264,8 +264,8 @@ def _parse_csv_content(raw_content: str, machine_id_override: Optional[str]) -> 
         raise AppError(
             code="EMPTY_CSV_FILE",
             status_code=status.HTTP_400_BAD_REQUEST,
-            message="The uploaded .CSV file has no header row.",
-            message_ms="Fail .CSV yang dimuat naik tidak mempunyai baris pengepala.",
+            message="This spreadsheet file is empty or missing column titles at the top. Please check the file and try again.",
+            message_ms="Fail jadual ini kosong atau tiada tajuk lajur di bahagian atas. Sila semak fail tersebut dan cuba lagi.",
         )
 
     headers = {h.strip().lower(): h for h in reader.fieldnames if h and h.strip()}
@@ -274,8 +274,8 @@ def _parse_csv_content(raw_content: str, machine_id_override: Optional[str]) -> 
         raise AppError(
             code="INVALID_CSV_COLUMNS",
             status_code=status.HTTP_400_BAD_REQUEST,
-            message="CSV file must include a 'sku_code' (or 'sku') column.",
-            message_ms="Fail CSV mesti mengandungi lajur 'sku_code' (atau 'sku').",
+            message="This spreadsheet needs a product code column (such as 'sku_code' or 'sku'). Please add it and try again.",
+            message_ms="Fail jadual ini memerlukan lajur kod produk (seperti 'sku_code' atau 'sku'). Sila tambah lajur tersebut dan cuba lagi.",
         )
 
     def _get(row: dict[str, str], *aliases: str) -> str:
@@ -357,8 +357,8 @@ def _parse_csv_content(raw_content: str, machine_id_override: Optional[str]) -> 
         raise AppError(
             code="NO_VALID_CSV_ROWS",
             status_code=status.HTTP_400_BAD_REQUEST,
-            message="No valid product/slot rows could be parsed from the uploaded .CSV file.",
-            message_ms="Tiada baris produk/slot yang sah dapat diproses daripada fail .CSV yang dimuat naik.",
+            message="We could not read any products from this file. Please check it is the right file and try again.",
+            message_ms="Kami tidak dapat membaca sebarang produk daripada fail ini. Sila pastikan ia fail yang betul dan cuba lagi.",
         )
 
     if machine_name == DEFAULT_MACHINE_NAME and machine_code != DEFAULT_MACHINE_CODE:
