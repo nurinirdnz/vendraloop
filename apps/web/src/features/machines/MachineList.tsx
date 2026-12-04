@@ -8,6 +8,14 @@ import { AddSlotForm } from "./AddSlotForm";
 import { QuickHealthReport } from "./QuickHealthReport";
 import { SlotGrid } from "./SlotGrid";
 
+/**
+ * Page anchor for one machine card, e.g. `machine-<uuid>`. Home's
+ * "Needs action today" links to `/machines#machine-<uuid>` to open it.
+ */
+export function machineAnchorId(machineId: string): string {
+  return `machine-${machineId}`;
+}
+
 interface MachineListProps {
   ownerId: string;
   machines: MachineWithSlots[];
@@ -23,7 +31,12 @@ export function MachineList({ ownerId, machines, onSlotAdded }: MachineListProps
   return (
     <ul className="space-y-4">
       {machines.map((machine) => (
-        <li key={machine.id}>
+        <li
+          key={machine.id}
+          id={machineAnchorId(machine.id)}
+          tabIndex={-1}
+          className="scroll-mt-24 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
           <MachineCard
             ownerId={ownerId}
             machine={machine}

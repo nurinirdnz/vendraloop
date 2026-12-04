@@ -1,5 +1,5 @@
-import type { MachineDecisionRequest, SlotDecision } from "../../types/api";
-import type { MachineWithSlots, RecentSaleRow } from "../../lib/supabase";
+import type { MachineDecisionRequest, MachineDecisionSignal, SlotDecision } from "../../types/api";
+import type { HealthIssueType, MachineWithSlots, RecentSaleRow } from "../../lib/supabase";
 
 /** How many days ahead the stock forecast looks (days). */
 export const VISIT_HORIZON_DAYS = 2;
@@ -169,4 +169,58 @@ export function formatVisitDate(
   return new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" }).format(
     new Date(year, month - 1, day),
   );
+}
+
+/** A slot that will run out within this many days counts as "almost empty" (days). */
+export const ALMOST_EMPTY_DAYS = 1;
+
+/** One plain reason a machine needs the owner today. */
+export type ActionReason =
+  | { kind: "empty"; count: number }
+  | { kind: "almostEmpty"; count: number }
+  | { kind: "problem"; issueTypes: HealthIssueType[] }
+  | { kind: "restockDue" };
+
+/**
+ * Lists why a machine needs action today, most serious first. An empty list
+ * means nothing needs doing today.
+ *
+ * - "empty": slots with 0 left right now.
+ * - "almostEmpty": slots that still have stock but will run out within
+ *   `ALMOST_EMPTY_DAYS` and have a restock suggested.
+ * - "problem": open problems the owner reported (each type listed once).
+ * - "restockDue": only when none of the above apply but the suggested visit
+ *   date is today or already past, so the owner still sees why.
+ */
+export function actionReasonsToday(
+  plan: Pick<MachineDecisionSignal, "next_best_visit_date" | "slot_decisions">,
+  issueTypes: HealthIssueType[],
+  now: Date = new Date(),
+): ActionReason[] {
+  const reasons: ActionReason[] = [];
+
+  const emptyCount = plan.slot_decisions.filter((decision) => decision.current_stock === 0).length;
+  if (emptyCount > 0) {
+    reasons.push({ kind: "empty", count: emptyCount });
+  }
+
+  const almostEmptyCount = plan.slot_decisions.filter(
+    (decision) =>
+      decision.current_stock > 0 &&
+      decision.recommended_restock_qty > 0 &&
+      decision.days_to_stockout <= ALMOST_EMPTY_DAYS,
+  ).length;
+  if (almostEmptyCount > 0) {
+    reasons.push({ kind: "almostEmpty", count: almostEmptyCount });
+  }
+
+  const uniqueIssues = [...new Set(issueTypes)];
+  if (uniqueIssues.length > 0) {
+    reasons.push({ kind: "problem", issueTypes: uniqueIssues });
+  }
+
+  if (reasons.length === 0 && plan.next_best_visit_date <= localDateString(now)) {
+    reasons.push({ kind: "restockDue" });
+  }
+  return reasons;
 }

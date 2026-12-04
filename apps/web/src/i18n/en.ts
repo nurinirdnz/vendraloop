@@ -66,6 +66,13 @@ export const en = {
     refillFirst: "Refill first",
     bringItem: "Bring {qty}",
     fixOnVisit: "Fix on this visit: {issues}",
+    actionTodayTitle: "Needs action today",
+    actionTodayNone: "Nothing needs action today.",
+    reasonEmpty: "Empty slots: {count}",
+    reasonAlmostEmpty: "Almost empty: {count}",
+    reasonProblem: "Problem: {issues}",
+    reasonRestockDue: "Restock is due today",
+    openMachine: "Open {machine}",
     starterNote:
       "This is a starting estimate based on your current stock. It gets more accurate as you keep updating stock.",
   },

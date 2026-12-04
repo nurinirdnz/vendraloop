@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Box, CheckCircle2, LogIn, Plus } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorBanner } from "../components/ErrorBanner";
@@ -42,6 +43,21 @@ export function MachinesPage() {
       active = false;
     };
   }, [userId, reloadKey]);
+
+  // Opened from Home's "Needs action today" (`/machines#machine-<id>`): once the
+  // list has loaded, jump to that machine and move keyboard focus to it.
+  // Runs once per link: later list changes (such as adding an item) must not
+  // pull the owner back to this machine.
+  const { hash } = useLocation();
+  const jumpedToHash = useRef("");
+  useEffect(() => {
+    if (!machines || !hash.startsWith("#machine-") || jumpedToHash.current === hash) return;
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) return;
+    jumpedToHash.current = hash;
+    target.scrollIntoView?.({ block: "start" });
+    target.focus({ preventScroll: true });
+  }, [machines, hash]);
 
   const reload = () => {
     setMachines(null);
