@@ -51,7 +51,7 @@ flowchart LR
 
 - **Brand Tokens (`apps/web/src/index.css`, "Night Aurora"):** Primary Berry Plum `#8E2A6B`, Success Green `#15803D`, Accent Warm Amber `#B45309`, Aluminium cabinet `#E9EBF3`, keypad display Blush `#FBF0F7` / ink `#4A1538`, Page `#F7F7FB`, Card `#FFFFFF`, Border `#E3E3EE`, Ink `#14142E`, Muted `#4F4F6C`. The aurora glow (`--aurora-*`) is decoration only.
 - **Typography:** `Plus Jakarta Sans` (`400/500/600/700/800`) for headings and body. Frosted `.glass` on the header, side rail and phone tab bar only.
-- **Hard Gates:** Zero purple/indigo, zero gradient text, zero `hover:scale-*`, zero `transition-all`, monochrome Lucide icons only, real `<button>`/`<a>` (no `div onClick`), visible `<label>` and `focus-visible` states, colour never the only indicator, `prefers-reduced-motion` static fallback, zero hardcoded metrics, and `data-sample="true"` on all simulated demos/benchmarks.
+- **Hard Gates:** Zero purple/indigo/violet as UI accents (allowed only inside the decorative `.aurora` glow; the Berry Plum brand colour is a magenta, not a purple), zero gradients outside `.aurora`, zero glassmorphism outside the `.glass` header, side rail and phone tab bar, zero gradient text, zero `hover:scale-*`, zero `transition-all`, monochrome Lucide icons only, real `<button>`/`<a>` (no `div onClick`), visible `<label>` and `focus-visible` states, colour never the only indicator, `prefers-reduced-motion` static fallback, zero hardcoded metrics, and `data-sample="true"` on all simulated demos/benchmarks.
 
 ---
 
