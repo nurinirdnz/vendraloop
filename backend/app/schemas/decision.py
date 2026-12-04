@@ -85,7 +85,10 @@ class MachineDecisionRequest(BaseModel):
     owner_id: Optional[str] = Field(
         default=None,
         max_length=64,
-        description="Optional Supabase auth user UUID for RLS-scoped prediction logging.",
+        description=(
+            "Deprecated and ignored by the server. Prediction logs are attributed "
+            "only to the owner proven by the Authorization Bearer token."
+        ),
     )
     reference_date: Optional[date] = Field(
         default=None,

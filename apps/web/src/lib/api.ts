@@ -10,7 +10,13 @@ import type {
   ReadinessResponse,
 } from "../types/api";
 
-const REQUEST_TIMEOUT_MS = 8000;
+/**
+ * How long to wait for the server before giving up (milliseconds).
+ * The Render free plan puts the server to sleep when idle, and waking it can
+ * take 30-60 s. A shorter limit made the first visit of the day fail even
+ * though the loading text promises "up to a minute" (VEN-39).
+ */
+export const REQUEST_TIMEOUT_MS = 60_000;
 
 /**
  * Typed error raised by the centralised VendraLoop API client.
@@ -113,15 +119,21 @@ export function fetchBackendReadiness(signal?: AbortSignal): Promise<ReadinessRe
   return apiRequest<ReadinessResponse>("/api/v1/ready", { signal });
 }
 
-/** Calls `POST /api/v1/decision/recommend` to compute restock recommendations. */
+/**
+ * Calls `POST /api/v1/decision/recommend` to compute restock recommendations.
+ * Pass the owner's Supabase `accessToken` so the server can save the forecast
+ * log under that verified owner; guests may leave it out.
+ */
 export function fetchDecisionRecommendation(
   payload: MachineDecisionRequest,
   signal?: AbortSignal,
+  accessToken?: string,
 ): Promise<MachineDecisionSignal> {
   return apiRequest<MachineDecisionSignal>("/api/v1/decision/recommend", {
     method: "POST",
     body: payload,
     signal,
+    accessToken,
   });
 }
 

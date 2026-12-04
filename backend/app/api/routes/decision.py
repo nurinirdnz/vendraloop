@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
 
+from app.core.auth import get_optional_owner_id
+from app.core.errors import AppError
 from app.db.prediction_logger import schedule_prediction_logging
 from app.schemas.decision import (
     EvaluationReportResponse,
@@ -42,16 +44,37 @@ _SERIES_START_DATE = date(2026, 11, 19)
 _MA_WINDOW_DAYS = 7
 
 
+async def get_logging_owner_id(
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> str | None:
+    """Return the signed-in owner's UUID for prediction logging, or None.
+
+    The owner always comes from a verified Supabase sign-in token, never from
+    the request body: prediction logs are written with the service-role key,
+    which bypasses RLS, so a body-supplied `owner_id` would let any caller
+    write rows into another owner's account. A missing, expired or invalid
+    token does not block the recommendation itself (it needs no sign-in);
+    the logs are simply saved without an owner.
+    """
+    try:
+        return await get_optional_owner_id(request, authorization)
+    except AppError:
+        return None
+
+
 @router.post("/recommend", response_model=MachineDecisionSignal)
 async def recommend_replenishment(
     payload: MachineDecisionRequest,
     background_tasks: BackgroundTasks,
     request: Request,
+    verified_owner_id: str | None = Depends(get_logging_owner_id),
 ) -> MachineDecisionSignal:
     """Generate uncertainty-aware restock recommendations for a single machine.
 
     Schedules non-blocking prediction logging via FastAPI BackgroundTasks so
-    database writes do not add latency to the response.
+    database writes do not add latency to the response. Logs are attributed
+    only to the owner proven by the Bearer token; `payload.owner_id` is ignored.
     """
     service = request.app.state.decision_service
     db_client = request.app.state.db_client
@@ -61,7 +84,7 @@ async def recommend_replenishment(
         background_tasks,
         db_client,
         signal,
-        owner_id=payload.owner_id,
+        owner_id=verified_owner_id,
     )
     return signal
 
