@@ -40,9 +40,9 @@ export const en = {
   nextVisit: {
     title: "Next visit",
     loading:
-      "Working out your next visit... The first time can take up to a minute while the server wakes up.",
+      "Working out your next visit... The first time can take up to a minute while VendraLoop starts up.",
     loadError:
-      "We couldn't work out your next visit right now. The server may be waking up. Please try again in a minute.",
+      "We couldn't work out your next visit right now. VendraLoop may still be starting up. Please try again in a minute.",
     noMachines: "Add your machine and its slots to see when to visit next.",
     addMachine: "Add my machine",
     updateStock: "Update stock",
@@ -65,16 +65,15 @@ export const en = {
       "This is a starting estimate based on your current stock. It gets more accurate as you keep updating stock.",
   },
   health: {
-    title: "Server connection",
-    checking: "Checking connection to VendraLoop server...",
+    title: "App connection",
+    checking: "Checking that VendraLoop is working...",
     connected: "Connected",
     degraded: "Needs attention",
     offline: "Not connected",
     refresh: "Check connection",
-    versionLabel: "API version",
-    environmentLabel: "Environment",
-    databaseLabel: "Database",
-    modelLabel: "Forecast model",
+    versionLabel: "App version",
+    databaseLabel: "Saved data",
+    modelLabel: "Stock estimates",
     statusReady: "Ready",
     statusUnconfigured: "Not set up yet",
     statusDegraded: "Needs attention",
@@ -82,9 +81,9 @@ export const en = {
   auth: {
     title: "Owner account",
     unconfiguredNote:
-      "Account sign-in is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/web/.env when your Supabase project is ready.",
-    statusConfigured: "Configured",
-    statusUnconfigured: "Local preview mode",
+      "Sign-in is not set up on this copy of VendraLoop yet. You can still try the sample restock check on Home.",
+    statusConfigured: "Ready",
+    statusUnconfigured: "Trial mode",
     intro: "Sign in to save your machines and stock counts. Only you can see your data.",
     modeLabel: "Sign in or create an account",
     signInTab: "Sign in",
@@ -119,7 +118,7 @@ export const en = {
     title: "Test a restock estimate",
     sampleBadge: "Sample slot data",
     sampleNotice:
-      "Sample data for testing the live forecast connection — replace with your real machine slots after account setup.",
+      "Sample numbers only, to show how VendraLoop works. After you sign in, use your own machine slots.",
     stockLabel: "Current stock (units)",
     stockHelper: "Enter between 0 and 20 units for the sample Iced Coffee slot.",
     stockError: "Enter a whole number between 0 and 20 units.",
@@ -129,8 +128,8 @@ export const en = {
     nextVisitLabel: "Suggested next visit",
     restockQtyLabel: "Suggested restock",
     costLabel: "Estimated restock cost",
-    regretLabel: "Estimated missed-sale risk",
-    modeColdStart: "Starter estimate (limited history)",
+    regretLabel: "Sales you could miss",
+    modeColdStart: "Starting estimate (few sales recorded yet)",
     modeMl: "Based on real sales patterns",
     unitsSuffix: "units",
   },
@@ -138,7 +137,7 @@ export const en = {
     title: "Your vending machines",
     emptyTitle: "No machines added yet",
     emptyDescription:
-      "Connect your Supabase project in Settings to add machines, update slot counts, and track restock history.",
+      "Sign-in is not set up on this copy of VendraLoop yet, so machines can't be saved. Open Settings for details.",
     emptyAction: "Open settings",
     signInTitle: "Sign in to see your machines",
     signInDescription: "Your machines and stock counts are private to your account.",
@@ -199,13 +198,13 @@ export const en = {
   shopping: {
     title: "Restock shopping list",
     subtitle: "What to buy for your next visit, grouped into cartons, with the RM cost and expected profit.",
-    emptyTitle: "No items queued for restocking",
+    emptyTitle: "Nothing on your list yet",
     emptyDescription:
-      "Once your machines and slot counts are saved, VendraLoop will group required cartons and estimated RM costs here.",
+      "Once your machines and stock counts are saved, your cartons and RM costs will show here.",
     emptyAction: "Review machines",
     signInTitle: "Sign in to see your shopping list",
     signInDescription: "Your list is made from your own machines and stock counts.",
-    loading: "Making your shopping list... The first time can take up to a minute while the server wakes up.",
+    loading: "Making your shopping list... The first time can take up to a minute while VendraLoop starts up.",
     loadError: "We couldn't make your shopping list right now. Please try again in a minute.",
     noMachinesTitle: "Add a machine first",
     noMachinesDescription: "Add your machine and its slots, and your shopping list will appear here.",
@@ -463,12 +462,12 @@ export const en = {
     openInbox: "Open approval inbox",
   },
   settings: {
-    title: "Workspace settings",
+    title: "Settings",
     languageSectionTitle: "Display language",
-    languageSectionHelp: "Switch all labels, alerts, and notifications between English and Bahasa Melayu.",
-    envSectionTitle: "Connection summary",
-    apiEndpointLabel: "Backend API address",
-    supabaseStatusLabel: "Supabase client",
+    languageSectionHelp: "Show all words in English or Bahasa Melayu.",
+    envSectionTitle: "Connection details",
+    apiEndpointLabel: "Server address",
+    supabaseStatusLabel: "Account sign-in",
   },
   notFound: {
     title: "We couldn't find that page",
@@ -481,7 +480,7 @@ export const en = {
     retry: "Try again",
   },
   footer: {
-    note: "VendraLoop base system — Malaysian vending operations workspace.",
+    note: "VendraLoop — stock and restock helper for vending machines in Malaysia.",
   },
 } as const;
 

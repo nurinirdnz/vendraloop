@@ -29,6 +29,7 @@ import { LanguageProvider } from "../i18n/LanguageContext";
 import { MachinesPage } from "../pages/MachinesPage";
 import { ShoppingPage } from "../pages/ShoppingPage";
 import { AppRoutes } from "../routes/AppRoutes";
+import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
 
 const mocks = vi.hoisted(() => ({
   auth: {
@@ -994,5 +995,35 @@ describe("Anti-slop hygiene (VEN-31)", () => {
   it("has no hype words in EN or BM copy", () => {
     const copy = JSON.stringify(en) + JSON.stringify(ms);
     expect(copy).not.toMatch(HYPE_WORDS);
+  });
+});
+
+describe("Settings shows plain words only (VEN-42)", () => {
+  it("hides raw server details like model file names and 'production'", async () => {
+    const payloads: Record<string, unknown> = {
+      "/api/v1/health": { status: "ok", service: "VendraLoop API", version: "0.1.0", environment: "production", timestamp_utc: "2026-12-04T00:00:00Z" },
+      "/api/v1/ready": {
+        status: "ready",
+        service: "VendraLoop API",
+        version: "0.1.0",
+        checks: {
+          database: { status: "ready", detail: "Supabase REST endpoint is reachable." },
+          decision_engine_artefacts: { status: "ready", detail: "Loaded quantile LightGBM artefacts (v1.0-lgbm-quantile-kaggle)." },
+        },
+      },
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      return new Response(JSON.stringify(payloads[path] ?? {}), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    renderWithLanguage(<SystemHealthPanel />);
+
+    expect(await screen.findByText("Stock estimates")).toBeInTheDocument();
+    expect(screen.getByText("App connection")).toBeInTheDocument();
+    expect(screen.getByText("0.1.0")).toBeInTheDocument();
+    const text = document.body.textContent ?? "";
+    for (const raw of ["LightGBM", "lgbm", "Supabase", "production", "API"]) {
+      expect(text, raw).not.toContain(raw);
+    }
   });
 });
