@@ -157,6 +157,16 @@ export const ms: TranslationDictionary = {
     slotsHeading: "Slot",
     stockOf: "{stock} daripada {capacity} ada",
     sellPrice: "Jual RM {price}",
+    addItem: "Tambah barang",
+    addItemTileHint: "Letak barang baharu dalam slot kosong",
+    addItemTitle: "Tambah barang baharu",
+    addItemIntro:
+      "Letak barang baharu dalam slot kosong mesin ini. Barang itu akan dipaparkan dalam senarai stok di atas.",
+    newItemLegend: "Barang baharu",
+    saveItem: "Simpan barang",
+    savingItem: "Sedang menyimpan barang...",
+    itemAdded: "{name} ditambah ke slot {code}.",
+    addItemError: "Barang ini tidak dapat ditambah. Semak sambungan internet anda dan cuba lagi.",
   },
   wizard: {
     title: "Tambah mesin pertama anda",
@@ -190,6 +200,8 @@ export const ms: TranslationDictionary = {
     stockError: "Masukkan nombor bulat dari 0 sampai muatan slot.",
     costError: "Masukkan harga RM 0 atau lebih.",
     priceError: "Masukkan harga lebih dari RM 0.",
+    priceBelowCostWarning:
+      "Harga jual lebih rendah daripada harga beli. Anda rugi RM {loss} bagi setiap barang yang dijual. Anda masih boleh simpan jika ini memang sengaja.",
     fixErrors: "Sila betulkan ruangan yang bertanda.",
     addSlot: "Tambah slot",
     removeSlot: "Buang slot {n}",

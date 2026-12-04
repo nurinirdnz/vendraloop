@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -63,10 +63,22 @@ const SUMMARY_ORDER: SlotStatus[] = ["empty", "low", "healthy"];
 const STEP_BUTTON =
   "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40";
 
+/** The "Add item" tile shown as the last, empty slot of the machine. */
+interface AddItemTile {
+  onClick: () => void;
+  /** Whether the Add item form is open (for `aria-expanded`). */
+  isOpen: boolean;
+  /** Id of the Add item form panel (for `aria-controls`). */
+  panelId: string;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+}
+
 interface SlotGridProps {
   ownerId: string;
   machineId: string;
   slots: SlotRow[];
+  /** Optional "Add item" tile at the end of the grid, like an empty slot. */
+  addItem?: AddItemTile;
 }
 
 /**
@@ -76,7 +88,7 @@ interface SlotGridProps {
  * and a "Ran empty earlier?" flag. Saving writes
  * the new counts to Supabase `slots`, plus `sales_logs` / `restock_logs`.
  */
-export function SlotGrid({ ownerId, machineId, slots }: SlotGridProps) {
+export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) {
   const { t } = useLanguage();
   // `saved` mirrors what is in the database; `draft` is what the owner is editing.
   const [savedSlots, setSavedSlots] = useState<SlotRow[]>(slots);
@@ -84,6 +96,23 @@ export function SlotGrid({ ownerId, machineId, slots }: SlotGridProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [showSaved, setShowSaved] = useState(false);
+  const [knownSlots, setKnownSlots] = useState<SlotRow[]>(slots);
+
+  // A new item was added to this machine: show its slot too, but keep any
+  // counts the owner has changed and not saved yet on the other slots.
+  if (slots !== knownSlots) {
+    setKnownSlots(slots);
+    const knownIds = new Set(savedSlots.map((slot) => slot.id));
+    const added = slots.filter((slot) => !knownIds.has(slot.id));
+    if (added.length > 0) {
+      setSavedSlots((current) =>
+        [...current, ...added].sort((a, b) =>
+          a.selection_code.localeCompare(b.selection_code, undefined, { numeric: true }),
+        ),
+      );
+      setDraft((current) => ({ ...toDraftMap(added), ...current }));
+    }
+  }
 
   const changes: SlotStockChange[] = savedSlots
     .filter((slot) => {
@@ -297,6 +326,31 @@ export function SlotGrid({ ownerId, machineId, slots }: SlotGridProps) {
               </li>
             );
           })}
+          {addItem && (
+            <li className="flex min-w-0">
+              <button
+                ref={addItem.buttonRef}
+                type="button"
+                onClick={addItem.onClick}
+                aria-expanded={addItem.isOpen}
+                aria-controls={addItem.isOpen ? addItem.panelId : undefined}
+                aria-label={t.machines.addItem}
+                aria-describedby={`${addItem.panelId}-hint`}
+                className="flex min-h-40 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/40 bg-primary-soft p-3 text-center text-primary transition-colors duration-150 hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-expanded:border-primary aria-expanded:bg-primary/10"
+              >
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white">
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="text-sm font-bold">{t.machines.addItem}</span>
+                <span
+                  id={`${addItem.panelId}-hint`}
+                  className="max-w-[14rem] text-xs leading-snug text-primary/80"
+                >
+                  {t.machines.addItemTileHint}
+                </span>
+              </button>
+            </li>
+          )}
         </ul>
       </div>
 

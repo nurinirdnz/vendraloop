@@ -216,6 +216,60 @@ export async function createMachineWithSlots(
   return machineId;
 }
 
+/** Thrown when a new slot reuses a slot code the machine already has. */
+export class DuplicateSlotCodeError extends Error {
+  constructor() {
+    super("Slot code already used on this machine.");
+    this.name = "DuplicateSlotCodeError";
+  }
+}
+
+/**
+ * Adds one new slot (item) to a machine the owner already has and returns the
+ * saved row. RLS checks `owner_id = auth.uid()`; the `(machine_id, selection_code)`
+ * unique rule is reported as `DuplicateSlotCodeError` so the UI can explain it.
+ */
+export async function addSlotToMachine(
+  ownerId: string,
+  machineId: string,
+  slot: NewSlotInput,
+): Promise<SlotRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("slots")
+    .insert({
+      owner_id: ownerId,
+      machine_id: machineId,
+      selection_code: slot.selection_code.trim().toUpperCase(),
+      sku_code: makeSkuCode(slot.product_name, slot.selection_code),
+      product_name: slot.product_name.trim(),
+      category: slot.category,
+      capacity: slot.capacity,
+      current_stock: slot.current_stock,
+      wholesale_cost_rm: slot.wholesale_cost_rm,
+      retail_price_rm: slot.retail_price_rm,
+    })
+    .select(
+      "id, machine_id, selection_code, sku_code, product_name, category, capacity, " +
+        "current_stock, wholesale_cost_rm, retail_price_rm, empty_earlier_flag",
+    )
+    .single<SlotRow>();
+
+  if (error?.code === UNIQUE_VIOLATION) {
+    throw new DuplicateSlotCodeError();
+  }
+  if (error || !data) {
+    throw new Error(error?.message ?? "Slot insert returned no row.");
+  }
+  return {
+    ...data,
+    capacity: Number(data.capacity),
+    current_stock: Number(data.current_stock),
+    wholesale_cost_rm: Number(data.wholesale_cost_rm),
+    retail_price_rm: Number(data.retail_price_rm),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Stock check-in (VEN-20).                                            */
 /* ------------------------------------------------------------------ */

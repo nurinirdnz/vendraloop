@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
     signOut: vi.fn(),
   },
   createMachineWithSlots: vi.fn(),
+  addSlotToMachine: vi.fn(),
   listOwnerMachines: vi.fn(),
   saveStockUpdate: vi.fn(),
   listOpenHealthIssues: vi.fn(),
@@ -60,6 +61,7 @@ vi.mock("../lib/supabase", async (importOriginal) => {
     ...actual,
     getSupabaseClient: () => ({ auth: mocks.auth }),
     createMachineWithSlots: mocks.createMachineWithSlots,
+    addSlotToMachine: mocks.addSlotToMachine,
     listOwnerMachines: mocks.listOwnerMachines,
     saveStockUpdate: mocks.saveStockUpdate,
     listOpenHealthIssues: mocks.listOpenHealthIssues,
@@ -217,6 +219,52 @@ describe("AddMachineWizard (VEN-16)", () => {
     expect(screen.getAllByText("Each slot needs a different code.")).toHaveLength(2);
     expect(screen.getAllByText(/whole number from 0 up to the capacity/i).length).toBeGreaterThan(0);
   });
+
+  it("warns when the sell price is below the buy price but still lets the owner save", async () => {
+    mocks.createMachineWithSlots.mockResolvedValue("machine-1");
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    renderWithLanguage(
+      <AddMachineWizard ownerId="owner-1" existingMachineCount={0} onSaved={onSaved} />,
+    );
+    await user.type(screen.getByLabelText("Machine name"), "Test");
+    await user.type(screen.getByLabelText("Location"), "Shah Alam");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    const products = screen.getAllByLabelText("Product name");
+    const stocks = screen.getAllByLabelText("Stock now (units)");
+    const costs = screen.getAllByLabelText("Buy price (RM)");
+    const prices = screen.getAllByLabelText("Sell price (RM)");
+    for (let i = 0; i < 3; i += 1) {
+      await user.type(products[i], `Item ${i + 1}`);
+      await user.type(stocks[i], "4");
+      await user.type(costs[i], "2.00");
+      await user.type(prices[i], "3.00");
+    }
+    expect(screen.queryByText(/lower than your buy price/i)).not.toBeInTheDocument();
+
+    // Same price as cost is not a loss, so no warning yet.
+    await user.clear(prices[0]);
+    await user.type(prices[0], "2.00");
+    expect(screen.queryByText(/lower than your buy price/i)).not.toBeInTheDocument();
+
+    // Below cost shows the warning, linked to the price field.
+    await user.clear(prices[0]);
+    await user.type(prices[0], "1.70");
+    const warning = screen.getByText(/lose RM 0\.30 on each item sold/i);
+    expect(warning).toBeInTheDocument();
+    expect(prices[0].getAttribute("aria-describedby")).toContain(warning.closest("p")?.id);
+    expect(prices[0]).toHaveAttribute("aria-invalid", "false");
+
+    // It is a warning, not an error: saving still works.
+    await user.click(screen.getByRole("button", { name: "Save machine" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+
+    // Fixing the price removes the warning.
+    await user.clear(prices[0]);
+    await user.type(prices[0], "2.50");
+    expect(screen.queryByText(/lower than your buy price/i)).not.toBeInTheDocument();
+  });
 });
 
 describe("MachinesPage (VEN-16)", () => {
@@ -259,6 +307,120 @@ function makeSlot(overrides: Partial<SlotRow>): SlotRow {
     ...overrides,
   };
 }
+
+describe("Add item to a machine the owner already has", () => {
+  const existingMachine: MachineWithSlots = {
+    id: "machine-1",
+    machine_code: "VM-01",
+    name: "HEP FSKM",
+    location_name: "Block CS1, FSKM, UiTM Shah Alam",
+    district: "Shah Alam",
+    status: "active",
+    created_at: "2026-12-01T00:00:00Z",
+    slots: [
+      makeSlot({ id: "slot-1", selection_code: "A1", product_name: "Sprite" }),
+      makeSlot({ id: "slot-2", selection_code: "A2", product_name: "Boh" }),
+      makeSlot({ id: "slot-3", selection_code: "A3", product_name: "Lasagna" }),
+    ],
+  };
+
+  async function openAddItemForm() {
+    mocks.auth.getSession.mockResolvedValue({
+      data: { session: { user: { id: "owner-1", email: "owner@example.com" } } },
+    });
+    mocks.listOwnerMachines.mockResolvedValue([existingMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderWithLanguage(<MachinesPage />);
+    await user.click(await screen.findByRole("button", { name: "Add item" }));
+    return user;
+  }
+
+  it("suggests the next slot code, warns below cost, saves and shows the new item in the grid", async () => {
+    const user = await openAddItemForm();
+    expect(screen.getByRole("heading", { name: "Add a new item" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Add item" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Slot code")).toHaveValue("A4");
+
+    await user.type(screen.getByLabelText("Product name"), "Milo");
+    await user.type(screen.getByLabelText("Stock now (units)"), "6");
+    await user.type(screen.getByLabelText("Buy price (RM)"), "2.50");
+    await user.type(screen.getByLabelText("Sell price (RM)"), "2.00");
+    expect(screen.getByText(/lose RM 0\.50 on each item sold/i)).toBeInTheDocument();
+
+    mocks.addSlotToMachine.mockResolvedValue(
+      makeSlot({
+        id: "slot-4",
+        selection_code: "A4",
+        product_name: "Milo",
+        current_stock: 6,
+        wholesale_cost_rm: 2.5,
+        retail_price_rm: 2,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save item" }));
+
+    expect(mocks.addSlotToMachine).toHaveBeenCalledWith(
+      "owner-1",
+      "machine-1",
+      expect.objectContaining({
+        selection_code: "A4",
+        product_name: "Milo",
+        capacity: 10,
+        current_stock: 6,
+        wholesale_cost_rm: 2.5,
+        retail_price_rm: 2,
+      }),
+    );
+    expect(await screen.findByText("Milo added to slot A4.")).toBeInTheDocument();
+    expect(screen.getByText("Milo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add item" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Add item" })).toHaveAttribute("aria-expanded", "false");
+    // No full reload: the new slot is added in place.
+    expect(mocks.listOwnerMachines).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks a slot code the machine already uses, before and after saving", async () => {
+    const user = await openAddItemForm();
+    const code = screen.getByLabelText("Slot code");
+    await user.clear(code);
+    await user.type(code, "a2");
+    await user.type(screen.getByLabelText("Product name"), "Milo");
+    await user.type(screen.getByLabelText("Stock now (units)"), "6");
+    await user.type(screen.getByLabelText("Buy price (RM)"), "2.00");
+    await user.type(screen.getByLabelText("Sell price (RM)"), "3.00");
+    await user.click(screen.getByRole("button", { name: "Save item" }));
+
+    expect(screen.getByText("Each slot needs a different code.")).toBeInTheDocument();
+    expect(mocks.addSlotToMachine).not.toHaveBeenCalled();
+
+    // If the database still finds a clash (e.g. added on another phone), explain it the same way.
+    const { DuplicateSlotCodeError } = await import("../lib/supabase");
+    mocks.addSlotToMachine.mockRejectedValue(new DuplicateSlotCodeError());
+    await user.clear(code);
+    await user.type(code, "A9");
+    await user.click(screen.getByRole("button", { name: "Save item" }));
+    expect(await screen.findByText("Each slot needs a different code.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add a new item" })).toBeInTheDocument();
+  });
+
+  it("keeps the form open with a friendly message when saving fails, and Cancel closes it", async () => {
+    const user = await openAddItemForm();
+    await user.type(screen.getByLabelText("Product name"), "Milo");
+    await user.type(screen.getByLabelText("Stock now (units)"), "6");
+    await user.type(screen.getByLabelText("Buy price (RM)"), "2.00");
+    await user.type(screen.getByLabelText("Sell price (RM)"), "3.00");
+    mocks.addSlotToMachine.mockRejectedValue(new Error("network down"));
+    await user.click(screen.getByRole("button", { name: "Save item" }));
+
+    expect(await screen.findByText(/couldn't add this item/i)).toBeInTheDocument();
+    expect(screen.queryByText("network down")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "Add a new item" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add item" })).toHaveFocus();
+  });
+});
 
 describe("Slot status (VEN-20)", () => {
   it("classifies empty, low (<= 30%) and healthy slots", () => {

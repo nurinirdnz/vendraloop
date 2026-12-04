@@ -1,52 +1,125 @@
+import { useEffect, useId, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { Card } from "../../components/Card";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
-import type { MachineWithSlots } from "../../lib/supabase";
+import type { MachineWithSlots, SlotRow } from "../../lib/supabase";
+import { AddSlotForm } from "./AddSlotForm";
 import { QuickHealthReport } from "./QuickHealthReport";
 import { SlotGrid } from "./SlotGrid";
 
 interface MachineListProps {
   ownerId: string;
   machines: MachineWithSlots[];
+  /** Called after a new item (slot) is saved on one of the machines. */
+  onSlotAdded: (machineId: string, slot: SlotRow) => void;
 }
 
 /**
- * One card per machine with the 30-second stock grid and the 1-tap problem report.
+ * One card per machine with the 30-second stock grid (ending in an "Add item"
+ * tile for new slots) and the 1-tap problem report.
  */
-export function MachineList({ ownerId, machines }: MachineListProps) {
-  const { t } = useLanguage();
-
+export function MachineList({ ownerId, machines, onSlotAdded }: MachineListProps) {
   return (
     <ul className="space-y-4">
       {machines.map((machine) => (
         <li key={machine.id}>
-          <Card>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
-                  {machine.name}
-                </h2>
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
-                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="break-words">{machine.location_name}</span>
-                </p>
-              </div>
-              <span className="rounded-sm border border-border bg-canvas px-2 py-0.5 text-xs font-medium text-muted">
-                {formatText(t.machines.machineCode, { code: machine.machine_code })}
-              </span>
-            </div>
-
-            <div className="mt-5">
-              <SlotGrid ownerId={ownerId} machineId={machine.id} slots={machine.slots} />
-            </div>
-
-            <div className="mt-6 border-t border-border pt-5">
-              <QuickHealthReport ownerId={ownerId} machineId={machine.id} />
-            </div>
-          </Card>
+          <MachineCard
+            ownerId={ownerId}
+            machine={machine}
+            onSlotAdded={(slot) => onSlotAdded(machine.id, slot)}
+          />
         </li>
       ))}
     </ul>
+  );
+}
+
+interface MachineCardProps {
+  ownerId: string;
+  machine: MachineWithSlots;
+  onSlotAdded: (slot: SlotRow) => void;
+}
+
+/**
+ * A single machine: name, location, stock grid, the "Add item" form and the
+ * problem report. Owns whether the Add item form is open, and moves focus
+ * back to the "Add item" tile when the form closes.
+ */
+function MachineCard({ ownerId, machine, onSlotAdded }: MachineCardProps) {
+  const { t } = useLanguage();
+  const panelId = useId();
+  const tileRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [isAddingItem, setIsAddingItem] = useState(false);
+  const [returnFocus, setReturnFocus] = useState(false);
+
+  useEffect(() => {
+    if (returnFocus) {
+      tileRef.current?.focus();
+      setReturnFocus(false);
+    }
+  }, [returnFocus]);
+
+  const openAddItem = () => {
+    if (isAddingItem) {
+      // Already open further down: take the owner back to it.
+      headingRef.current?.focus();
+      return;
+    }
+    setIsAddingItem(true);
+  };
+
+  const closeAddItem = () => {
+    setIsAddingItem(false);
+    setReturnFocus(true);
+  };
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
+            {machine.name}
+          </h2>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+            <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="break-words">{machine.location_name}</span>
+          </p>
+        </div>
+        <span className="rounded-sm border border-border bg-canvas px-2 py-0.5 text-xs font-medium text-muted">
+          {formatText(t.machines.machineCode, { code: machine.machine_code })}
+        </span>
+      </div>
+
+      <div className="mt-5">
+        <SlotGrid
+          ownerId={ownerId}
+          machineId={machine.id}
+          slots={machine.slots}
+          addItem={{
+            onClick: openAddItem,
+            isOpen: isAddingItem,
+            panelId,
+            buttonRef: tileRef,
+          }}
+        />
+      </div>
+
+      <AddSlotForm
+        ownerId={ownerId}
+        machineId={machine.id}
+        existingSlots={machine.slots}
+        isOpen={isAddingItem}
+        panelId={panelId}
+        headingRef={headingRef}
+        onClose={closeAddItem}
+        onAdded={onSlotAdded}
+      />
+
+      <div className="mt-6 border-t border-border pt-5">
+        <QuickHealthReport ownerId={ownerId} machineId={machine.id} />
+      </div>
+    </Card>
   );
 }
