@@ -1,6 +1,8 @@
-﻿"""Unit and API tests for VendraLoop operational modules and JWT auth."""
+"""Unit and API tests for VendraLoop operational modules and JWT auth."""
 
 from __future__ import annotations
+
+import re
 
 import logging
 from typing import Callable
@@ -805,3 +807,107 @@ def test_approval_policy_tier1_auto_vs_tier2_boundary_and_endpoint() -> None:
         body = resp.json()
         assert body["tier"] == "tier_1_auto"
         assert body["auto_approved"] is True
+
+
+# ---------------------------------------------------------------------------
+# VEN-35: Simulated 4-way Shah Alam fleet benchmark tests
+# ---------------------------------------------------------------------------
+
+
+def test_get_fleet_benchmark_returns_deterministic_4way_shah_alam_comparison() -> None:
+    """Verify GET /api/v1/ops/benchmark returns 4 policies with simulated provenance and disclaimers.
+
+    Inputs: HTTP GET /api/v1/ops/benchmark called twice to confirm determinism.
+    Output: Provenance `simulated_shah_alam_benchmark`, EN/BM disclaimers, and VendraLoop beating baselines.
+    """
+    app = _build_ops_route_test_app()
+    with TestClient(app) as client:
+        first = client.get("/api/v1/ops/benchmark")
+        second = client.get("/api/v1/ops/benchmark")
+
+    assert first.status_code == 200
+    body = first.json()
+    assert body == second.json()
+    assert body["provenance"] == "simulated_shah_alam_benchmark"
+    assert "simulated" in body["disclaimer_en"].lower()
+    assert "simulasi" in body["disclaimer_ms"].lower()
+
+    policies = body["policies"]
+    assert [row["policy_name"] for row in policies] == [
+        "Fixed 3-Day Schedule",
+        "Basic 30% Alerts",
+        "Separate Refill & Repair",
+        "VendraLoop Combined Plan",
+    ]
+
+    by_name = {row["policy_name"]: row for row in policies}
+    fixed = by_name["Fixed 3-Day Schedule"]
+    basic = by_name["Basic 30% Alerts"]
+    separate = by_name["Separate Refill & Repair"]
+    vendraloop = by_name["VendraLoop Combined Plan"]
+
+    # Reactive baselines suffer emergency repairs; preventive policies eliminate them
+    assert fixed["emergency_repairs"] >= 1
+    assert basic["emergency_repairs"] >= 1
+    assert separate["emergency_repairs"] == 0
+    assert vendraloop["emergency_repairs"] == 0
+
+    # VendraLoop Combined Plan cuts distance and total cost below separate refill/repair and baselines
+    assert vendraloop["total_distance_km"] < separate["total_distance_km"]
+    assert vendraloop["total_cost_rm"] < separate["total_cost_rm"]
+    assert vendraloop["total_cost_rm"] < basic["total_cost_rm"]
+    assert vendraloop["total_cost_rm"] < fixed["total_cost_rm"]
+    assert vendraloop["automated_tasks_pct"] > 0.0
+
+
+# ---------------------------------------------------------------------------
+# VEN-35: Supabase 10-table RLS isolation & append-only audit_logs checks
+# ---------------------------------------------------------------------------
+
+
+def test_supabase_rls_policies_cover_all_10_tables_and_enforce_append_only_audit_logs() -> None:
+    """Verify SQL migrations enable RLS on all 10 tables and keep audit_logs append-only.
+
+    Inputs: supabase/migrations/202612010002_rls_policies.sql and 202612030001_grant_service_role.sql.
+    Output: All 10 tables protected by `auth.uid() = owner_id`, grants include `service_role`, and no UPDATE/DELETE policy on `audit_logs`.
+    """
+    from pathlib import Path
+    repo_root = Path(__file__).resolve().parents[2]
+    rls_sql = (repo_root / "supabase" / "migrations" / "202612010002_rls_policies.sql").read_text(
+        encoding="utf-8"
+    )
+    grant_sql = (
+        repo_root / "supabase" / "migrations" / "202612030001_grant_service_role.sql"
+    ).read_text(encoding="utf-8")
+
+    expected_tables = (
+        "machines",
+        "slots",
+        "sales_logs",
+        "restock_logs",
+        "health_issues",
+        "dispatch_plans",
+        "approvals",
+        "audit_logs",
+        "dex_uploads",
+        "prediction_logs",
+    )
+
+    for table in expected_tables:
+        assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;" in rls_sql
+        assert f"public.{table}" in grant_sql
+
+    assert "TO service_role;" in grant_sql
+    assert "CREATE POLICY \"audit_logs_owner_select\" ON public.audit_logs" in rls_sql
+    assert "CREATE POLICY \"audit_logs_owner_insert\" ON public.audit_logs" in rls_sql
+    audit_policies = re.findall(
+        r'CREATE POLICY\s+"[^"]+"\s+ON\s+public\.audit_logs[^;]*;',
+        rls_sql,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    assert len(audit_policies) == 2
+    for policy in audit_policies:
+        assert "FOR UPDATE" not in policy
+        assert "FOR DELETE" not in policy
+        assert "FOR ALL" not in policy
+
