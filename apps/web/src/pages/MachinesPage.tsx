@@ -7,7 +7,7 @@ import { useAuth } from "../features/auth/useAuth";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
 import { MachineList } from "../features/machines/MachineList";
 import { useLanguage } from "../i18n/LanguageContext";
-import { listOwnerMachines, type MachineWithSlots } from "../lib/supabase";
+import { listOwnerMachines, type MachineWithSlots, type SlotRow } from "../lib/supabase";
 
 /**
  * Owner's machines: sign-in prompt when signed out, the Add Machine wizard for
@@ -52,6 +52,16 @@ export function MachinesPage() {
     setIsAddingAnother(false);
     setShowSaved(true);
     reload();
+  };
+
+  /** Shows a newly added slot straight away, without reloading every machine. */
+  const handleSlotAdded = (machineId: string, slot: SlotRow) => {
+    setShowSaved(false);
+    setMachines((current) =>
+      (current ?? []).map((machine) =>
+        machine.id === machineId ? { ...machine, slots: [...machine.slots, slot] } : machine,
+      ),
+    );
   };
 
   const renderBody = () => {
@@ -104,7 +114,7 @@ export function MachinesPage() {
             {t.machines.savedNotice}
           </p>
         )}
-        <MachineList ownerId={user.id} machines={machines} />
+        <MachineList ownerId={user.id} machines={machines} onSlotAdded={handleSlotAdded} />
         {isAddingAnother ? (
           <AddMachineWizard
             ownerId={user.id}
