@@ -32,6 +32,12 @@
 }
 
 @layer base {
+  /* iPhone held sideways: keep content clear of the notch (needs viewport-fit=cover). */
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
   html {
     font-family: var(--font-sans);
     color: var(--color-ink);
