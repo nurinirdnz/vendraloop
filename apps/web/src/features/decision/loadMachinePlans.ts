@@ -1,5 +1,6 @@
 import { fetchDecisionRecommendation } from "../../lib/api";
 import {
+  getSupabaseClient,
   listOpenHealthIssues,
   listOwnerMachines,
   listRecentSales,
@@ -23,7 +24,7 @@ export interface MachineVisit {
  * Used by both the Home "Next visit" card and the Shopping list.
  */
 export async function loadMachinePlans(ownerId: string): Promise<MachineVisit[]> {
-  const machines = await listOwnerMachines();
+  const [machines, accessToken] = await Promise.all([listOwnerMachines(), readAccessToken()]);
   const sinceIso = historyWindowStartIso();
   const visits = await Promise.all(
     machines
@@ -35,6 +36,8 @@ export async function loadMachinePlans(ownerId: string): Promise<MachineVisit[]>
         ]);
         const plan = await fetchDecisionRecommendation(
           buildDecisionRequest(machine, ownerId, sales),
+          undefined,
+          accessToken,
         );
         return { machine, plan, issues };
       }),
@@ -42,4 +45,21 @@ export async function loadMachinePlans(ownerId: string): Promise<MachineVisit[]>
   return visits.sort((first, second) =>
     first.plan.next_best_visit_date.localeCompare(second.plan.next_best_visit_date),
   );
+}
+
+/**
+ * Returns the signed-in owner's Supabase access token, or undefined.
+ * The server uses it to prove who owns the saved forecast log. Any failure
+ * returns undefined so the restock plan still loads (the server does not
+ * need sign-in to give advice).
+ */
+async function readAccessToken(): Promise<string | undefined> {
+  const client = getSupabaseClient();
+  if (!client) return undefined;
+  try {
+    const { data } = await client.auth.getSession();
+    return data.session?.access_token ?? undefined;
+  } catch {
+    return undefined;
+  }
 }

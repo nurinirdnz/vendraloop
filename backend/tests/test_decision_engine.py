@@ -416,3 +416,85 @@ def test_boundary_cases_zero_stock_full_slot_and_zero_history(client: TestClient
     assert new_sku["slot_inference_mode"] == "cold_start_prior"
     assert 0 <= new_sku["recommended_restock_qty"] <= 10
     assert 0.0 <= new_sku["pred_daily_p50"] <= new_sku["pred_daily_p80"] <= new_sku["pred_daily_p90"]
+
+
+_SPOOFED_OWNER_ID = "11111111-1111-4111-8111-111111111111"
+_VERIFIED_OWNER_ID = "22222222-2222-4222-8222-222222222222"
+_REAL_MACHINE_ID = "33333333-3333-4333-8333-333333333333"
+
+
+def _recommend_with_captured_logs(
+    authorization: str | None,
+    auth_status_code: int,
+) -> tuple[int, list[str | None]]:
+    """POST /recommend with a spoofed body owner_id and return (status, logged owner ids).
+
+    The Supabase sign-in check is answered by a mock transport so no network
+    is used; prediction logs are captured in memory instead of Supabase.
+    """
+    import httpx
+
+    from app.db.client import InMemoryPredictionLogRepository
+    from app.main import create_app
+
+    settings = Settings(
+        app_env="test",
+        supabase_url="https://example.supabase.co",
+        supabase_service_role_key="test-service-role-key",
+        model_artifacts_dir="../ml/artifacts",
+    )
+
+    def auth_handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/auth/v1/user"
+        if auth_status_code != 200:
+            return httpx.Response(auth_status_code, json={"msg": "invalid JWT"})
+        return httpx.Response(200, json={"id": _VERIFIED_OWNER_ID})
+
+    repository = InMemoryPredictionLogRepository()
+    payload = {
+        "machine_id": _REAL_MACHINE_ID,
+        "owner_id": _SPOOFED_OWNER_ID,
+        "reference_date": "2026-12-04",
+        "slots": [
+            {
+                "sku_code": "COKE-320",
+                "product_name": "Coke 320ml",
+                "capacity": 10,
+                "current_stock": 2,
+                "wholesale_cost_rm": 1.2,
+                "retail_price_rm": 2.5,
+            }
+        ],
+    }
+    headers = {"Authorization": authorization} if authorization else {}
+    with TestClient(create_app(settings_override=settings)) as test_client:
+        test_client.app.state.auth_http_client = httpx.AsyncClient(
+            transport=httpx.MockTransport(auth_handler)
+        )
+        test_client.app.state.db_client = repository
+        resp = test_client.post("/api/v1/decision/recommend", json=payload, headers=headers)
+        import asyncio
+
+        records = asyncio.run(repository.list_records())
+    return resp.status_code, [record.owner_id for record in records]
+
+
+def test_recommend_ignores_spoofed_body_owner_id_without_token() -> None:
+    """A body owner_id with no sign-in token must never be written to the logs (VEN-39)."""
+    status_code, logged_owner_ids = _recommend_with_captured_logs(None, 200)
+    assert status_code == 200
+    assert logged_owner_ids == [None]
+
+
+def test_recommend_logs_owner_from_verified_token_not_body() -> None:
+    """A valid Bearer token decides the owner, even when the body names someone else."""
+    status_code, logged_owner_ids = _recommend_with_captured_logs("Bearer good-token", 200)
+    assert status_code == 200
+    assert logged_owner_ids == [_VERIFIED_OWNER_ID]
+
+
+def test_recommend_still_answers_when_token_is_expired() -> None:
+    """An expired token does not break the Home page: advice is returned, logs have no owner."""
+    status_code, logged_owner_ids = _recommend_with_captured_logs("Bearer expired-token", 401)
+    assert status_code == 200
+    assert logged_owner_ids == [None]
