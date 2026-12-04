@@ -69,6 +69,13 @@ export const ms: TranslationDictionary = {
     refillFirst: "Isi dahulu",
     bringItem: "Bawa {qty}",
     fixOnVisit: "Baiki masa lawatan ini: {issues}",
+    actionTodayTitle: "Perlu tindakan hari ini",
+    actionTodayNone: "Tiada apa-apa yang perlu dibuat hari ini.",
+    reasonEmpty: "Slot kosong: {count}",
+    reasonAlmostEmpty: "Hampir habis: {count}",
+    reasonProblem: "Masalah: {issues}",
+    reasonRestockDue: "Perlu isi stok hari ini",
+    openMachine: "Buka {machine}",
     starterNote: "Ini anggaran awal mengikut stok sekarang. Makin kerap anda kemas kini stok, makin tepat.",
   },
   health: {
