@@ -154,6 +154,7 @@ class ApprovalDecisionResponse(BaseModel):
 class BenchmarkPolicyRow(BaseModel):
     """Simulated operational outcome for one policy in the 4-way Shah Alam benchmark."""
 
+    policy_key: str
     policy_name: str
     visits: int = Field(..., ge=0)
     total_distance_km: float = Field(..., ge=0.0)

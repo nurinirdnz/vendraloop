@@ -1,4 +1,4 @@
-﻿"""Live verification harness for Supabase 10-table RLS isolation and Render ops endpoints (VEN-35).
+"""Live verification harness for Supabase 10-table RLS isolation and Render ops endpoints (VEN-35).
 
 Usage (reads credentials from environment variables; never prints secrets):
     python backend/scripts/verify_live_rls_and_ops.py
@@ -9,8 +9,14 @@ Required env vars for Supabase RLS two-account verification:
     TEST_USER_A_EMAIL / TEST_USER_A_PASSWORD
     TEST_USER_B_EMAIL / TEST_USER_B_PASSWORD
 
-Optional env var for live Render HTTPS integration verification:
-    RENDER_API_BASE_URL   (e.g. https://vendraloop-api.onrender.com)
+Optional env vars:
+    SUPABASE_SERVICE_ROLE_KEY   (if set, seeds & cleans up a `prediction_logs` row for User A to verify User B sees 0 rows)
+    RENDER_API_BASE_URL         (e.g. https://vendraloop-api.onrender.com)
+
+Note:
+    Because `audit_logs` is append-only (UPDATE and DELETE are blocked by RLS), running this harness
+    leaves a single `rls_probe` audit row in `audit_logs`, and the Render check approves a synthetic
+    dispatch plan. Prefer running against a staging/test project or expect that probe audit entry.
 """
 
 from __future__ import annotations
@@ -50,6 +56,7 @@ def _sign_in_password(
     email: str,
     password: str,
 ) -> AuthenticatedSession:
+    """Authenticate an email/password test user via Supabase Auth and return their session token."""
     resp = client.post(
         f"{supabase_url.rstrip('/')}/auth/v1/token?grant_type=password",
         headers={
@@ -67,9 +74,10 @@ def _sign_in_password(
     )
 
 
-def _rest_headers(anon_key: str, token: str, prefer: str = "return=representation") -> dict[str, str]:
+def _rest_headers(api_key: str, token: str, prefer: str = "return=representation") -> dict[str, str]:
+    """Build PostgREST authorization headers for either an authenticated user JWT or service_role key."""
     return {
-        "apikey": anon_key,
+        "apikey": api_key,
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
         "Prefer": prefer,
@@ -82,6 +90,7 @@ def verify_supabase_rls_two_accounts(
     anon_key: str,
     user_a: AuthenticatedSession,
     user_b: AuthenticatedSession,
+    service_role_key: str = "",
 ) -> None:
     """Verify User B sees 0 rows of User A across all 10 tables and audit_logs is append-only."""
     base = f"{supabase_url.rstrip('/')}/rest/v1"
@@ -96,6 +105,7 @@ def verify_supabase_rls_two_accounts(
     audit_id = str(uuid.uuid4())
     dex_id = str(uuid.uuid4())
     pred_id = str(uuid.uuid4())
+    pred_seeded = False
 
     seed_rows: list[tuple[str, str, dict[str, Any]]] = [
         (
@@ -233,7 +243,7 @@ def verify_supabase_rls_two_accounts(
     ]
 
     try:
-        # 1. Insert User A rows across all 10 tables
+        # 1. Insert User A rows across the 9 user-writable tables
         for table, _, row in seed_rows:
             ins = client.post(
                 f"{base}/{table}",
@@ -242,7 +252,7 @@ def verify_supabase_rls_two_accounts(
             )
             assert ins.status_code in (200, 201), f"User A insert into {table} failed: {ins.status_code} {ins.text}"
 
-        # 2. Query as User B across all 10 tables -> must return 0 rows
+        # 2. Query as User B across those 9 tables -> must return 0 rows
         for table, row_id, _ in seed_rows:
             sel = client.get(
                 f"{base}/{table}?id=eq.{row_id}&select=id",
@@ -272,34 +282,71 @@ def verify_supabase_rls_two_accounts(
             assert dlt.json() == [], "RLS BREACH: audit_logs allowed DELETE!"
         print("[PASS] Append-only enforcement verified on `audit_logs` (UPDATE & DELETE blocked).")
 
-        # 4. Verify `prediction_logs` enforces read-only isolation for authenticated users (direct INSERT blocked)
+        # 4. Verify `prediction_logs` enforces backend-only writes and owner-only read isolation
+        pred_row = {
+            "id": pred_id,
+            "owner_id": user_a.user_id,
+            "machine_id": machine_id,
+            "sku_code": "SKU-ISOTONIC",
+            "model_version": "rls-probe",
+            "inference_mode": "cold_start_prior",
+            "predicted_daily_p50": 2.0,
+            "predicted_daily_p80": 3.0,
+            "predicted_daily_p90": 4.0,
+            "predicted_days_left": 5.0,
+            "inference_latency_ms": 1.2,
+        }
         pred_ins = client.post(
             f"{base}/prediction_logs",
             headers=_rest_headers(anon_key, user_a.access_token),
-            json={
-                "id": pred_id,
-                "owner_id": user_a.user_id,
-                "machine_id": machine_id,
-                "sku_code": "SKU-ISOTONIC",
-                "model_version": "rls-probe",
-                "inference_mode": "cold_start_prior",
-                "predicted_daily_p50": 2.0,
-                "predicted_daily_p80": 3.0,
-                "predicted_daily_p90": 4.0,
-                "predicted_days_left": 5.0,
-                "inference_latency_ms": 1.2,
-            },
+            json=pred_row,
         )
-        assert pred_ins.status_code in (401, 403), f"Expected 401/403 for direct INSERT into prediction_logs, got {pred_ins.status_code}"
-        pred_sel = client.get(
-            f"{base}/prediction_logs?select=id&limit=1",
-            headers=_rest_headers(anon_key, user_b.access_token),
+        assert pred_ins.status_code in (401, 403), (
+            f"Expected 401/403 for direct INSERT into prediction_logs, got {pred_ins.status_code}"
         )
-        assert pred_sel.status_code == 200 and pred_sel.json() == []
-        print("[PASS] Read-only RLS isolation verified on `prediction_logs` (direct INSERT blocked, User B sees 0 rows).")
+
+        if service_role_key:
+            srv_ins = client.post(
+                f"{base}/prediction_logs",
+                headers=_rest_headers(service_role_key, service_role_key),
+                json=pred_row,
+            )
+            assert srv_ins.status_code in (200, 201), (
+                f"service_role insert into prediction_logs failed: {srv_ins.status_code} {srv_ins.text}"
+            )
+            pred_seeded = True
+
+            pred_sel_a = client.get(
+                f"{base}/prediction_logs?id=eq.{pred_id}&select=id",
+                headers=_rest_headers(anon_key, user_a.access_token),
+            )
+            assert pred_sel_a.status_code == 200 and len(pred_sel_a.json()) == 1, (
+                "User A could not read own prediction_logs row!"
+            )
+
+            pred_sel_b = client.get(
+                f"{base}/prediction_logs?id=eq.{pred_id}&select=id",
+                headers=_rest_headers(anon_key, user_b.access_token),
+            )
+            assert pred_sel_b.status_code == 200 and pred_sel_b.json() == [], (
+                "RLS LEAK on prediction_logs: User B saw User A's row!"
+            )
+            print("[PASS] Read-only RLS isolation verified on `prediction_logs` (seeded via service_role; User A sees 1, User B sees 0).")
+        else:
+            pred_sel = client.get(
+                f"{base}/prediction_logs?select=id&limit=1",
+                headers=_rest_headers(anon_key, user_b.access_token),
+            )
+            assert pred_sel.status_code == 200 and pred_sel.json() == []
+            print("[PASS] Read-only RLS isolation verified on `prediction_logs` (direct INSERT blocked; set SUPABASE_SERVICE_ROLE_KEY to seed a probe row).")
 
     finally:
         # Clean up mutable probe rows owned by User A (reverse FK order; audit_logs stays append-only)
+        if pred_seeded and service_role_key:
+            client.delete(
+                f"{base}/prediction_logs?id=eq.{pred_id}",
+                headers=_rest_headers(service_role_key, service_role_key),
+            )
         for table, row_id, _ in reversed(seed_rows):
             if table == "audit_logs":
                 continue
@@ -331,7 +378,9 @@ def verify_live_render_ops_endpoints(
     dex_payload = {
         "machine_id": "vm-08",
         "filename": "probe.dex",
-        "raw_content": "DXS*9259610001*VA*V0/6*1\nEA1*E01*2*COOLING_DRIFT\nDXE*1*1",
+        "raw_content": "DXS*9259610001*VA*V0/6*1
+EA1*E01*2*COOLING_DRIFT
+DXE*1*1",
         "persist": True,
     }
     dex_unauth = client.post(f"{api}/ingest/dex", headers=invalid_headers, json=dex_payload)
@@ -386,8 +435,10 @@ def verify_live_render_ops_endpoints(
 
 
 def main() -> int:
+    """Run live Supabase RLS isolation checks and optional Render ops verification."""
     supabase_url = os.getenv("SUPABASE_URL", "").strip()
     anon_key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     user_a_email = os.getenv("TEST_USER_A_EMAIL", "").strip()
     user_a_pass = os.getenv("TEST_USER_A_PASSWORD", "").strip()
     user_b_email = os.getenv("TEST_USER_B_EMAIL", "").strip()
@@ -406,7 +457,14 @@ def main() -> int:
     with httpx.Client(timeout=25.0) as client:
         user_a = _sign_in_password(client, supabase_url, anon_key, user_a_email, user_a_pass)
         user_b = _sign_in_password(client, supabase_url, anon_key, user_b_email, user_b_pass)
-        verify_supabase_rls_two_accounts(client, supabase_url, anon_key, user_a, user_b)
+        verify_supabase_rls_two_accounts(
+            client,
+            supabase_url,
+            anon_key,
+            user_a,
+            user_b,
+            service_role_key=service_role_key,
+        )
 
         if render_url:
             verify_live_render_ops_endpoints(client, render_url, user_a.access_token)

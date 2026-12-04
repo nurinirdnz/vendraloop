@@ -1,6 +1,8 @@
-﻿"""Unit and API tests for VendraLoop operational modules and JWT auth."""
+"""Unit and API tests for VendraLoop operational modules and JWT auth."""
 
 from __future__ import annotations
+
+import re
 
 import logging
 from typing import Callable
@@ -866,7 +868,7 @@ def test_get_fleet_benchmark_returns_deterministic_4way_shah_alam_comparison() -
 def test_supabase_rls_policies_cover_all_10_tables_and_enforce_append_only_audit_logs() -> None:
     """Verify SQL migrations enable RLS on all 10 tables and keep audit_logs append-only.
 
-    Inputs: supabase/migrations/202612010002_rls_policies.sql and 202612020001_grant_authenticated.sql.
+    Inputs: supabase/migrations/202612010002_rls_policies.sql and 202612030001_grant_service_role.sql.
     Output: All 10 tables protected by `auth.uid() = owner_id`, grants include `service_role`, and no UPDATE/DELETE policy on `audit_logs`.
     """
     from pathlib import Path
@@ -875,7 +877,7 @@ def test_supabase_rls_policies_cover_all_10_tables_and_enforce_append_only_audit
         encoding="utf-8"
     )
     grant_sql = (
-        repo_root / "supabase" / "migrations" / "202612020001_grant_authenticated.sql"
+        repo_root / "supabase" / "migrations" / "202612030001_grant_service_role.sql"
     ).read_text(encoding="utf-8")
 
     expected_tables = (
@@ -895,9 +897,17 @@ def test_supabase_rls_policies_cover_all_10_tables_and_enforce_append_only_audit
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;" in rls_sql
         assert f"public.{table}" in grant_sql
 
-    assert "TO authenticated, service_role;" in grant_sql
+    assert "TO service_role;" in grant_sql
     assert "CREATE POLICY \"audit_logs_owner_select\" ON public.audit_logs" in rls_sql
     assert "CREATE POLICY \"audit_logs_owner_insert\" ON public.audit_logs" in rls_sql
-    assert "FOR UPDATE" not in rls_sql
-    assert "FOR DELETE" not in rls_sql
+    audit_policies = re.findall(
+        r'CREATE POLICY\s+"[^"]+"\s+ON\s+public\.audit_logs[^;]*;',
+        rls_sql,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    assert len(audit_policies) == 2
+    for policy in audit_policies:
+        assert "FOR UPDATE" not in policy
+        assert "FOR DELETE" not in policy
+        assert "FOR ALL" not in policy
 

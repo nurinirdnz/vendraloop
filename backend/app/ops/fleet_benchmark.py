@@ -1,11 +1,11 @@
-﻿"""Simulated 4-Way Shah Alam Fleet Benchmark Engine (VEN-35).
+"""Simulated 4-Way Shah Alam Fleet Benchmark Engine (VEN-35).
 
-Runs an identical 14-day synthetic 8-machine Shah Alam demand and cooling-fault
+Runs an identical 14-day synthetic 20-machine Shah Alam demand and cooling-fault
 sequence across four operational policies from the Hicom-Glenmarie depot:
-1. Fixed 3-Day Schedule
-2. Basic 30% Alerts
-3. Separate Refill & Repair
-4. VendraLoop Combined Plan
+1. Fixed 3-Day Schedule (`fixed_3day`)
+2. Basic 30% Alerts (`basic_30pct`)
+3. Separate Refill & Repair (`separate_refill_repair`)
+4. VendraLoop Combined Plan (`vendraloop_combined`)
 
 All figures are explicitly tagged `provenance="simulated_shah_alam_benchmark"`
 with bilingual EN/BM disclaimers so simulated results are never confused with
@@ -24,8 +24,8 @@ from app.ops.route_optimizer import (
 from app.schemas.ops import BenchmarkPolicyRow, FleetBenchmarkResponse
 
 SIMULATION_DAYS: int = 14
-DEPOT_LAT: float = 3.0825
-DEPOT_LNG: float = 101.5590
+DEPOT_LAT: float = 3.08670
+DEPOT_LNG: float = 101.56420
 MACHINE_CAPACITY_UNITS: int = 180
 REORDER_THRESHOLD_RATIO: float = 0.30
 EMERGENCY_REPAIR_PENALTY_RM: float = 340.00
@@ -33,11 +33,11 @@ PREVENTIVE_REPAIR_PART_RM: float = 65.00
 UNIT_LOST_MARGIN_RM: float = 1.65
 
 DISCLAIMER_EN: str = (
-    "Simulated 14-day benchmark across an 8-machine Shah Alam fleet from Hicom-Glenmarie depot "
+    "Simulated 14-day benchmark across a 20-machine Shah Alam fleet from Hicom-Glenmarie depot "
     "under identical demand spikes and cooling-drift fault sequences (not live pilot telemetry)."
 )
 DISCLAIMER_MS: str = (
-    "Penanda aras simulasi 14 hari bagi armada 8 mesin di Shah Alam dari depoh Hicom-Glenmarie "
+    "Penanda aras simulasi 14 hari bagi armada 20 mesin di Shah Alam dari depoh Hicom-Glenmarie "
     "di bawah lonjakan permintaan dan jujukan kerosakan penyejuk yang sama (bukan telemetri rintis langsung)."
 )
 
@@ -52,14 +52,26 @@ class _SimulatedSite:
 
 
 SHAH_ALAM_FLEET: tuple[_SimulatedSite, ...] = (
-    _SimulatedSite("vm-01", 3.0738, 101.5183, 42, None),
-    _SimulatedSite("vm-02", 3.1095, 101.4590, 38, None),
-    _SimulatedSite("vm-03", 3.0630, 101.5320, 35, None),
-    _SimulatedSite("vm-04", 3.0825, 101.5590, 46, None),
-    _SimulatedSite("vm-05", 3.0785, 101.5525, 40, 10),
-    _SimulatedSite("vm-06", 3.0748, 101.4882, 32, None),
-    _SimulatedSite("vm-07", 3.0462, 101.5845, 36, None),
-    _SimulatedSite("vm-08", 3.0715, 101.4898, 44, 6),
+    _SimulatedSite("vm-01", 3.06720, 101.49980, 42, None),
+    _SimulatedSite("vm-02", 3.06510, 101.50340, 38, None),
+    _SimulatedSite("vm-03", 3.07040, 101.49810, 35, None),
+    _SimulatedSite("vm-04", 3.06860, 101.50150, 46, 5),
+    _SimulatedSite("vm-05", 3.07480, 101.48890, 40, None),
+    _SimulatedSite("vm-06", 3.07850, 101.49120, 34, None),
+    _SimulatedSite("vm-07", 3.06530, 101.48360, 39, None),
+    _SimulatedSite("vm-08", 3.07190, 101.48970, 44, 7),
+    _SimulatedSite("vm-09", 3.06280, 101.48210, 41, 10),
+    _SimulatedSite("vm-10", 3.08420, 101.52340, 36, None),
+    _SimulatedSite("vm-11", 3.08260, 101.52180, 33, None),
+    _SimulatedSite("vm-12", 3.08010, 101.54530, 37, None),
+    _SimulatedSite("vm-13", 3.07740, 101.55120, 45, None),
+    _SimulatedSite("vm-14", 3.07890, 101.55350, 43, None),
+    _SimulatedSite("vm-15", 3.07310, 101.51840, 40, 8),
+    _SimulatedSite("vm-16", 3.07150, 101.51690, 35, None),
+    _SimulatedSite("vm-17", 3.07440, 101.52060, 38, None),
+    _SimulatedSite("vm-18", 3.05280, 101.49190, 34, 11),
+    _SimulatedSite("vm-19", 3.05540, 101.52480, 36, None),
+    _SimulatedSite("vm-20", 3.08670, 101.56420, 32, None),
 )
 
 # Deterministic daily demand multipliers (weekend / heatwave / exam-week surges)
@@ -201,6 +213,7 @@ def _simulate_policy(policy_mode: str) -> BenchmarkPolicyRow:
         "vendraloop_combined": "VendraLoop Combined Plan",
     }
     return BenchmarkPolicyRow(
+        policy_key=policy_mode,
         policy_name=labels[policy_mode],
         visits=total_visits,
         total_distance_km=round(total_km, 2),
