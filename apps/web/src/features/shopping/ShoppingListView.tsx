@@ -1,24 +1,25 @@
 import { useState } from "react";
-import { Copy, Lightbulb, MessageCircle, Package } from "lucide-react";
+import { CheckCircle2, Copy, Lightbulb, MessageCircle, Package, Truck } from "lucide-react";
 import { Card } from "../../components/Card";
 import { useLanguage } from "../../i18n/LanguageContext";
+import { cn } from "../../lib/cn";
 import { formatText } from "../../lib/format";
-import {
-  buildWhatsAppText,
-  buildWhatsAppUrl,
-  type ShoppingList,
-} from "../../lib/shopping";
+import { buildWhatsAppText, buildWhatsAppUrl, type ShoppingList } from "../../lib/shopping";
 import { useShoppingTicks } from "./useShoppingTicks";
 
 type CopyStatus = "idle" | "copied" | "failed";
+
+/** One number in the trip summary, on its own soft tile. */
+const STAT_TILE = "rounded-xl bg-slate-50 p-3 ring-1 ring-black/[0.04]";
 
 interface ShoppingListViewProps {
   list: ShoppingList;
 }
 
 /**
- * The owner's shopping list: RM cost vs. profit summary with Share to WhatsApp
- * and Copy text, one row per product with Bought / Packed checkboxes, and
+ * The owner's shopping list: RM cost vs. profit summary tiles with Share to
+ * WhatsApp and Copy text, one card per product (two columns on wide screens)
+ * with Bought / Packed pill toggles that turn green when ticked, and
  * slow-seller swap tips kept in their own section below the urgent items.
  */
 export function ShoppingListView({ list }: ShoppingListViewProps) {
@@ -55,29 +56,33 @@ export function ShoppingListView({ list }: ShoppingListViewProps) {
   };
 
   const packedCount = list.items.filter((item) => ticks[item.key]?.packed).length;
+  const packedRatio = list.items.length > 0 ? packedCount / list.items.length : 0;
+  const isAllPacked = list.items.length > 0 && packedCount === list.items.length;
 
   return (
     <div className="space-y-5">
       <Card>
-        <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.summaryTitle}</h2>
-        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div>
+        <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
+          {copy.summaryTitle}
+        </h2>
+        <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          <div className={STAT_TILE}>
             <dt className="text-xs text-muted">{copy.itemsLabel}</dt>
-            <dd className="mt-0.5 text-base font-bold tabular-nums text-ink">{list.totalUnits}</dd>
+            <dd className="mt-1 text-lg font-bold tabular-nums text-ink">{list.totalUnits}</dd>
           </div>
-          <div>
+          <div className={STAT_TILE}>
             <dt className="text-xs text-muted">{copy.cartonsLabel}</dt>
-            <dd className="mt-0.5 text-base font-bold tabular-nums text-ink">{list.totalCartons}</dd>
+            <dd className="mt-1 text-lg font-bold tabular-nums text-ink">{list.totalCartons}</dd>
           </div>
-          <div>
+          <div className={STAT_TILE}>
             <dt className="text-xs text-muted">{copy.costLabel}</dt>
-            <dd className="mt-0.5 text-base font-bold tabular-nums text-ink">
+            <dd className="mt-1 text-lg font-bold tabular-nums text-ink">
               RM {list.totalCostRm.toFixed(2)}
             </dd>
           </div>
-          <div>
+          <div className={STAT_TILE}>
             <dt className="text-xs text-muted">{copy.profitLabel}</dt>
-            <dd className="mt-0.5 text-base font-bold tabular-nums text-primary">
+            <dd className="mt-1 text-lg font-bold tabular-nums text-primary">
               RM {list.totalProfitRm.toFixed(2)}
             </dd>
           </div>
@@ -103,7 +108,7 @@ export function ShoppingListView({ list }: ShoppingListViewProps) {
           </button>
         </div>
         <p aria-live="polite" className="mt-2 min-h-5 text-sm">
-          {copyStatus === "copied" && <span className="text-primary">{copy.copied}</span>}
+          {copyStatus === "copied" && <span className="text-success">{copy.copied}</span>}
           {copyStatus === "failed" && <span className="text-red-700">{copy.copyFailed}</span>}
         </p>
 
@@ -128,7 +133,9 @@ export function ShoppingListView({ list }: ShoppingListViewProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Package className="h-5 w-5 text-primary" aria-hidden="true" />
-            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.listTitle}</h2>
+            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
+              {copy.listTitle}
+            </h2>
           </div>
           {list.items.length > 0 && (
             <p className="text-sm text-muted">
@@ -137,16 +144,56 @@ export function ShoppingListView({ list }: ShoppingListViewProps) {
           )}
         </div>
 
+        {list.items.length > 0 && (
+          <div className="mt-3">
+            {/* Car-boot progress: fills as items are ticked Packed. */}
+            <div aria-hidden="true" className="flex items-center gap-2">
+              <Truck className="h-4 w-4 shrink-0 text-success" />
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="stock-fill h-full w-full rounded-full bg-success"
+                  style={{ transform: `scaleX(${packedRatio})` }}
+                />
+              </div>
+            </div>
+            {isAllPacked && (
+              <p
+                role="status"
+                className="mt-3 flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft p-3 text-sm font-medium text-success"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {copy.allPacked}
+              </p>
+            )}
+          </div>
+        )}
+
         {list.items.length === 0 ? (
           <p className="mt-3 text-sm leading-relaxed text-ink">{copy.nothingToBuy}</p>
         ) : (
-          <ul className="mt-3 divide-y divide-border">
+          <ul className="mt-4 grid gap-3 lg:grid-cols-2">
             {list.items.map((item) => {
               const itemTicks = ticks[item.key] ?? { bought: false, packed: false };
               return (
-                <li key={item.key} className="py-3">
+                <li
+                  key={item.key}
+                  className={cn(
+                    "flex flex-col rounded-xl border p-4 transition-colors duration-150",
+                    itemTicks.packed
+                      ? "border-success/30 bg-success-soft"
+                      : "border-border bg-surface",
+                  )}
+                >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <p className="font-semibold text-ink">{item.productName}</p>
+                    <p className="flex items-center gap-1.5 font-semibold text-ink">
+                      {itemTicks.packed && (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0 text-success"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {item.productName}
+                    </p>
                     <p className="text-sm font-semibold tabular-nums text-ink">
                       RM {item.costRm.toFixed(2)}
                     </p>
@@ -163,17 +210,17 @@ export function ShoppingListView({ list }: ShoppingListViewProps) {
                       {formatText(copy.forMachines, { machines: item.machineNames.join(", ") })}
                     </p>
                   )}
-                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
+                  <div className="mt-auto flex flex-wrap gap-2 pt-3">
                     {(["bought", "packed"] as const).map((field) => (
                       <label
                         key={field}
-                        className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink"
+                        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-sm font-medium text-ink transition-colors duration-150 hover:border-slate-300 has-[:checked]:border-success/40 has-[:checked]:bg-success-soft has-[:checked]:text-success has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
                       >
                         <input
                           type="checkbox"
                           checked={itemTicks[field]}
                           onChange={() => toggle(item.key, field)}
-                          className="h-5 w-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="h-5 w-5 shrink-0 cursor-pointer accent-success"
                         />
                         {field === "bought" ? copy.bought : copy.packed}
                         <span className="sr-only">{item.productName}</span>
@@ -192,7 +239,9 @@ export function ShoppingListView({ list }: ShoppingListViewProps) {
         <Card>
           <div className="flex items-center gap-2.5">
             <Lightbulb className="h-5 w-5 text-accent" aria-hidden="true" />
-            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.slowTitle}</h2>
+            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
+              {copy.slowTitle}
+            </h2>
           </div>
           <ul className="mt-3 space-y-2">
             {list.slowSellers.map((tip) => (

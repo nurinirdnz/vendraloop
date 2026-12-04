@@ -1,5 +1,6 @@
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
+import { AuroraBanner } from "../components/AuroraBanner";
 import { Card } from "../components/Card";
 import { LoadingState } from "../components/LoadingState";
 import { StatusBadge } from "../components/StatusBadge";
@@ -36,32 +37,27 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5">
-      <div data-reveal="load">
-        <h1 className="text-2xl font-bold leading-tight tracking-tight text-ink">
-          {t.login.title}
-        </h1>
-        <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">{t.login.intro}</p>
-      </div>
+      <AuroraBanner title={t.login.title} subtitle={t.login.intro} />
 
       <div data-reveal="load">
         <Card>
-        {!isConfigured ? (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
-              <StatusBadge tone="neutral" label={t.auth.statusUnconfigured} />
-            </div>
-            <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">
-              {t.auth.unconfiguredNote}
-            </p>
-          </>
-        ) : isLoading ? (
-          <LoadingState message={t.auth.checking} />
-        ) : (
-          // `key` resets the form when the mode in the address changes.
-          <AuthForm key={initialMode} initialMode={initialMode} />
-        )}
-      </Card>
+          {!isConfigured ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
+                <StatusBadge tone="neutral" label={t.auth.statusUnconfigured} />
+              </div>
+              <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">
+                {t.auth.unconfiguredNote}
+              </p>
+            </>
+          ) : isLoading ? (
+            <LoadingState message={t.auth.checking} />
+          ) : (
+            // `key` resets the form when the mode in the address changes.
+            <AuthForm key={initialMode} initialMode={initialMode} />
+          )}
+        </Card>
       </div>
 
       <p className="text-sm text-muted">

@@ -98,7 +98,7 @@ export function MachinesPage() {
         {showSaved && (
           <p
             role="status"
-            className="flex items-center gap-2 rounded-lg border border-primary/25 bg-primary-soft p-3 text-sm font-medium text-primary"
+            className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft p-3 text-sm font-medium text-success"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             {t.machines.savedNotice}

@@ -8,14 +8,15 @@ interface CardProps {
 }
 
 /**
- * Standard surface container: crisp border plus one very soft shadow so cards
- * lift slightly off the page, like a native mobile app.
+ * Standard surface container: solid white (text stays crisp over the galaxy
+ * background), a hairline border and a soft, wide shadow so cards float
+ * gently off the page, Apple-style.
  */
 export function Card({ children, className, ...rest }: CardProps) {
   return (
     <section
       className={cn(
-        "rounded-lg border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.05)] sm:p-5",
+        "rounded-2xl border border-black/[0.06] bg-surface p-4 shadow-[0_1px_2px_rgb(11_11_31/0.04),0_12px_32px_-18px_rgb(11_11_31/0.18)] sm:p-6",
         className,
       )}
       {...rest}

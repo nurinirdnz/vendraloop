@@ -9,6 +9,7 @@ import {
   Map,
   Settings,
   ShoppingBasket,
+  type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -22,7 +23,9 @@ const FOCUS_RING =
  * Responsive app shell, mobile first:
  * - Phones: compact header (logo, Sign in, language, Settings gear) and a
  *   5-tab bottom bar with a pill on the active tab, padded for the phone's home bar.
- * - Desktop (lg+): header plus a side menu with all 6 pages, and a footer.
+ * - Desktop (lg+): full-width header (logo at the far left, buttons at the far
+ *   right), a full-height menu rail fixed to the left edge with all 6 pages,
+ *   and the page content centred in the remaining space (capped for reading).
  */
 export function AppLayout() {
   const { language, setLanguage, t } = useLanguage();
@@ -42,7 +45,6 @@ export function AppLayout() {
     { to: "/insights", label: t.nav.insights, icon: BarChart3, end: false },
   ];
   const settingsItem = { to: "/settings", label: t.nav.settings, icon: Settings, end: false };
-  const sideItems = [...tabs, settingsItem];
 
   // Guests get a "Sign in" button in the header (except on the sign-in page itself).
   const showSignIn = isConfigured && !isAuthLoading && !user && location.pathname !== "/login";
@@ -51,11 +53,13 @@ export function AppLayout() {
   const switchLabel = language === "en" ? t.language.switchToMs : t.language.switchToEn;
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <header className="sticky top-0 z-20 border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+    <div className="min-h-screen text-ink">
+      {/* Frosted glass bars (see `.glass` in index.css): the galaxy background shows through, blurred. */}
+      <header className="glass sticky top-0 z-20 border-b border-black/5">
+        <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" className={cn("flex min-w-0 items-center gap-2.5 rounded-md", FOCUS_RING)}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary">
+            {/* Logo tile in the brand berry colour. */}
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary shadow-[0_4px_12px_-4px_rgb(142_42_107/0.5)]">
               <Box className="h-5 w-5 text-white" aria-hidden="true" />
             </span>
             <span className="min-w-0">
@@ -115,47 +119,37 @@ export function AppLayout() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-6xl gap-8 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
-        <nav aria-label={t.nav.primaryLabel} className="hidden w-56 shrink-0 lg:block">
-          <ul className="sticky top-24 space-y-1">
-            {sideItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) =>
-                      cn(
-                        "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors duration-150",
-                        isActive
-                          ? "bg-primary-soft text-primary"
-                          : "text-muted hover:bg-slate-100 hover:text-ink",
-                        FOCUS_RING,
-                      )
-                    }
-                  >
-                    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                </li>
-              );
-            })}
+      <div className="lg:flex">
+        {/* Desktop menu rail: pinned to the left edge, full height under the header. */}
+        <nav
+          aria-label={t.nav.primaryLabel}
+          className="glass sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 flex-col self-start border-r border-black/5 px-3 py-4 lg:flex"
+        >
+          <ul className="space-y-1">
+            {tabs.map((item) => (
+              <li key={item.to}>
+                <SideNavLink {...item} />
+              </li>
+            ))}
           </ul>
+          <div className="mt-auto border-t border-border pt-3">
+            <SideNavLink {...settingsItem} />
+          </div>
         </nav>
 
-        <main className="min-w-0 flex-1">
-          <Outlet />
-        </main>
+        <div className="min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-10 lg:pb-10 lg:pt-8">
+          <main className="mx-auto max-w-7xl">
+            <Outlet />
+          </main>
+          <footer className="mx-auto mt-10 hidden max-w-7xl border-t border-border pt-4 text-xs text-muted lg:block">
+            {t.footer.note}
+          </footer>
+        </div>
       </div>
-
-      <footer className="hidden border-t border-border bg-surface lg:block">
-        <div className="mx-auto max-w-6xl px-6 py-4 text-xs text-muted">{t.footer.note}</div>
-      </footer>
 
       <nav
         aria-label={t.nav.mobileLabel}
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden"
+        className="glass fixed inset-x-0 bottom-0 z-20 border-t border-black/5 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden"
       >
         <ul className="mx-auto grid max-w-lg grid-cols-5">
           {tabs.map((item) => {
@@ -193,5 +187,50 @@ export function AppLayout() {
         </ul>
       </nav>
     </div>
+  );
+}
+
+interface SideNavLinkProps {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  /** Match the path exactly (used for Home, so it is not active on every page). */
+  end: boolean;
+}
+
+/**
+ * Desktop side menu row styled like a vending keypad key: the icon sits on a
+ * small key tile that turns solid cobalt on the active page, with the label in
+ * bold. The active state is also announced via `aria-current="page"`.
+ */
+function SideNavLink({ to, label, icon: Icon, end }: SideNavLinkProps) {
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        cn(
+          "flex min-h-11 items-center gap-3 rounded-xl px-2 py-1.5 text-sm transition-colors duration-150",
+          isActive
+            ? "bg-primary-soft font-semibold text-primary"
+            : "font-medium text-muted hover:bg-black/[0.04] hover:text-ink",
+          FOCUS_RING,
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span
+            className={cn(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150",
+              isActive ? "bg-primary text-white" : "bg-white/80 text-muted ring-1 ring-black/5",
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 truncate">{label}</span>
+        </>
+      )}
+    </NavLink>
   );
 }

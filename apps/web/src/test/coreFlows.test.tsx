@@ -334,6 +334,31 @@ describe("SlotGrid (VEN-20)", () => {
     expect(screen.getByRole("button", { name: "Add one Teh Botol" })).toBeDisabled();
     expect(screen.getByText("Empty")).toBeInTheDocument();
   });
+
+  it("fills a slot to full in one tap and updates the slot summary", async () => {
+    const user = userEvent.setup();
+    renderWithLanguage(
+      <SlotGrid
+        ownerId="owner-1"
+        machineId="machine-1"
+        slots={[
+          makeSlot({ current_stock: 0 }),
+          makeSlot({ id: "slot-2", product_name: "Teh Botol", current_stock: 10 }),
+        ]}
+      />,
+    );
+    const summary = screen.getByRole("list", { name: "Slots right now" });
+    expect(summary).toHaveTextContent("1 Empty");
+    // Already full: nothing to fill.
+    expect(screen.getByRole("button", { name: "Fill Teh Botol to full" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Fill Iced Coffee to full" }));
+
+    expect(summary).toHaveTextContent("0 Empty");
+    expect(summary).toHaveTextContent("2 Healthy");
+    expect(screen.getByRole("button", { name: "Fill Iced Coffee to full" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save stock update" })).toBeEnabled();
+  });
 });
 
 describe("QuickHealthReport (VEN-20)", () => {
@@ -729,6 +754,19 @@ describe("ShoppingPage (VEN-29)", () => {
     renderWithLanguage(<ShoppingPage />);
     expect(await screen.findByRole("checkbox", { name: "Packed Iced Coffee" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Packed Chips" })).not.toBeChecked();
+  });
+
+  it("says everything is packed only once every item is ticked Packed", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    mockLivePlan();
+    renderWithLanguage(<ShoppingPage />);
+
+    await user.click(await screen.findByRole("checkbox", { name: "Packed Iced Coffee" }));
+    expect(screen.queryByText("Everything is packed. Have a safe trip!")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Packed Chips" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Everything is packed. Have a safe trip!");
   });
 
   it("shares a Bahasa Melayu list to WhatsApp and copies the same text", async () => {
