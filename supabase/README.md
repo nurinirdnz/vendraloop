@@ -4,11 +4,12 @@
 
 ## Applying Migrations in Supabase
 1. Open your Supabase project SQL Editor (or run via the Supabase CLI).
-2. Apply all four migrations in strict numerical order:
+2. Apply all five migrations in strict numerical order:
   - `migrations/202612010001_initial_schema.sql`
   - `migrations/202612010002_rls_policies.sql`
   - `migrations/202612020001_grant_authenticated.sql`
   - `migrations/202612030001_grant_service_role.sql`
+  - `migrations/202612050001_owner_settings.sql` (owner settings such as the Restock budget, with its own owner-only RLS)
 3. Optional simulated demo seeds:
   - Single-machine starter seed: replace `<OWNER_UUID>` in `seed/dev_seed_shah_alam.sql` with a registered test user's UUID from `auth.users`, then run it.
   - 20-machine Shah Alam pilot fleet seed: replace `<OWNER_UUID>` in `seed/demo_fleet_20_shah_alam.sql` (clearly marked simulated demo data) with a test user's UUID from `auth.users`, then run it.

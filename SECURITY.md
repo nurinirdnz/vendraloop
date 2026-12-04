@@ -9,7 +9,7 @@ Security rules and threat model for **VendraLoop**. AI assistants and contributo
 | Asset | Why it matters |
 | --- | --- |
 | Owner account & business data (`machines`, `sales_logs`, `restock_logs`, `dispatch_plans`) | Contains Malaysian vending owners' revenue, margins, machine locations, and operational history. Covered by Malaysia's PDPA 2010. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Bypasses Row-Level Security (RLS) on all 10 tables. Leak = full database compromise across all owners. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Bypasses Row-Level Security (RLS) on all 11 tables. Leak = full database compromise across all owners. |
 | User JWTs (`Authorization: Bearer ...`) | Grants authenticated access to an owner's machines, approvals, and audit logs. |
 | Approval decisions & `audit_logs` | Controls high-value replenishment spend (`> RM 350`) and provides the accountability trail for human-in-the-loop governance. |
 | Uploaded `.DEX` and `.CSV` files | External untrusted input parsed by the backend; malformed files can cause crashes, memory exhaustion, or data corruption. |

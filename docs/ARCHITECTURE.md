@@ -25,7 +25,7 @@
 ```mermaid
 flowchart LR
     USER["Vending Owner<br/>(Phone / Desktop)"] --> WEB["Vercel: React 19 + TS + Tailwind v4<br/>(Simple Mode + Fleet Mode, EN/BM)"]
-    WEB -->|"Supabase Auth + RLS CRUD<br/>(machines, slots, sales, health)"| SB["Supabase PostgreSQL + Auth + RLS<br/>(10 tables, auth.uid() = owner_id)"]
+    WEB -->|"Supabase Auth + RLS CRUD<br/>(machines, slots, sales, health)"| SB["Supabase PostgreSQL + Auth + RLS<br/>(11 tables, auth.uid() = owner_id)"]
     WEB -->|"REST /api/v1/decision/*<br/>& /api/v1/ops/*"| API["Render: Unified FastAPI Backend<br/>(Python 3.11 + Pydantic v2)"]
     API --> DEC["Decision Engine<br/>(LightGBM Quantile + Cold-Start + Newsvendor)"]
     API --> OPS["Operations Engine<br/>(.DEX Parser, Health Rules, Route/Scarcity Solver, Approvals)"]
@@ -57,8 +57,8 @@ flowchart LR
 
 ## 5. Database Schema & Row-Level Security (`supabase/migrations/`)
 
-All 10 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
-`machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, and `prediction_logs` (`machine_id UUID REFERENCES machines(id)`).
+All 11 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
+`machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, `prediction_logs` (`machine_id UUID REFERENCES machines(id)`), and `owner_settings` (one row per owner, Restock budget in RM; `202612050001_owner_settings.sql`).
 
 ---
 
