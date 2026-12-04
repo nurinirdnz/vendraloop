@@ -11,6 +11,7 @@ import { ErrorBanner } from "../../components/ErrorBanner";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { cn } from "../../lib/cn";
 import { formatText } from "../../lib/format";
+import { RepairFollowUp } from "../repair/RepairFollowUp";
 import {
   listOpenHealthIssues,
   reportHealthIssue,
@@ -28,14 +29,18 @@ const QUICK_ISSUES: { type: HealthIssueType; icon: LucideIcon }[] = [
 interface QuickHealthReportProps {
   ownerId: string;
   machineId: string;
+  /** Name, code and place of the machine, for the repair message. Without it, no repair step is shown. */
+  machine?: { name: string; code: string; location: string };
 }
 
 /**
  * Three 1-tap buttons (warm fridge, jammed slot, coin/QR glitch) that save a
  * `health_issues` row, plus the list of open problems with a "Mark fixed" action.
  * A type that is already open shows as "Reported" so one tap never creates duplicates.
+ * With open problems, the next step is sending the repair person a ready
+ * WhatsApp message (`RepairFollowUp`).
  */
-export function QuickHealthReport({ ownerId, machineId }: QuickHealthReportProps) {
+export function QuickHealthReport({ ownerId, machineId, machine }: QuickHealthReportProps) {
   const { language, t } = useLanguage();
   const [issues, setIssues] = useState<HealthIssueRow[]>([]);
   const [loadError, setLoadError] = useState(false);
@@ -179,6 +184,16 @@ export function QuickHealthReport({ ownerId, machineId }: QuickHealthReportProps
             </ul>
           )}
         </div>
+      )}
+
+      {!loadError && machine && (
+        <RepairFollowUp
+          machine={machine}
+          problems={issues.map((issue) => ({
+            label: issueLabel(issue.issue_type),
+            reportedAt: formatTime(issue.reported_at),
+          }))}
+        />
       )}
     </section>
   );

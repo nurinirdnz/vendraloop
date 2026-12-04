@@ -131,7 +131,15 @@ function MachineCard({ ownerId, machine, onSlotAdded }: MachineCardProps) {
       />
 
       <div className="mt-6 border-t border-border pt-5">
-        <QuickHealthReport ownerId={ownerId} machineId={machine.id} />
+        <QuickHealthReport
+          ownerId={ownerId}
+          machineId={machine.id}
+          machine={{
+            name: machine.name,
+            code: machine.machine_code,
+            location: machine.location_name,
+          }}
+        />
       </div>
     </Card>
   );

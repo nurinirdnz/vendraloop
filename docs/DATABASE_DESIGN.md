@@ -11,7 +11,7 @@
 8. `audit_logs` — Append-only operational trail (`SELECT` and `INSERT` only under RLS).
 9. `dex_uploads` — Record of uploaded `.dex` and `.csv` audit files and parsing warning counts.
 10. `prediction_logs` — Live ML observability rows (`model_version`, `inference_mode`, `predicted_daily_p50/p80/p90`, `actual_observed_units`, `inference_latency_ms`).
-11. `owner_settings` — One row per owner (`owner_id` primary key) for shop-wide settings. Holds `restock_budget_rm` (`NUMERIC(10,2)`, `NULL` = no budget, `CHECK >= 0`) used by the Restock page to pick what to buy first.
+11. `owner_settings` — One row per owner (`owner_id` primary key) for shop-wide settings. Holds `restock_budget_rm` (`NUMERIC(10,2)`, `NULL` = no budget, `CHECK >= 0`) used by the Restock page to pick what to buy first, plus the owner's repair person (`repair_contact_name` 1–60 characters, `repair_contact_phone` 8–15 digits with country code) used for the WhatsApp repair message on Machines.
 
 ## Migration Order & Role Permissions
 1. `202612010001_initial_schema.sql` — Creates all 10 relational tables, constraints, and indexes.
@@ -19,6 +19,7 @@
 3. `202612020001_grant_authenticated.sql` — Grants `USAGE` on schema `public` and table privileges to signed-in `authenticated` users (bounded by RLS).
 4. `202612030001_grant_service_role.sql` — Grants schema and table privileges to backend `service_role` operations (used by FastAPI for `prediction_logs` writes and ops orchestration).
 5. `202612050001_owner_settings.sql` — Creates `owner_settings` with its own owner-only RLS (`SELECT`, `INSERT`, `UPDATE`; no `DELETE`) and grants signed-in `authenticated` users access.
+6. `202612050002_owner_repair_contact.sql` — Adds the repair person columns to `owner_settings` (covered by its existing owner-only RLS).
 
 ## Security & Multi-Owner Isolation
 - Every table has Row-Level Security enabled (`202612010002_rls_policies.sql`, plus `202612050001_owner_settings.sql` for `owner_settings`).

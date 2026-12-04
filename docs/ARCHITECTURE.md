@@ -58,7 +58,7 @@ flowchart LR
 ## 5. Database Schema & Row-Level Security (`supabase/migrations/`)
 
 All 11 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
-`machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, `prediction_logs` (`machine_id UUID REFERENCES machines(id)`), and `owner_settings` (one row per owner, Restock budget in RM; `202612050001_owner_settings.sql`).
+`machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, `prediction_logs` (`machine_id UUID REFERENCES machines(id)`), and `owner_settings` (one row per owner: Restock budget in RM and repair person contact; `202612050001_owner_settings.sql`, `202612050002_owner_repair_contact.sql`).
 
 ---
 

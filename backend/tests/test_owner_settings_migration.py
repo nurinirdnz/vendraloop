@@ -9,6 +9,7 @@ from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
 OWNER_SETTINGS_SQL = MIGRATIONS_DIR / "202612050001_owner_settings.sql"
+REPAIR_CONTACT_SQL = MIGRATIONS_DIR / "202612050002_owner_repair_contact.sql"
 
 
 def _read_all_migrations() -> str:
@@ -56,3 +57,25 @@ def test_owner_settings_budget_is_one_row_per_owner_and_never_negative() -> None
     assert "restock_budget_rm NUMERIC(10, 2)" in sql
     assert "CHECK (restock_budget_rm IS NULL OR restock_budget_rm >= 0)" in sql
     assert "EXECUTE FUNCTION public.set_updated_at()" in sql
+
+
+def test_repair_contact_columns_only_accept_a_real_name_and_whatsapp_number() -> None:
+    """Name is 1-60 characters; phone is 8-15 digits with country code, never starting with 0."""
+    sql = REPAIR_CONTACT_SQL.read_text(encoding="utf-8")
+
+    assert "ALTER TABLE public.owner_settings" in sql
+    assert "ADD COLUMN IF NOT EXISTS repair_contact_name TEXT" in sql
+    assert "char_length(btrim(repair_contact_name)) BETWEEN 1 AND 60" in sql
+    assert "ADD COLUMN IF NOT EXISTS repair_contact_phone TEXT" in sql
+    phone_check = re.search(r"repair_contact_phone ~ '([^']+)'", sql)
+    assert phone_check is not None
+    phone_pattern = re.compile(phone_check.group(1))
+    assert phone_pattern.match("60123456789")
+    assert phone_pattern.match("6591234567")
+    assert not phone_pattern.match("0123456789")
+    assert not phone_pattern.match("60-12345678")
+    assert not phone_pattern.match("1234567")
+    assert not phone_pattern.match("1234567890123456")
+    # The columns live on owner_settings, so its existing owner-only RLS covers them.
+    assert "CREATE TABLE" not in sql
+    assert "DISABLE ROW LEVEL SECURITY" not in sql

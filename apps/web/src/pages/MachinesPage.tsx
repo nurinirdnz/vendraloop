@@ -7,6 +7,7 @@ import { LoadingState } from "../components/LoadingState";
 import { useAuth } from "../features/auth/useAuth";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
 import { MachineList } from "../features/machines/MachineList";
+import { RepairContactProvider } from "../features/repair/RepairContactContext";
 import { useLanguage } from "../i18n/LanguageContext";
 import { listOwnerMachines, type MachineWithSlots, type SlotRow } from "../lib/supabase";
 
@@ -130,7 +131,9 @@ export function MachinesPage() {
             {t.machines.savedNotice}
           </p>
         )}
-        <MachineList ownerId={user.id} machines={machines} onSlotAdded={handleSlotAdded} />
+        <RepairContactProvider ownerId={user.id}>
+          <MachineList ownerId={user.id} machines={machines} onSlotAdded={handleSlotAdded} />
+        </RepairContactProvider>
         {isAddingAnother ? (
           <AddMachineWizard
             ownerId={user.id}
