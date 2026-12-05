@@ -1177,6 +1177,71 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
   });
 });
 
+describe("Try a demo with the shared demo account", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_DEMO_EMAIL", "Demo@VendraLoop.test");
+    vi.stubEnv("VITE_DEMO_PASSWORD", "demo-pass-123");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("signs in to the demo account instead of showing the sample box", async () => {
+    mocks.auth.signInWithPassword.mockResolvedValue({ data: {}, error: null });
+    const user = userEvent.setup();
+    renderAppAt("/");
+
+    const demoButton = await screen.findByRole("button", { name: "Try a demo" });
+    expect(demoButton).not.toHaveAttribute("aria-expanded");
+    await user.click(demoButton);
+
+    expect(mocks.auth.signInWithPassword).toHaveBeenCalledWith({
+      email: "demo@vendraloop.test",
+      password: "demo-pass-123",
+    });
+    expect(document.querySelector("[data-sample=\"true\"]")).toBeNull();
+  });
+
+  it("explains plainly when the demo cannot be opened, in EN and BM", async () => {
+    mocks.auth.signInWithPassword.mockResolvedValue({
+      data: {},
+      error: { code: "invalid_credentials", message: "Invalid login credentials" },
+    });
+    const user = userEvent.setup();
+    renderAppAt("/");
+
+    await user.click(await screen.findByRole("button", { name: "Try a demo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't open the demo/i);
+    expect(screen.getByRole("button", { name: "Try a demo" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/demo tidak dapat dibuka/i);
+  });
+
+  it("labels the demo account as sample data and leaves only on this device", async () => {
+    mocks.auth.getSession.mockResolvedValue({
+      data: { session: { user: { id: "demo-1", email: "demo@vendraloop.test" } } },
+    });
+    mocks.auth.signOut.mockResolvedValue({ error: null });
+    mocks.listOwnerMachines.mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderAppAt("/");
+
+    expect(await screen.findByText(/you are in the demo account/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Leave demo" }));
+    expect(mocks.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+
+  it("shows no demo note for a real owner", async () => {
+    signInOwner();
+    mocks.listOwnerMachines.mockResolvedValue([]);
+    renderAppAt("/");
+
+    expect(await screen.findByRole("heading", { name: "Your machines today" })).toBeInTheDocument();
+    expect(screen.queryByText(/you are in the demo account/i)).not.toBeInTheDocument();
+  });
+});
+
 describe("Every English key has a Bahasa Melayu translation (VEN-31)", () => {
   it("matches EN and BM keys and leaves no BM text empty", () => {
     for (const [section, value] of Object.entries(en)) {

@@ -11,6 +11,7 @@ import {
   ShoppingBasket,
   type LucideIcon,
 } from "lucide-react";
+import { DemoAccountNotice } from "../features/auth/DemoAccountNotice";
 import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
 import { wakeServer } from "../lib/api";
@@ -145,6 +146,7 @@ export function AppLayout() {
 
         <div className="min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-10 lg:pb-10 lg:pt-8">
           <main className="mx-auto max-w-7xl">
+            <DemoAccountNotice />
             <Outlet />
           </main>
           <footer className="mx-auto mt-10 hidden max-w-7xl border-t border-border pt-4 text-xs text-muted lg:block">

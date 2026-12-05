@@ -32,6 +32,8 @@ export const ms: TranslationDictionary = {
     keypadHint: "Tekan butang",
     demoButton: "Cuba demo",
     demoHide: "Tutup demo",
+    demoOpening: "Membuka demo...",
+    demoError: "Demo tidak dapat dibuka sekarang. Sila semak sambungan internet anda dan cuba lagi.",
     greetingMorning: "Selamat pagi",
     greetingAfternoon: "Selamat petang",
     greetingEvening: "Selamat malam",
@@ -755,6 +757,11 @@ export const ms: TranslationDictionary = {
   },
   common: {
     loadingPage: "Sedang buka halaman...",
+  },
+  demoAccount: {
+    notice: "Anda berada dalam akaun demo. Semua mesin dan nombor di sini ialah data contoh, dan pelawat lain boleh melihat serta mengubahnya.",
+    leave: "Keluar demo",
+    leaving: "Sedang keluar...",
   },
   footer: {
     note: "VendraLoop — urus mesin vending anda di Malaysia.",

@@ -7,6 +7,14 @@ export interface FrontendEnv {
   supabaseUrl: string;
   supabaseAnonKey: string;
   isSupabaseConfigured: boolean;
+  /**
+   * Shared demo account for judges ("Try a demo"). Not a secret: anyone who
+   * taps the button signs in to it, so it must only ever hold sample data.
+   */
+  demoEmail: string;
+  demoPassword: string;
+  /** True when both demo account values are set. */
+  isDemoConfigured: boolean;
 }
 
 const DEFAULT_API_BASE_URL = "http://localhost:8000";
@@ -18,11 +26,16 @@ export function getFrontendEnv(): FrontendEnv {
   const rawApi = (import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL).trim();
   const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
   const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim();
+  const demoEmail = (import.meta.env.VITE_DEMO_EMAIL ?? "").trim().toLowerCase();
+  const demoPassword = import.meta.env.VITE_DEMO_PASSWORD ?? "";
 
   return {
     apiBaseUrl: rawApi.replace(/\/+$/, ""),
     supabaseUrl,
     supabaseAnonKey,
     isSupabaseConfigured: Boolean(supabaseUrl && supabaseAnonKey),
+    demoEmail,
+    demoPassword,
+    isDemoConfigured: Boolean(demoEmail && demoPassword),
   };
 }
