@@ -864,8 +864,10 @@ describe("NextVisitCard (VEN-26)", () => {
   });
 
   it("opens Home for a guest with only the sample preview, no crash", async () => {
+    const user = userEvent.setup();
     renderAppAt("/");
 
+    await user.click(await screen.findByRole("button", { name: "Try a demo" }));
     expect(await screen.findByText("Sample slot data")).toBeInTheDocument();
     expect(document.querySelector("[data-sample=\"true\"]")).not.toBeNull();
     expect(screen.queryByRole("heading", { name: "Next visit" })).not.toBeInTheDocument();
@@ -1159,9 +1161,16 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
     expect(
       screen.getByRole("heading", { name: "Plan each machine visit with clear numbers" }),
     ).toBeInTheDocument();
+    // The sample stays hidden until the visitor asks for it.
+    expect(document.querySelector("[data-sample=\"true\"]")).toBeNull();
+    const demoButton = screen.getByRole("button", { name: "Try a demo" });
+    expect(demoButton).toHaveAttribute("aria-expanded", "false");
+    await user.click(demoButton);
     expect(document.querySelector("[data-sample=\"true\"]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Hide demo" })).toHaveAttribute("aria-expanded", "true");
 
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    expect(screen.getByRole("button", { name: "Tutup demo" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Rancang lawatan mesin dengan mudah" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bagaimana ia berfungsi" })).toBeInTheDocument();
     expect(screen.getByText("Data contoh")).toBeInTheDocument();

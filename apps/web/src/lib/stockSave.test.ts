@@ -22,6 +22,8 @@ const fake = vi.hoisted(() => ({
 // A tiny stand-in for the Supabase query builder that records every write.
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
+    // Only here so the one-day sign-out check can subscribe; no auth events are sent.
+    auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }) },
     rpc: (name: string, args: unknown) => {
       fake.rpcCalls.push({ name, args });
       return Promise.resolve(fake.rpcResult);

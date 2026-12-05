@@ -30,6 +30,8 @@ export const ms: TranslationDictionary = {
     stepsTitle: "Bagaimana ia berfungsi",
     heroBadge: "Guna telefon anda. Tiada alat tambahan.",
     keypadHint: "Tekan butang",
+    demoButton: "Cuba demo",
+    demoHide: "Tutup demo",
     greetingMorning: "Selamat pagi",
     greetingAfternoon: "Selamat petang",
     greetingEvening: "Selamat malam",

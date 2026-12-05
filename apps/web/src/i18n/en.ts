@@ -25,6 +25,8 @@ export const en = {
     stepsTitle: "How it works",
     heroBadge: "Works on your phone. No extra hardware.",
     keypadHint: "Tap a button",
+    demoButton: "Try a demo",
+    demoHide: "Hide demo",
     greetingMorning: "Good morning",
     greetingAfternoon: "Good afternoon",
     greetingEvening: "Good evening",
