@@ -573,6 +573,14 @@ export const ms: TranslationDictionary = {
     openRestock: "Buka senarai tambah stok",
     openMachines: "Kemas kini stok di Mesin",
     rejected: "Pelan ditolak.",
+    intro:
+      "Perjalanan yang lebih besar menunggu kelulusan anda di sini: pelan melebihi {limit}, pesanan stok depoh dan pembaikan segera. Pelan yang lebih kecil diluluskan dengan sendirinya.",
+    approveHelp:
+      "Luluskan pesanan: tandakan perjalanan ini sebagai boleh jalan dan simpan dalam rekod anda. Ini tidak membeli atau membayar apa-apa.",
+    rejectHelp: "Tolak pelan: batalkan perjalanan ini dan simpan dalam rekod anda. Tiada apa-apa yang dibeli.",
+    rejectedNextStep:
+      "Disimpan dalam rekod di bawah. Perjalanan ini dibatalkan. Jika anda masih perlu pergi, kemas kini stok dahulu, kemudian rancang perjalanan baharu di langkah 1.",
+    planAgain: "Rancang perjalanan baharu",
     ownerApproval: "Perlu kelulusan anda",
     approve: "Luluskan pesanan",
     reject: "Tolak pelan",

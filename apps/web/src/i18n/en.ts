@@ -573,6 +573,14 @@ export const en = {
     openRestock: "Open Restock list",
     openMachines: "Update stock in Machines",
     rejected: "Plan rejected.",
+    intro:
+      "Bigger trips wait here for your OK: plans over {limit}, depot stock orders and urgent repairs. Smaller plans are approved by themselves.",
+    approveHelp:
+      "Approve order: marks this trip as OK to go and saves it in your history. It does not buy or pay for anything.",
+    rejectHelp: "Reject plan: cancels this trip and saves it in your history. Nothing is bought.",
+    rejectedNextStep:
+      "Saved to your history below. This trip is cancelled. If you still need to visit, update your stock, then plan a new trip in step 1.",
+    planAgain: "Plan a new trip",
     ownerApproval: "Owner approval required",
     approve: "Approve order",
     reject: "Reject plan",
