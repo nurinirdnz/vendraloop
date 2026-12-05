@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ConfirmRemove } from "../../components/ConfirmRemove";
 import { ErrorBanner } from "../../components/ErrorBanner";
+import { useIsDemoUser } from "../auth/demoAccount";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import { deleteSlot, updateSlotDetails, type SlotRow } from "../../lib/supabase";
@@ -40,6 +41,7 @@ const SECONDARY_BUTTON =
 export function EditSlotForm({ slot, panelId, onClose, onSaved, onRemoved }: EditSlotFormProps) {
   const { t } = useLanguage();
   const copy = t.editItem;
+  const isDemo = useIsDemoUser();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [draft, setDraft] = useState<SlotDraft>(() => slotDraftFromRow(slot));
   const [errors, setErrors] = useState<SlotFieldErrors>({});
@@ -124,22 +126,26 @@ export function EditSlotForm({ slot, panelId, onClose, onSaved, onRemoved }: Edi
       </form>
 
       <div className="mt-5 border-t border-primary/15 pt-4">
-        <ConfirmRemove
-          disabled={isSaving}
-          copy={{
-            trigger: copy.remove,
-            question: formatText(copy.removeQuestion, { product: slot.product_name }),
-            warning: copy.removeWarning,
-            confirm: copy.removeConfirm,
-            removing: copy.removing,
-            keep: copy.removeKeep,
-            error: copy.removeError,
-          }}
-          onConfirm={async () => {
-            await deleteSlot(slot.id);
-            onRemoved(slot);
-          }}
-        />
+        {isDemo ? (
+          <p className="max-w-prose text-sm leading-relaxed text-muted">{t.demoAccount.removeOff}</p>
+        ) : (
+          <ConfirmRemove
+            disabled={isSaving}
+            copy={{
+              trigger: copy.remove,
+              question: formatText(copy.removeQuestion, { product: slot.product_name }),
+              warning: copy.removeWarning,
+              confirm: copy.removeConfirm,
+              removing: copy.removing,
+              keep: copy.removeKeep,
+              error: copy.removeError,
+            }}
+            onConfirm={async () => {
+              await deleteSlot(slot.id);
+              onRemoved(slot);
+            }}
+          />
+        )}
       </div>
     </section>
   );

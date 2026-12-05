@@ -27,6 +27,8 @@ export const en = {
     keypadHint: "Tap a button",
     demoButton: "Try a demo",
     demoHide: "Hide demo",
+    demoOpening: "Opening the demo...",
+    demoError: "We couldn't open the demo right now. Check your internet connection and try again.",
     greetingMorning: "Good morning",
     greetingAfternoon: "Good afternoon",
     greetingEvening: "Good evening",
@@ -755,6 +757,13 @@ export const en = {
   },
   common: {
     loadingPage: "Opening the page...",
+  },
+  demoAccount: {
+    notice: "You are in the demo account. All machines and numbers here are sample data, and other visitors can see and change them.",
+    leave: "Leave demo",
+    leaving: "Leaving...",
+    removeOff: "Removing is turned off in the demo account, so the next visitor still sees the full sample.",
+    passwordOff: "The demo account password cannot be changed. To set your own password, create your own account.",
   },
   footer: {
     note: "VendraLoop — stock and restock helper for vending machines in Malaysia.",

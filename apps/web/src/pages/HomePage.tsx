@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   Box,
@@ -22,11 +22,13 @@ import {
 } from "lucide-react";
 import { AuroraBanner } from "../components/AuroraBanner";
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
+import { signInToDemo } from "../features/auth/demoAccount";
 import { useAuth } from "../features/auth/useAuth";
 import { DecisionPreviewPanel } from "../features/decision/DecisionPreviewPanel";
 import { NextVisitCard } from "../features/decision/NextVisitCard";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
+import { getFrontendEnv } from "../lib/env";
 
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -36,7 +38,8 @@ const FOCUS_RING =
  * - Signed in: live Next visit card first, then quick shortcuts and the account card.
  * - Guest: a vending-machine style welcome (aurora "glass" with Sign in /
  *   Create account / Try a demo, plus a keypad that explains the 3 steps).
- *   The clearly labelled sample estimate only appears after "Try a demo".
+ *   "Try a demo" signs in to the shared demo account (sample machines); without
+ *   one set up, it shows the labelled sample estimate instead.
  * - Supabase not set up: the account card's setup note plus the sample estimate.
  * - Still checking sign-in: the account card only, so the demo never flashes.
  * Server connection details live on the Settings page, not here.
@@ -107,12 +110,71 @@ export function HomePage() {
 /** Id of the sample estimate wrapper, linked from the "Try a demo" button. */
 const DEMO_PANEL_ID = "home-sample-demo";
 
+/** Shared look of the "Try a demo" button (both kinds). */
+const DEMO_BUTTON_CLASS =
+  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-primary/30 bg-primary-soft px-5 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-white disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
 /**
- * Guest Home: the machine welcome, and the sample restock estimate shown only
- * after the visitor taps "Try a demo" (judges asked for it to be on request,
- * not always on the page). Opening it scrolls the sample into view.
+ * Guest Home: the machine welcome with Sign in / Create account / Try a demo.
+ * - Demo account set up (`VITE_DEMO_EMAIL` / `VITE_DEMO_PASSWORD`): "Try a demo"
+ *   signs in to it, like opening a ready-made account with sample machines.
+ * - Not set up (local preview): it shows the labelled sample estimate instead.
  */
 function GuestHome() {
+  if (getFrontendEnv().isDemoConfigured) {
+    return <GuestMachineHero demoControl={<DemoAccountButton />} />;
+  }
+  return <GuestHomeWithSample />;
+}
+
+/**
+ * "Try a demo" for the shared demo account: signs in, then Home switches to the
+ * signed-in view by itself (useAuth hears the new session). Shows a busy label
+ * while signing in and a plain message if it fails.
+ */
+function DemoAccountButton() {
+  const { t } = useLanguage();
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+
+  const handleClick = async () => {
+    setIsSigningIn(true);
+    setHasFailed(false);
+    const result = await signInToDemo();
+    if (result !== "ok") {
+      setHasFailed(true);
+      setIsSigningIn(false);
+    }
+    // On success this component unmounts as Home swaps to the signed-in view.
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void handleClick()}
+        disabled={isSigningIn}
+        aria-busy={isSigningIn}
+        className={DEMO_BUTTON_CLASS}
+      >
+        <CirclePlay className="h-4 w-4" aria-hidden="true" />
+        {isSigningIn ? t.home.demoOpening : t.home.demoButton}
+      </button>
+      {hasFailed && (
+        <p role="alert" className="basis-full text-sm font-medium text-red-700">
+          {t.home.demoError}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * Guest Home without a demo account: the sample restock estimate is shown only
+ * after the visitor taps "Try a demo". Opening it scrolls the sample into view.
+ */
+function GuestHomeWithSample() {
+  const { t } = useLanguage();
   const [isDemoOpen, setIsDemoOpen] = useState(false);
   const demoRef = useRef<HTMLDivElement>(null);
 
@@ -124,9 +186,26 @@ function GuestHome() {
     demoRef.current?.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   }, [isDemoOpen]);
 
+  const toggle = (
+    <button
+      type="button"
+      aria-expanded={isDemoOpen}
+      aria-controls={DEMO_PANEL_ID}
+      onClick={() => setIsDemoOpen((open) => !open)}
+      className={DEMO_BUTTON_CLASS}
+    >
+      {isDemoOpen ? (
+        <X className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <CirclePlay className="h-4 w-4" aria-hidden="true" />
+      )}
+      {isDemoOpen ? t.home.demoHide : t.home.demoButton}
+    </button>
+  );
+
   return (
     <div className="space-y-6">
-      <GuestMachineHero isDemoOpen={isDemoOpen} onToggleDemo={() => setIsDemoOpen((open) => !open)} />
+      <GuestMachineHero demoControl={toggle} />
       {isDemoOpen && (
         <div id={DEMO_PANEL_ID} ref={demoRef} className="scroll-mt-24">
           <DecisionPreviewPanel />
@@ -167,13 +246,10 @@ const STEP_SNACKS: Snack[] = [SHELF_SNACKS[0], SHELF_SNACKS[1], SHELF_SNACKS[4]]
  * Phones stack window above keypad; from md up they sit side by side.
  */
 function GuestMachineHero({
-  isDemoOpen,
-  onToggleDemo,
+  demoControl,
 }: {
-  /** True while the sample estimate below the machine is shown. */
-  isDemoOpen: boolean;
-  /** Shows or hides the sample estimate. */
-  onToggleDemo: () => void;
+  /** The "Try a demo" button, placed after Sign in / Create account. */
+  demoControl: ReactNode;
 }) {
   const { t } = useLanguage();
   const home = t.home;
@@ -223,20 +299,7 @@ function GuestMachineHero({
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               {t.auth.signUpTab}
             </Link>
-            <button
-              type="button"
-              aria-expanded={isDemoOpen}
-              aria-controls={DEMO_PANEL_ID}
-              onClick={onToggleDemo}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-primary/30 bg-primary-soft px-5 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {isDemoOpen ? (
-                <X className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <CirclePlay className="h-4 w-4" aria-hidden="true" />
-              )}
-              {isDemoOpen ? home.demoHide : home.demoButton}
-            </button>
+            {demoControl}
           </div>
 
           {/* Products on a shelf behind the glass, each over its spiral coil. */}

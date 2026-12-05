@@ -6,6 +6,7 @@ import { Card } from "../components/Card";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { describeAuthError } from "../features/auth/AuthForm";
+import { isDemoUser } from "../features/auth/demoAccount";
 import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
@@ -25,6 +26,7 @@ const LINK_CLASS =
  * the link and signs the owner in for this one purpose; the owner then types a
  * new password, saved with `auth.updateUser`. With no valid link (expired, used
  * or opened directly) it explains that and offers to send a new link.
+ * The shared demo account gets no form, so a visitor cannot lock others out.
  */
 export function ResetPasswordPage() {
   const { t } = useLanguage();
@@ -83,6 +85,16 @@ export function ResetPasswordPage() {
           <ErrorBanner message={t.auth.resetLinkExpired} />
           <Link to="/login?mode=reset" className={LINK_CLASS}>
             {t.auth.requestNewLink}
+          </Link>
+        </div>
+      );
+    }
+    if (isDemoUser(user)) {
+      return (
+        <div className="space-y-3">
+          <p className="max-w-prose text-sm leading-relaxed text-muted">{t.demoAccount.passwordOff}</p>
+          <Link to="/login?mode=signup" className={LINK_CLASS}>
+            {t.auth.signUpTab}
           </Link>
         </div>
       );

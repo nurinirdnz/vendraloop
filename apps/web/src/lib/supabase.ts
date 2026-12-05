@@ -6,18 +6,51 @@ let cachedClient: SupabaseClient | null = null;
 /** Longest time (ms) an owner stays signed in after typing their password: 1 day. */
 export const MAX_SIGNED_IN_MS = 24 * 60 * 60 * 1000;
 
+/** Supabase access-token claims used here. `amr` lists how this device signed in. */
+interface AccessTokenClaims {
+  amr?: Array<{ method?: unknown; timestamp?: unknown }>;
+}
+
+/** Milliseconds in one second (`amr` timestamps are in seconds). */
+const MS_PER_SECOND = 1000;
+
 /**
- * True when the owner last typed their password more than `MAX_SIGNED_IN_MS`
- * ago. `lastSignInAt` is Supabase's `user.last_sign_in_at` (ISO text); it only
- * changes on a real sign-in, not on silent token refresh. A missing or broken
- * value returns false, so a bad timestamp never locks an owner out.
+ * When the owner last typed their password on THIS device, in ms since 1970,
+ * read from the access token's `amr` claim (method "password", timestamp in
+ * seconds). Unlike `user.last_sign_in_at`, which belongs to the whole account
+ * and moves when the owner signs in on another device, this stays the same
+ * when the token refreshes. Returns null if the token or claim is missing or broken.
  */
-export function isSignInTooOld(lastSignInAt: string | undefined, nowMs: number): boolean {
-  if (!lastSignInAt) {
-    return false;
+export function passwordSignInMs(accessToken: string | undefined): number | null {
+  const payload = accessToken?.split(".")[1];
+  if (!payload) {
+    return null;
   }
-  const signedInMs = Date.parse(lastSignInAt);
-  if (Number.isNaN(signedInMs)) {
+  let claims: AccessTokenClaims;
+  try {
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))) as AccessTokenClaims;
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(claims.amr)) {
+    return null;
+  }
+  const times = claims.amr
+    .filter((entry) => entry?.method === "password" && typeof entry.timestamp === "number")
+    .map((entry) => (entry.timestamp as number) * MS_PER_SECOND)
+    .filter((ms) => Number.isFinite(ms));
+  return times.length > 0 ? Math.max(...times) : null;
+}
+
+/**
+ * True when the owner typed their password on this device more than
+ * `MAX_SIGNED_IN_MS` ago (see `passwordSignInMs`). A missing or broken time
+ * returns false, so a bad token never locks an owner out.
+ */
+export function isSignInTooOld(session: { access_token: string }, nowMs: number): boolean {
+  const signedInMs = passwordSignInMs(session.access_token);
+  if (signedInMs === null) {
     return false;
   }
   return nowMs - signedInMs > MAX_SIGNED_IN_MS;
@@ -31,7 +64,7 @@ export function isSignInTooOld(lastSignInAt: string | undefined, nowMs: number):
  */
 function enforceSignInLimit(client: SupabaseClient): void {
   client.auth.onAuthStateChange((_event, session) => {
-    if (!session || !isSignInTooOld(session.user.last_sign_in_at, Date.now())) {
+    if (!session || !isSignInTooOld(session, Date.now())) {
       return;
     }
     // Supabase warns against awaiting auth calls inside this callback; run it next tick.
