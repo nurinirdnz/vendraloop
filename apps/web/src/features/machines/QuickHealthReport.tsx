@@ -12,6 +12,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { cn } from "../../lib/cn";
 import { formatText } from "../../lib/format";
 import { RepairFollowUp } from "../repair/RepairFollowUp";
+import { CustomerReports } from "./CustomerReports";
 import {
   listOpenHealthIssues,
   reportHealthIssue,
@@ -37,6 +38,9 @@ interface QuickHealthReportProps {
  * Three 1-tap buttons (warm fridge, jammed slot, coin/QR glitch) that save a
  * `health_issues` row, plus the list of open problems with a "Mark fixed" action.
  * A type that is already open shows as "Reported" so one tap never creates duplicates.
+ * Reports customers sent from the machine's QR sticker are listed under the
+ * buttons (`CustomerReports`); adding one to the repair list puts it straight
+ * into the open problems below.
  * With open problems, the next step is sending the repair person a ready
  * WhatsApp message (`RepairFollowUp`).
  */
@@ -144,6 +148,15 @@ export function QuickHealthReport({ ownerId, machineId, machine }: QuickHealthRe
         {actionError && <ErrorBanner message={actionError} />}
         {loadError && <ErrorBanner message={t.issues.loadError} />}
       </div>
+
+      <CustomerReports
+        machineId={machineId}
+        onIssueAdded={(issue) =>
+          setIssues((current) =>
+            current.some((item) => item.id === issue.id) ? current : [issue, ...current],
+          )
+        }
+      />
 
       {!loadError && (
         <div className="mt-4">

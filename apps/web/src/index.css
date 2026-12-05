@@ -375,3 +375,37 @@ body::before {
     animation: none !important;
   }
 }
+
+/*
+ * Printing a machine's QR sticker (ReportQrCard): when one sticker is marked
+ * `data-print-sticker="active"`, the page prints only that sticker, about
+ * 8 cm wide at the top left of the paper, with no page background.
+ */
+@media print {
+  body:has([data-print-sticker="active"]) {
+    background: #ffffff !important;
+  }
+
+  body:has([data-print-sticker="active"])::before {
+    display: none;
+  }
+
+  body:has([data-print-sticker="active"]) * {
+    visibility: hidden;
+  }
+
+  [data-print-sticker="active"],
+  [data-print-sticker="active"] * {
+    visibility: visible;
+    print-color-adjust: exact;
+  }
+
+  [data-print-sticker="active"] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 8cm;
+    max-width: none;
+    margin: 0;
+  }
+}
