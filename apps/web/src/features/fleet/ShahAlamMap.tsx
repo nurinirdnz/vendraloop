@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { divIcon, type LatLngTuple } from "leaflet";
+import type { LatLngTuple } from "leaflet";
 import { Navigation } from "lucide-react";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -7,17 +7,13 @@ import { StatusBadge, type BadgeTone } from "../../components/StatusBadge";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { DexIngestResponse, PlannedRouteStop } from "../../types/api";
 import { AuditDetails } from "../dex/AuditDetails";
+import { makePin } from "./mapPins";
 import { DEMO_MACHINES, DEPOT, SHAH_ALAM_CENTER, SPARKLING_WATER_SKU } from "./demoFleet";
 import { buildWazeUrl } from "./routePlan";
 
 const DEPOT_POSITION: LatLngTuple = [DEPOT.lat, DEPOT.lng];
 const OVERVIEW_ZOOM = 12;
 const ROUTE_COLOR = "#0f766e";
-const MARKER_COLORS: Record<BadgeTone, string> = {
-  neutral: "bg-slate-700",
-  success: "bg-primary",
-  warning: "bg-accent",
-};
 
 /** Fits the fleet when enabled and restores the Shah Alam overview when disabled. */
 function FleetViewport({ showDemo }: { showDemo: boolean }) {
@@ -33,22 +29,6 @@ function FleetViewport({ showDemo }: { showDemo: boolean }) {
   }, [map, showDemo]);
 
   return null;
-}
-
-/** Builds a text-based pin, with a ring for audited machines and an optional depot offset. */
-function makePin(label: string, tone: BadgeTone, offset = 0, audited = false) {
-  const pin = document.createElement("span");
-  pin.className = `grid h-7 w-7 place-items-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-sm ${MARKER_COLORS[tone]}`;
-  if (audited) pin.classList.add("ring-2", "ring-primary", "ring-offset-2");
-  pin.textContent = label;
-
-  return divIcon({
-    className: "",
-    html: pin,
-    iconSize: [28, 28],
-    iconAnchor: [14 + offset, 14],
-    popupAnchor: [-offset, -14],
-  });
 }
 
 interface ShahAlamMapProps {

@@ -5,7 +5,9 @@ import { ErrorBanner } from "../../components/ErrorBanner";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { TranslationDictionary } from "../../i18n/en";
 import { formatText } from "../../lib/format";
+import type { LatLng } from "../../lib/geocode";
 import { createMachineWithSlots, type NewMachineInput } from "../../lib/supabase";
+import { LocationPicker } from "./LocationPicker";
 import {
   SlotFieldset,
   TextField,
@@ -50,7 +52,9 @@ interface AddMachineWizardProps {
 }
 
 /**
- * Two-step "Add your first machine" wizard: machine details, then 3–12 starter
+ * Two-step "Add your first machine" wizard: machine details (with an optional
+ * map pin, found by searching the typed location and fine-tuned by tapping or
+ * dragging), then 3–12 starter
  * slots with capacity, stock and RM prices. New slots get the next free code
  * (A4 after A3, 104 after 103). Saves to Supabase `machines` + `slots`.
  */
@@ -68,6 +72,7 @@ export function AddMachineWizard({
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
+  const [pin, setPin] = useState<LatLng | null>(null);
   const [slots, setSlots] = useState<SlotDraft[]>(() =>
     Array.from({ length: MIN_SLOTS }, (_, index) => newSlot(index)),
   );
@@ -117,6 +122,8 @@ export function AddMachineWizard({
     const input: NewMachineInput = {
       name,
       location_name: location,
+      lat: pin?.lat ?? null,
+      lng: pin?.lng ?? null,
       slots: slots.map(toNewSlotInput),
     };
 
@@ -174,6 +181,16 @@ export function AddMachineWizard({
             onChange={setLocation}
             error={detailErrors.location}
           />
+          <fieldset className="space-y-2 rounded-lg border border-border p-3">
+            <legend className="px-1 text-sm font-semibold">{t.location.wizardLegend}</legend>
+            <p className="max-w-prose text-sm text-muted">{t.location.wizardHelp}</p>
+            <LocationPicker
+              idPrefix={`${baseId}-pin`}
+              suggestedQuery={location}
+              value={pin}
+              onChange={setPin}
+            />
+          </fieldset>
           <div className="flex flex-wrap gap-3 pt-1">
             <button type="submit" className={primaryButton}>
               {t.wizard.next}

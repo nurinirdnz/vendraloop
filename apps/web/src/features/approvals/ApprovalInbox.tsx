@@ -9,6 +9,7 @@ import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
 import type { ApprovalDecisionResponse } from "../../types/api";
 import { AuditTrailTable } from "./AuditTrailTable";
+import { TripBreakdown } from "./TripBreakdown";
 import { fetchApprovalInbox, type ApprovalInboxData } from "./approvalData";
 
 type Decision = ApprovalDecisionResponse["status"];
@@ -33,7 +34,8 @@ const ACTION_CLASS =
 /**
  * Shows owner-scoped approvals and requests a server-side decision for the selected record.
  * Explains in plain words why plans wait here and what each button does (neither
- * buys anything), and gives a next step after both Approve and Reject.
+ * buys anything), and gives a next step after both Approve and Reject. Each
+ * waiting trip shows where its price comes from and which machines it visits.
  */
 export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
   const client = getSupabaseClient();
@@ -185,10 +187,10 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                     {copy.openMachines}
                   </a>
                   <a
-                    href="#fleet-step-1"
+                    href="/shopping"
                     className="font-semibold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
-                    {copy.planAgain}
+                    {copy.openRestock}
                   </a>
                 </div>
               </div>
@@ -243,6 +245,7 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                         <p className="font-semibold tabular-nums">{money.format(approval.estimated_cost_rm)}</p>
                         <time className="text-muted" dateTime={approval.created_at}>{date.format(new Date(approval.created_at))}</time>
                       </div>
+                      <TripBreakdown trip={approval.trip} totalRm={approval.estimated_cost_rm} approvalId={approval.id} />
                       {approval.matched_rules.length > 0 && (
                         <div className="space-y-1 text-sm">
                           <p className="font-medium">{copy.matchedRules}</p>

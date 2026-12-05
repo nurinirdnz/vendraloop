@@ -30,16 +30,14 @@ async function readOptionalAccessToken(): Promise<string | undefined> {
 
 /**
  * Requests a combined refill + repair route plan from `/api/v1/ops/routes/plan`.
- * By default this is only a preview: nothing is saved, so moving the stock
- * slider never fills the Approval Inbox with copies. Pass `saveForApproval`
- * (signed-in owner, after tapping the send button) to save the plan once; the
- * server then closes the owner's older waiting plans.
+ * This is always a preview of the 20 sample machines: nothing is saved, so
+ * sample trips never reach an owner's real Approval Inbox (the server also
+ * refuses to save trips for machines the owner does not own).
  */
 export async function requestDemoRoute(
   stockPercent: number,
   signal: AbortSignal,
   sampleAudits: Readonly<Record<string, DexIngestResponse>>,
-  saveForApproval = false,
 ): Promise<RoutePlanResponse> {
   const stops = DEMO_MACHINES.map((machine) => {
     const audit = sampleAudits[machine.machine_id];
@@ -68,7 +66,6 @@ export async function requestDemoRoute(
       warehouse_stock_by_sku: {
         [SPARKLING_WATER_SKU]: Math.floor((FULL_DEPOT_STOCK_UNITS * stockPercent) / FULL_STOCK_PERCENT),
       },
-      save_for_approval: saveForApproval,
     },
     accessToken,
     signal,

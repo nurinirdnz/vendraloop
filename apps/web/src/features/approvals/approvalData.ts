@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { parseTripDetails, type TripDetails } from "./tripDetails";
 
 const RECENT_ROW_LIMIT = 50;
 
@@ -10,6 +11,8 @@ export interface PendingApproval {
   owner_summary_en: string;
   owner_summary_ms: string;
   created_at: string;
+  /** Machines and price parts of the linked trip; null when the trip is missing or unreadable. */
+  trip?: TripDetails | null;
 }
 
 export interface ApprovalAuditEntry {
@@ -31,9 +34,15 @@ export interface AutoApprovedPlan {
   created_at: string;
 }
 
-type StoredApproval = Omit<PendingApproval, "matched_rules"> & { matched_rules: unknown };
+type StoredApproval = Omit<PendingApproval, "matched_rules" | "trip"> & {
+  matched_rules: unknown;
+  dispatch_plan: { plan_payload: unknown } | null;
+};
 
-/** Reads pending decisions, confirmed Tier-1 plans, and recent audit entries for one owner. */
+/**
+ * Reads pending decisions (with each linked trip's stops and price parts),
+ * confirmed Tier-1 plans, and recent audit entries for one owner.
+ */
 export async function fetchApprovalInbox(
   client: SupabaseClient,
   ownerId: string,
@@ -41,7 +50,10 @@ export async function fetchApprovalInbox(
 ): Promise<ApprovalInboxData> {
   const [pending, autoApproved, audit] = await Promise.all([
     client.from("approvals")
-      .select("id,action_type,estimated_cost_rm,matched_rules,owner_summary_en,owner_summary_ms,created_at")
+      .select(
+        "id,action_type,estimated_cost_rm,matched_rules,owner_summary_en,owner_summary_ms,created_at,"
+        + "dispatch_plan:dispatch_plans(plan_payload)",
+      )
       .eq("owner_id", ownerId)
       .eq("status", "pending")
       .order("created_at", { ascending: true })
@@ -68,11 +80,12 @@ export async function fetchApprovalInbox(
 
   if (pending.error || autoApproved.error || audit.error) throw new Error("Approval inbox data could not be read");
 
-  const approvals = pending.data.map((row) => ({
+  const approvals = pending.data.map(({ dispatch_plan, ...row }) => ({
     ...row,
     matched_rules: Array.isArray(row.matched_rules)
       ? row.matched_rules.filter((rule): rule is string => typeof rule === "string" && rule.length > 0)
       : [],
+    trip: parseTripDetails(dispatch_plan?.plan_payload),
   }));
 
   return { pending: approvals, autoApproved: autoApproved.data, audit: audit.data };

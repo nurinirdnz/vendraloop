@@ -65,7 +65,8 @@ class RoutePlanRequest(BaseModel):
         default=False,
         description=(
             "Save this plan for the signed-in owner (approval inbox and history). "
-            "False only previews the route, so moving the Fleet slider never saves copies."
+            "False only previews the route, so moving the Fleet slider never saves copies. "
+            "Saving needs every stop to be one of the owner's own machines."
         ),
     )
 
@@ -101,6 +102,15 @@ class DexIngestResponse(BaseModel):
     detected_faults: list[DetectedHealthFault]
     warnings: list[str] = Field(default_factory=list)
     persisted: bool = False
+    slots_updated: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Slots whose stock was updated from this file when saved; None when no count was applied.",
+    )
+    unmatched_slot_codes: list[str] = Field(
+        default_factory=list,
+        description="Slot codes in the file that the chosen machine does not have, so they were not updated.",
+    )
 
 
 class PlannedRouteStop(BaseModel):

@@ -96,13 +96,13 @@ describe("Approval inbox explains itself (#5)", () => {
     expect(await screen.findByText("Plan rejected.")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Saved to your history below. This trip is cancelled. If you still need to visit, update your stock, then plan a new trip in step 1.",
+        "Saved to your history below. This trip is cancelled. If you still need to visit, update your stock in Machines and check your Restock list.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Update stock in Machines" })).toHaveAttribute("href", "/machines");
-    expect(screen.getByRole("link", { name: "Plan a new trip" })).toHaveAttribute("href", "#fleet-step-1");
-    // The approve-only links are not shown after a rejection.
-    expect(screen.queryByRole("link", { name: "Open Restock list" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Restock list" })).toHaveAttribute("href", "/shopping");
+    // The Fleet sample cannot make a real trip, so there is no "plan a new trip" link.
+    expect(screen.queryByRole("link", { name: "Plan a new trip" })).not.toBeInTheDocument();
   });
 
   it("explains the buttons in Bahasa Melayu", async () => {

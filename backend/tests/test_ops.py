@@ -486,10 +486,13 @@ def test_route_optimizer_20_shah_alam_stops_deterministic_under_50ms() -> None:
 def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     """POST /api/v1/ops/routes/plan and POST /api/v1/ops/approvals/decide work end-to-end."""
     owner_uuid = str(uuid4())
+    machine_uuid = str(uuid4())
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
+        if request.method == "GET" and request.url.path == "/rest/v1/machines":
+            return httpx.Response(200, json=[{"id": machine_uuid}])
         if request.url.path.startswith("/rest/v1/"):
             return httpx.Response(201, json=[])
         return httpx.Response(404)
@@ -516,7 +519,7 @@ def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPa
         "save_for_approval": True,
         "stops": [
             {
-                "machine_id": "vm-08",
+                "machine_id": machine_uuid,
                 "machine_name": "Hospital Shah Alam #08",
                 "lat": 3.0715,
                 "lng": 101.4898,

@@ -75,7 +75,12 @@ async def ingest_dex_audit(
     request: Request,
     owner_id: str | None = Depends(get_optional_owner_id),
 ) -> DexIngestResponse:
-    """Parse an EVA-DTS .DEX or .CSV audit file, run health rules, and optionally persist."""
+    """Parse an EVA-DTS .DEX or .CSV audit file, run health rules, and optionally persist.
+
+    Saving needs a signed-in owner and `machine_id` set to one of that owner's own
+    machines (422 otherwise). The reply then says how many slots were updated and
+    which file slots the machine does not have.
+    """
     if payload.persist and owner_id is None:
         raise AppError(
             code="UNAUTHORIZED",
@@ -93,12 +98,26 @@ async def ingest_dex_audit(
 
     if payload.persist and owner_id is not None:
         repo = OpsRepository(settings=request.app.state.settings)
-        saved = await repo.persist_dex_ingest(
+        machine_ids = [payload.machine_id] if payload.machine_id else []
+        if not await repo.owns_all_machines(owner_id=owner_id, machine_ids=machine_ids):
+            raise AppError(
+                code="MACHINE_NOT_OWNED",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                message="Choose one of your own machines to save this file.",
+                message_ms="Pilih salah satu mesin anda sendiri untuk menyimpan fail ini.",
+            )
+        result = await repo.persist_dex_ingest(
             owner_id=owner_id,
             machine_id=payload.machine_id,
             ingest_result=parsed_response,
         )
-        parsed_response = parsed_response.model_copy(update={"persisted": saved})
+        parsed_response = parsed_response.model_copy(
+            update={
+                "persisted": result.saved,
+                "slots_updated": result.slots_updated,
+                "unmatched_slot_codes": result.unmatched_slot_codes,
+            }
+        )
 
     return parsed_response
 
@@ -112,7 +131,9 @@ async def plan_combined_route(
     """Solve combined refill + preventive repair routing and warehouse scarcity allocation.
 
     The plan is saved for the owner only when signed in and `save_for_approval` is true;
-    otherwise the route is a preview and nothing is written.
+    otherwise the route is a preview and nothing is written. A save is refused (422)
+    unless every stop is one of the owner's own machines, so sample trips never
+    land in a real approval inbox.
     """
     settings = request.app.state.settings
     plan_response = optimize_combined_route(
@@ -122,6 +143,20 @@ async def plan_combined_route(
 
     if owner_id is not None and payload.save_for_approval:
         repo = OpsRepository(settings=settings)
+        stop_machine_ids = [stop.machine_id for stop in payload.stops]
+        if not await repo.owns_all_machines(owner_id=owner_id, machine_ids=stop_machine_ids):
+            raise AppError(
+                code="TRIP_NOT_OWNER_MACHINES",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                message=(
+                    "Only trips for your own machines can be saved. "
+                    "Sample machines are for preview only."
+                ),
+                message_ms=(
+                    "Hanya perjalanan untuk mesin anda sendiri boleh disimpan. "
+                    "Mesin contoh hanya untuk tinjauan."
+                ),
+            )
         persisted_approval_id = await repo.persist_route_plan(
             owner_id=owner_id,
             plan_response=plan_response,
