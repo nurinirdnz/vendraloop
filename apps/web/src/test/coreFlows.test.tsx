@@ -863,13 +863,12 @@ describe("NextVisitCard (VEN-26)", () => {
     expect(history.dailyBySlot.get("s1")?.at(-1)).toBe(4);
   });
 
-  it("opens Home for a guest with only the sample preview, no crash", async () => {
-    const user = userEvent.setup();
+  it("opens Home for a guest with Sign in and no sample estimate when there is no demo account", async () => {
     renderAppAt("/");
 
-    await user.click(await screen.findByRole("button", { name: "Try a demo" }));
-    expect(await screen.findByText("Sample slot data")).toBeInTheDocument();
-    expect(document.querySelector("[data-sample=\"true\"]")).not.toBeNull();
+    expect(await screen.findByRole("heading", { name: "How it works" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try a demo" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Test a restock estimate")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Next visit" })).not.toBeInTheDocument();
   });
 });
@@ -1152,7 +1151,7 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
     expect(screen.getByText("Untung dijangka")).toBeInTheDocument();
   });
 
-  it("shows guests the welcome banner and the labelled sample, in EN and BM", async () => {
+  it("shows guests the welcome banner in EN and BM, with no sample estimate", async () => {
     const user = userEvent.setup();
     renderAppAt("/");
 
@@ -1161,19 +1160,13 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
     expect(
       screen.getByRole("heading", { name: "Plan each machine visit with clear numbers" }),
     ).toBeInTheDocument();
-    // The sample stays hidden until the visitor asks for it.
+    // No demo account set up in this test: no "Try a demo" and no sample numbers.
+    expect(screen.queryByRole("button", { name: "Try a demo" })).not.toBeInTheDocument();
     expect(document.querySelector("[data-sample=\"true\"]")).toBeNull();
-    const demoButton = screen.getByRole("button", { name: "Try a demo" });
-    expect(demoButton).toHaveAttribute("aria-expanded", "false");
-    await user.click(demoButton);
-    expect(document.querySelector("[data-sample=\"true\"]")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Hide demo" })).toHaveAttribute("aria-expanded", "true");
 
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
-    expect(screen.getByRole("button", { name: "Tutup demo" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Rancang lawatan mesin dengan mudah" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bagaimana ia berfungsi" })).toBeInTheDocument();
-    expect(screen.getByText("Data contoh")).toBeInTheDocument();
   });
 });
 
@@ -1186,36 +1179,39 @@ describe("Try a demo with the shared demo account", () => {
     vi.unstubAllEnvs();
   });
 
-  it("signs in to the demo account instead of showing the sample box", async () => {
+  it("offers the demo account only on Sign in, and fills it in without signing in until Sign in is pressed", async () => {
     mocks.auth.signInWithPassword.mockResolvedValue({ data: {}, error: null });
     const user = userEvent.setup();
-    renderAppAt("/");
+    const home = renderAppAt("/");
+    expect(await screen.findByRole("heading", { name: "How it works" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /demo/i })).not.toBeInTheDocument();
+    home.unmount();
 
-    const demoButton = await screen.findByRole("button", { name: "Try a demo" });
-    expect(demoButton).not.toHaveAttribute("aria-expanded");
-    await user.click(demoButton);
+    renderAppAt("/login");
+    await user.click(await screen.findByRole("button", { name: "Fill in the demo account" }));
+    expect(screen.getByLabelText("Email")).toHaveValue("demo@vendraloop.test");
+    expect(screen.getByLabelText("Password")).toHaveValue("demo-pass-123");
+    expect(screen.getByText("Demo account filled in. Press Sign in to open it.")).toBeInTheDocument();
+    expect(mocks.auth.signInWithPassword).not.toHaveBeenCalled();
 
+    const submit = screen.getAllByRole("button", { name: "Sign in" }).find((button) => button.getAttribute("type") === "submit");
+    if (!submit) throw new Error("Missing Sign in button");
+    await user.click(submit);
     expect(mocks.auth.signInWithPassword).toHaveBeenCalledWith({
       email: "demo@vendraloop.test",
       password: "demo-pass-123",
     });
-    expect(document.querySelector("[data-sample=\"true\"]")).toBeNull();
   });
 
-  it("explains plainly when the demo cannot be opened, in EN and BM", async () => {
-    mocks.auth.signInWithPassword.mockResolvedValue({
-      data: {},
-      error: { code: "invalid_credentials", message: "Invalid login credentials" },
-    });
+  it("explains the demo account in Bahasa Melayu and drops the note once the owner types", async () => {
     const user = userEvent.setup();
-    renderAppAt("/");
+    renderAppAt("/login");
+    await user.click(await screen.findByRole("button", { name: "Bahasa Melayu" }));
+    await user.click(screen.getByRole("button", { name: "Isi akaun demo" }));
+    expect(screen.getByText("Akaun demo sudah diisi. Tekan Log masuk untuk membukanya.")).toBeInTheDocument();
 
-    await user.click(await screen.findByRole("button", { name: "Try a demo" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't open the demo/i);
-    expect(screen.getByRole("button", { name: "Try a demo" })).toBeEnabled();
-
-    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/demo tidak dapat dibuka/i);
+    await user.type(screen.getByLabelText("E-mel"), "x");
+    expect(screen.queryByText("Akaun demo sudah diisi. Tekan Log masuk untuk membukanya.")).not.toBeInTheDocument();
   });
 
   it("labels the demo account as sample data and leaves only on this device", async () => {

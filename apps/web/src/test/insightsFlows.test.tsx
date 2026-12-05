@@ -1,10 +1,17 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DecisionMonitoring } from "../features/insights/insightsApi";
 import { LanguageProvider, type LanguageCode } from "../i18n/LanguageContext";
 import { InsightsPage } from "../pages/InsightsPage";
 import type { EvaluationReportResponse, FleetBenchmarkResponse, ForecastSeriesResponse } from "../types/api";
+
+/** Insights is for signed-in owners; tests sign in unless they set `auth.user` to null. */
+const auth = vi.hoisted(() => ({ user: { id: "owner-test" } as { id: string } | null }));
+vi.mock("../features/auth/useAuth", () => ({
+  useAuth: () => ({ isConfigured: true, isLoading: false, user: auth.user }),
+}));
 
 const EVALUATION: EvaluationReportResponse = {
   status: "ready",
@@ -91,6 +98,23 @@ function openInsights({ language = "en", trained = true, benchmarkFails = false 
   render(<LanguageProvider initialLanguage={language}><InsightsPage /></LanguageProvider>);
   return fetch;
 }
+
+describe("Insights for guests", () => {
+  afterEach(() => {
+    auth.user = { id: "owner-test" };
+  });
+
+  it("asks a guest to sign in instead of showing any numbers, in EN and BM", async () => {
+    auth.user = null;
+    const view = render(<MemoryRouter><LanguageProvider initialLanguage="en"><InsightsPage /></LanguageProvider></MemoryRouter>);
+    expect(screen.getByText("Sign in to see your insights")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
+    view.unmount();
+
+    render(<MemoryRouter><LanguageProvider initialLanguage="ms"><InsightsPage /></LanguageProvider></MemoryRouter>);
+    expect(screen.getByText("Log masuk untuk melihat laporan anda")).toBeInTheDocument();
+  });
+});
 
 describe("VEN-28 insights", () => {
   beforeAll(async () => {

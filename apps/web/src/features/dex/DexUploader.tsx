@@ -4,6 +4,7 @@ import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
 import { StatusBadge } from "../../components/StatusBadge";
+import { isDemoUser } from "../auth/demoAccount";
 import { useAuth } from "../auth/useAuth";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { ApiClientError, ingestDexFile } from "../../lib/api";
@@ -21,10 +22,6 @@ type UploadState =
   | { status: "idle" | "loading" }
   | { status: "error"; problem: UploadProblem | ApiClientError }
   | { status: "success"; report: DexIngestResponse; sample: boolean; filename: string; content: string; uploadId: number };
-
-interface DexUploaderProps {
-  onParsed: (report: DexIngestResponse, sample: boolean) => void;
-}
 
 /** Reads a browser File as UTF-8 and rejects truncated or invalid text encodings. */
 function readAuditFile(file: File): Promise<string> {
@@ -44,14 +41,15 @@ function readAuditFile(file: File): Promise<string> {
 }
 
 /**
- * Uploads one audit at a time and publishes parsed report data after API confirmation.
- * The first upload is only a preview. A signed-in owner can then save their own
- * file to one of their machines; sample files always stay preview only, and the
- * sample buttons are shown to guests only.
+ * Uploads one audit at a time and shows what the file says (a preview). The
+ * owner can then save their own file to one of their machines. Sample files
+ * are offered only on the shared demo account, whose machines match them, and
+ * can be saved there; on any other account a sample file stays preview only.
  */
-export function DexUploader({ onParsed }: DexUploaderProps) {
+export function DexUploader() {
   const { language, t } = useLanguage();
-  const { isConfigured, user } = useAuth();
+  const { user } = useAuth();
+  const isDemo = isDemoUser(user);
   const uploadCount = useRef(0);
   const dex = t.dex;
   const inputId = useId();
@@ -89,12 +87,12 @@ export function DexUploader({ onParsed }: DexUploaderProps) {
         return;
       }
 
-      const sample = !sourceIsFile || isSampleAudit(content);
+      // Sample files fit the demo account's sample machines, so only there can they be saved.
+      const sample = !isDemo && (!sourceIsFile || isSampleAudit(content));
       const report = await ingestDexFile(filename, content, request.signal);
       if (request.signal.aborted) return;
       uploadCount.current += 1;
       setState({ status: "success", report, sample, filename, content, uploadId: uploadCount.current });
-      onParsed(report, sample);
     } catch (error) {
       if (request.signal.aborted) return;
       let problem: UploadProblem | ApiClientError = "invalidFile";
@@ -169,7 +167,7 @@ export function DexUploader({ onParsed }: DexUploaderProps) {
           <p id={`${inputId}-help`} className="text-sm text-muted">{dex.dropHelp}</p>
         </div>
       </div>
-      {!user && (
+      {isDemo && (
         <div className="space-y-2" data-sample="true">
           <p className="text-sm font-semibold">{dex.samples}</p>
           <div className="flex flex-wrap gap-2">
@@ -207,7 +205,6 @@ export function DexUploader({ onParsed }: DexUploaderProps) {
           </div>
           <AuditDetails report={state.report} />
           {state.sample && <p className="text-sm text-muted">{dex.sampleNotSaved}</p>}
-          {!state.sample && isConfigured && !user && <p className="text-sm text-muted">{dex.guestSave}</p>}
           {!state.sample && user && (
             <SaveAuditToMachine
               key={state.uploadId}

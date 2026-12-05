@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, LogIn } from "lucide-react";
+import { EmptyState } from "../components/EmptyState";
 import { LoadingState } from "../components/LoadingState";
+import { useAuth } from "../features/auth/useAuth";
 import { BenchmarkScoreboard } from "../features/insights/BenchmarkScoreboard";
 import { ModelMonitoringPanel } from "../features/insights/ModelMonitoringPanel";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -13,9 +15,11 @@ const ForecastComparisonChart = lazy(() => import("../features/insights/Forecast
  * Insights, business first: the daily sales chart, then the restocking and
  * fleet comparison, and last the forecast accuracy panel inside a closed
  * "More details" section (technical checks stay out of the owner's way).
+ * Signed-in owners only (the demo account included); guests get a sign-in card.
  */
 export function InsightsPage() {
   const { t } = useLanguage();
+  const { isConfigured, isLoading, user } = useAuth();
 
   return (
     <div className="min-w-0 space-y-5">
@@ -27,6 +31,17 @@ export function InsightsPage() {
           {t.insights.subtitle}
         </p>
       </div>
+      {isConfigured && isLoading ? (
+        <LoadingState message={t.auth.checking} />
+      ) : !user ? (
+        <EmptyState
+          icon={LogIn}
+          title={t.insights.signInTitle}
+          description={t.insights.signInDescription}
+          actionLabel={t.insights.signInAction}
+          actionTo="/login"
+        />
+      ) : (
       <div className="space-y-5" data-reveal-group="">
         <div data-reveal="load">
           <Suspense fallback={<LoadingState message={t.insights.loadingForecast} />}>
@@ -56,6 +71,7 @@ export function InsightsPage() {
           </div>
         </details>
       </div>
+      )}
     </div>
   );
 }

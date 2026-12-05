@@ -94,7 +94,7 @@ function mockApi(saveReply: DexIngestResponse | (() => Response)) {
 function renderUploader(language: "en" | "ms" = "en") {
   return render(
     <LanguageProvider initialLanguage={language}>
-      <DexUploader onParsed={() => undefined} />
+      <DexUploader />
     </LanguageProvider>,
   );
 }
@@ -209,25 +209,11 @@ describe("Save an audit file to my machine", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("asks a guest to sign in and points an owner with no machines to Machines", async () => {
-    mocks.getSupabaseClient.mockReturnValue({
-      auth: {
-        onAuthStateChange: (callback: (event: string, value: null) => void) => {
-          callback("INITIAL_SESSION", null);
-          return { data: { subscription: { unsubscribe: vi.fn() } } };
-        },
-        getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      },
-    });
-    mockApi(PREVIEW);
-    const user = userEvent.setup();
-    const { unmount } = renderUploader();
-    await uploadOwnFile(user);
-    expect(await screen.findByText("Sign in to save this file to one of your machines.")).toBeInTheDocument();
-    unmount();
-
+  it("points an owner with no machines to Machines", async () => {
     signIn();
     mocks.listOwnerMachines.mockResolvedValue([]);
+    mockApi(PREVIEW);
+    const user = userEvent.setup();
     renderUploader();
     await uploadOwnFile(user);
     expect(await screen.findByText(/Add your machine first, then save this file to it\./)).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { DEMO_MACHINES } from "../fleet/demoFleet";
+import { SAMPLE_MACHINE_CODES } from "../fleet/demoFleet";
 
 /** What the owner does at one machine on a saved trip. */
 export type TripStopAction = "refill" | "repair" | "refill_and_repair";
@@ -26,7 +26,6 @@ export interface TripDetails {
   isSample: boolean;
 }
 
-const DEMO_MACHINE_IDS: ReadonlySet<string> = new Set(DEMO_MACHINES.map((machine) => machine.machine_id));
 const STOP_ACTIONS: readonly TripStopAction[] = ["refill", "repair", "refill_and_repair"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -87,6 +86,6 @@ export function parseTripDetails(payload: unknown): TripDetails | null {
     distanceKm: total_distance_km,
     travelCostRm: estimated_travel_cost_rm,
     stopCostRm: estimated_stop_cost_rm,
-    isSample: ordered.length > 0 && ordered.every((stop) => DEMO_MACHINE_IDS.has(stop.machineId)),
+    isSample: ordered.length > 0 && ordered.every((stop) => SAMPLE_MACHINE_CODES.has(stop.machineId)),
   };
 }

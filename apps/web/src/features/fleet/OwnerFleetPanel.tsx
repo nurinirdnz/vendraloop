@@ -10,6 +10,7 @@ import { isValidLatLng, type LatLng } from "../../lib/geocode";
 import { listOwnerMachines, setMachineLocation, type MachineWithSlots } from "../../lib/supabase";
 import { LocationPicker } from "../machines/LocationPicker";
 import type { PinnedMachine } from "./OwnerMachinesMap";
+import { OwnerRoutePlanner } from "./OwnerRoutePlanner";
 
 const OwnerMachinesMap = lazy(() =>
   import("./OwnerMachinesMap").then((module) => ({ default: module.OwnerMachinesMap })),
@@ -35,7 +36,8 @@ function pinOf(machine: MachineWithSlots): LatLng | null {
 /**
  * Fleet view for a signed-in owner: a map with only their own pinned machines,
  * and a list where each machine can be pinned or moved (search the place, then
- * tap or drag). While pinning, only the pin map is shown. Says honestly that route planning for own machines is not ready.
+ * tap or drag). While pinning, only the pin map is shown. Below it, "Today's
+ * route" plans a simple visit order from the same machines.
  */
 export function OwnerFleetPanel() {
   const { t } = useLanguage();
@@ -173,8 +175,8 @@ export function OwnerFleetPanel() {
             </ul>
           </>
         )}
-        <p className="max-w-prose text-xs leading-relaxed text-muted">{fleet.ownRoutesNotReady}</p>
       </Card>
+      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} />}
     </div>
   );
 }
