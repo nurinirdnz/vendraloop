@@ -328,9 +328,9 @@ export function SlotGrid({
                   <div className="machine-coil mt-1" />
                 </div>
 
-                {/* - count + on one line, then Fill to full (wraps below on narrow cards). */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1">
+                {/* - and + at the edges with the count centred between them, then Fill to full on its own line. */}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => updateDraft(slot.id, { stock: current.stock - 1 })}
@@ -343,7 +343,7 @@ export function SlotGrid({
                       <Minus className="h-5 w-5" aria-hidden="true" />
                     </button>
                     <p
-                      className="flex min-w-[4.5rem] items-baseline justify-center gap-1 whitespace-nowrap px-1"
+                      className="flex min-w-0 flex-1 items-baseline justify-center gap-1 whitespace-nowrap"
                       aria-live="polite"
                     >
                       <span className="sr-only">
@@ -382,7 +382,7 @@ export function SlotGrid({
                     onClick={() => updateDraft(slot.id, { stock: slot.capacity })}
                     disabled={current.stock >= slot.capacity || isSaving}
                     aria-label={formatText(t.grid.fillFullLabel, { product: slot.product_name })}
-                    className="inline-flex min-h-11 flex-1 basis-24 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-dashed border-primary/40 px-3 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:border-border disabled:text-muted"
+                    className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-dashed border-primary/40 px-3 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:border-border disabled:text-muted"
                   >
                     <PackageCheck className="h-4 w-4" aria-hidden="true" />
                     {t.grid.fillFull}
