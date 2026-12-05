@@ -272,7 +272,8 @@ export function SlotGrid({
       </ul>
 
       <div className="machine-cabinet mt-3">
-        <ul className="grid grid-cols-2 gap-2 rounded-2xl bg-white/70 p-2 sm:gap-3 sm:p-3 lg:grid-cols-3">
+        {/* One card per row on phones so the buttons and the count never squeeze; 2-3 columns on wider screens. */}
+        <ul className="grid grid-cols-1 gap-2 rounded-2xl bg-white/70 p-2 sm:grid-cols-2 sm:gap-3 sm:p-3 xl:grid-cols-3">
           {savedSlots.map((slot) => {
             const current = draft[slot.id];
             const status = getSlotStatus(current.stock, slot.capacity);
@@ -287,20 +288,24 @@ export function SlotGrid({
               <li
                 key={slot.id}
                 className={cn(
-                  "flex min-w-0 flex-col rounded-lg border border-l-4 bg-surface p-3",
+                  "flex min-w-0 flex-col gap-2 rounded-lg border border-l-4 bg-surface p-3",
                   STATUS_STYLES[status].card,
                   isChanged
                     ? "border-y-primary border-r-primary"
                     : "border-y-border border-r-border",
                 )}
               >
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="rounded-sm bg-slate-700 px-1.5 py-0.5 font-mono text-xs font-bold text-white">
+                {/* Top line: slot code, product name, status. */}
+                <div className="flex items-start gap-2">
+                  <span className="mt-0.5 shrink-0 rounded-sm bg-slate-700 px-1.5 py-0.5 font-mono text-xs font-bold text-white">
                     {slot.selection_code}
                   </span>
+                  <p className="min-w-0 flex-1 line-clamp-2 break-words text-sm font-semibold leading-snug text-ink">
+                    {slot.product_name}
+                  </p>
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
+                      "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
                       STATUS_STYLES[status].badge,
                     )}
                   >
@@ -309,27 +314,8 @@ export function SlotGrid({
                   </span>
                 </div>
 
-                <p className="mt-1.5 line-clamp-2 break-words text-sm font-medium leading-snug text-ink">
-                  {slot.product_name}
-                </p>
-                {changeItem && (
-                  <button
-                    id={changeItemButtonId(slot.id)}
-                    type="button"
-                    onClick={() => changeItem.onClick(slot)}
-                    disabled={isSaving}
-                    aria-label={formatText(t.editItem.changeLabel, { product: slot.product_name })}
-                    aria-expanded={changeItem.openSlotId === slot.id}
-                    aria-controls={changeItem.openSlotId === slot.id ? changeItem.panelId : undefined}
-                    className="mt-1 inline-flex min-h-9 cursor-pointer items-center gap-1 self-start rounded-md px-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t.editItem.change}
-                  </button>
-                )}
-
                 {/* Stock bar over the spiral coil (the number below says the same in words). */}
-                <div aria-hidden="true" className="mt-2">
+                <div aria-hidden="true">
                   <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
                     <div
                       className={cn(
@@ -342,79 +328,102 @@ export function SlotGrid({
                   <div className="machine-coil mt-1" />
                 </div>
 
-                <div className="mt-2 flex items-center justify-between gap-1">
-                  <button
-                    type="button"
-                    onClick={() => updateDraft(slot.id, { stock: current.stock - 1 })}
-                    disabled={current.stock <= 0 || isSaving}
-                    aria-label={formatText(t.grid.removeOne, {
-                      product: slot.product_name,
-                    })}
-                    className={STEP_BUTTON}
-                  >
-                    <Minus className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                  <p className="min-w-0 text-center" aria-live="polite">
-                    <span className="sr-only">
-                      {formatText(t.grid.stockFor, {
+                {/* - count + on one line, then Fill to full (wraps below on narrow cards). */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => updateDraft(slot.id, { stock: current.stock - 1 })}
+                      disabled={current.stock <= 0 || isSaving}
+                      aria-label={formatText(t.grid.removeOne, {
                         product: slot.product_name,
                       })}
-                      :{" "}
-                    </span>
-                    {/* `key` replays the small settle animation each time the number changes. */}
-                    <span
-                      key={current.stock}
-                      className="count-settle block font-display text-2xl font-bold leading-none text-ink"
+                      className={STEP_BUTTON}
                     >
-                      {current.stock}
-                    </span>
-                    <span className="block text-xs text-muted">
-                      {formatText(t.grid.ofCapacity, {
-                        capacity: slot.capacity,
+                      <Minus className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    <p
+                      className="flex min-w-[4.5rem] items-baseline justify-center gap-1 whitespace-nowrap px-1"
+                      aria-live="polite"
+                    >
+                      <span className="sr-only">
+                        {formatText(t.grid.stockFor, {
+                          product: slot.product_name,
+                        })}
+                        :{" "}
+                      </span>
+                      {/* `key` replays the small settle animation each time the number changes. */}
+                      <span
+                        key={current.stock}
+                        className="count-settle inline-block font-display text-2xl font-bold leading-none tabular-nums text-ink"
+                      >
+                        {current.stock}
+                      </span>
+                      <span className="text-xs text-muted">
+                        {formatText(t.grid.ofCapacity, {
+                          capacity: slot.capacity,
+                        })}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => updateDraft(slot.id, { stock: current.stock + 1 })}
+                      disabled={current.stock >= slot.capacity || isSaving}
+                      aria-label={formatText(t.grid.addOne, {
+                        product: slot.product_name,
                       })}
-                    </span>
-                  </p>
+                      className={STEP_BUTTON}
+                    >
+                      <Plus className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => updateDraft(slot.id, { stock: current.stock + 1 })}
+                    onClick={() => updateDraft(slot.id, { stock: slot.capacity })}
                     disabled={current.stock >= slot.capacity || isSaving}
-                    aria-label={formatText(t.grid.addOne, {
-                      product: slot.product_name,
-                    })}
-                    className={STEP_BUTTON}
+                    aria-label={formatText(t.grid.fillFullLabel, { product: slot.product_name })}
+                    className="inline-flex min-h-11 flex-1 basis-24 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-dashed border-primary/40 px-3 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:border-border disabled:text-muted"
                   >
-                    <Plus className="h-5 w-5" aria-hidden="true" />
+                    <PackageCheck className="h-4 w-4" aria-hidden="true" />
+                    {t.grid.fillFull}
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => updateDraft(slot.id, { stock: slot.capacity })}
-                  disabled={current.stock >= slot.capacity || isSaving}
-                  aria-label={formatText(t.grid.fillFullLabel, { product: slot.product_name })}
-                  className="mt-2 inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-primary/40 px-2 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:border-border disabled:text-muted"
-                >
-                  <PackageCheck className="h-4 w-4" aria-hidden="true" />
-                  {t.grid.fillFull}
-                </button>
-
-                <label
-                  htmlFor={flagId}
-                  className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-1 text-xs font-medium text-ink hover:bg-slate-50"
-                >
-                  <input
-                    id={flagId}
-                    type="checkbox"
-                    checked={current.emptyEarlier}
-                    onChange={(e) => updateDraft(slot.id, { emptyEarlier: e.target.checked })}
-                    disabled={isSaving}
-                    className="h-5 w-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  />
-                  {t.grid.emptyEarlier}
-                </label>
+                {/* Bottom line: "Ran empty earlier?" and Change. */}
+                <div className="flex flex-wrap items-center justify-between gap-x-2">
+                  <label
+                    htmlFor={flagId}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md pr-1 text-xs font-medium text-ink hover:bg-slate-50"
+                  >
+                    <input
+                      id={flagId}
+                      type="checkbox"
+                      checked={current.emptyEarlier}
+                      onChange={(e) => updateDraft(slot.id, { emptyEarlier: e.target.checked })}
+                      disabled={isSaving}
+                      className="h-5 w-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    />
+                    {t.grid.emptyEarlier}
+                  </label>
+                  {changeItem && (
+                    <button
+                      id={changeItemButtonId(slot.id)}
+                      type="button"
+                      onClick={() => changeItem.onClick(slot)}
+                      disabled={isSaving}
+                      aria-label={formatText(t.editItem.changeLabel, { product: slot.product_name })}
+                      aria-expanded={changeItem.openSlotId === slot.id}
+                      aria-controls={changeItem.openSlotId === slot.id ? changeItem.panelId : undefined}
+                      className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t.editItem.change}
+                    </button>
+                  )}
+                </div>
 
                 {isChanged && (
-                  <span className="mt-1 text-xs font-medium text-primary">{t.grid.changed}</span>
+                  <span className="text-xs font-medium text-primary">{t.grid.changed}</span>
                 )}
               </li>
             );
@@ -429,7 +438,7 @@ export function SlotGrid({
                 aria-controls={addItem.isOpen ? addItem.panelId : undefined}
                 aria-label={t.machines.addItem}
                 aria-describedby={`${addItem.panelId}-hint`}
-                className="flex min-h-40 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/40 bg-primary-soft p-3 text-center text-primary transition-colors duration-150 hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-expanded:border-primary aria-expanded:bg-primary/10"
+                className="flex min-h-24 w-full sm:min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/40 bg-primary-soft p-3 text-center text-primary transition-colors duration-150 hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-expanded:border-primary aria-expanded:bg-primary/10"
               >
                 <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white">
                   <Plus className="h-5 w-5" aria-hidden="true" />
