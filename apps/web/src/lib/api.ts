@@ -114,6 +114,20 @@ export function fetchBackendHealth(signal?: AbortSignal): Promise<HealthResponse
   return apiRequest<HealthResponse>("/api/v1/health", { signal });
 }
 
+let wakeRequested = false;
+
+/**
+ * Sends one quiet health check as soon as the app opens, so a sleeping server
+ * (Render free plan, 30-60 s to wake) starts waking while the owner is still
+ * signing in or reading Home. Runs once per page load; the result and any
+ * error are ignored on purpose (screens show their own loading and errors).
+ */
+export function wakeServer(): void {
+  if (wakeRequested) return;
+  wakeRequested = true;
+  fetchBackendHealth().catch(() => undefined);
+}
+
 /** Checks backend dependency readiness via `GET /api/v1/ready`. */
 export function fetchBackendReadiness(signal?: AbortSignal): Promise<ReadinessResponse> {
   return apiRequest<ReadinessResponse>("/api/v1/ready", { signal });

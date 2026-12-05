@@ -8,7 +8,11 @@ import { cn } from "../../lib/cn";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
 
-export type AuthMode = "signIn" | "signUp";
+/** "reset" asks only for the email and sends a link to set a new password. */
+export type AuthMode = "signIn" | "signUp" | "reset";
+
+/** Page the reset email link opens (see `ResetPasswordPage`). */
+export const RESET_PASSWORD_PATH = "/reset-password";
 
 interface AuthFormProps {
   /** Which tab is open first, e.g. "signUp" when coming from a Create account link. */
@@ -27,7 +31,7 @@ const INPUT_CLASS =
   "mt-1.5 w-full rounded-md border bg-surface px-3 py-2.5 text-base text-ink sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 /** Maps Supabase Auth error codes to plain bilingual owner-facing copy. */
-function describeAuthError(error: AuthError, t: TranslationDictionary): string {
+export function describeAuthError(error: AuthError, t: TranslationDictionary): string {
   switch (error.code) {
     case "invalid_credentials":
       return t.auth.errorInvalidCredentials;
@@ -36,6 +40,8 @@ function describeAuthError(error: AuthError, t: TranslationDictionary): string {
       return t.auth.errorAlreadyExists;
     case "weak_password":
       return t.auth.errorWeakPassword;
+    case "same_password":
+      return t.auth.errorSamePassword;
     case "email_not_confirmed":
       return t.auth.errorEmailNotConfirmed;
     case "over_request_rate_limit":
@@ -47,8 +53,9 @@ function describeAuthError(error: AuthError, t: TranslationDictionary): string {
 }
 
 /**
- * Accessible email + password form that switches between Sign in and
- * Create account. Session changes are picked up by `useAuth` automatically.
+ * Accessible email + password form that switches between Sign in, Create
+ * account and "Forgot password?" (email only: sends a link that opens
+ * `RESET_PASSWORD_PATH`). Session changes are picked up by `useAuth` automatically.
  */
 export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
   const { t } = useLanguage();
@@ -60,6 +67,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState("");
   const [confirmEmailFor, setConfirmEmailFor] = useState("");
+  const [resetSentTo, setResetSentTo] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const emailId = `${baseId}-email`;
@@ -73,6 +81,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
     setFieldErrors({});
     setFormError("");
     setConfirmEmailFor("");
+    setResetSentTo("");
   };
 
   const validate = (): FieldErrors => {
@@ -80,7 +89,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
     if (!EMAIL_PATTERN.test(email.trim())) {
       errors.email = t.auth.emailError;
     }
-    if (password.length < MIN_PASSWORD_LENGTH) {
+    if (mode !== "reset" && password.length < MIN_PASSWORD_LENGTH) {
       errors.password = t.auth.passwordError;
     }
     return errors;
@@ -92,6 +101,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
     setFieldErrors(errors);
     setFormError("");
     setConfirmEmailFor("");
+    setResetSentTo("");
     if (errors.email || errors.password) {
       return;
     }
@@ -105,7 +115,17 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
     const cleanEmail = email.trim().toLowerCase();
     setIsSubmitting(true);
     try {
-      if (mode === "signIn") {
+      if (mode === "reset") {
+        const { error } = await client.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: `${window.location.origin}${RESET_PASSWORD_PATH}`,
+        });
+        if (error) {
+          setFormError(describeAuthError(error, t));
+        } else {
+          // Same message whether or not the account exists, so emails cannot be guessed.
+          setResetSentTo(cleanEmail);
+        }
+      } else if (mode === "signIn") {
         const { error } = await client.auth.signInWithPassword({
           email: cleanEmail,
           password,
@@ -143,38 +163,48 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
       active ? "bg-surface text-primary shadow-sm" : "text-muted hover:text-ink",
     );
 
-  const submitLabel = isSubmitting
-    ? mode === "signIn"
-      ? t.auth.submittingSignIn
-      : t.auth.submittingSignUp
-    : mode === "signIn"
-      ? t.auth.submitSignIn
-      : t.auth.submitSignUp;
+  const submitLabels: Record<AuthMode, { idle: string; busy: string }> = {
+    signIn: { idle: t.auth.submitSignIn, busy: t.auth.submittingSignIn },
+    signUp: { idle: t.auth.submitSignUp, busy: t.auth.submittingSignUp },
+    reset: { idle: t.auth.submitReset, busy: t.auth.submittingReset },
+  };
+  const submitLabel = isSubmitting ? submitLabels[mode].busy : submitLabels[mode].idle;
+  const linkButtonClass =
+    "cursor-pointer rounded-sm text-sm font-medium text-primary underline underline-offset-2 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
   return (
     <div className="space-y-4">
-      <div
-        role="group"
-        aria-label={t.auth.modeLabel}
-        className="flex gap-1 rounded-lg border border-border bg-canvas p-1"
-      >
-        <button
-          type="button"
-          aria-pressed={mode === "signIn"}
-          onClick={() => switchMode("signIn")}
-          className={tabClass(mode === "signIn")}
+      {mode === "reset" ? (
+        <div>
+          <h2 className="text-base font-bold leading-tight tracking-tight text-ink">
+            {t.auth.resetTitle}
+          </h2>
+          <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{t.auth.resetIntro}</p>
+        </div>
+      ) : (
+        <div
+          role="group"
+          aria-label={t.auth.modeLabel}
+          className="flex gap-1 rounded-lg border border-border bg-canvas p-1"
         >
-          {t.auth.signInTab}
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === "signUp"}
-          onClick={() => switchMode("signUp")}
-          className={tabClass(mode === "signUp")}
-        >
-          {t.auth.signUpTab}
-        </button>
-      </div>
+          <button
+            type="button"
+            aria-pressed={mode === "signIn"}
+            onClick={() => switchMode("signIn")}
+            className={tabClass(mode === "signIn")}
+          >
+            {t.auth.signInTab}
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "signUp"}
+            onClick={() => switchMode("signUp")}
+            className={tabClass(mode === "signUp")}
+          >
+            {t.auth.signUpTab}
+          </button>
+        </div>
+      )}
 
       {confirmEmailFor && (
         <div
@@ -184,6 +214,18 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
           <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <p className="max-w-prose leading-relaxed">
             {formatText(t.auth.checkEmail, { email: confirmEmailFor })}
+          </p>
+        </div>
+      )}
+
+      {resetSentTo && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary-soft p-4 text-sm text-ink"
+        >
+          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <p className="max-w-prose leading-relaxed">
+            {formatText(t.auth.resetSent, { email: resetSentTo })}
           </p>
         </div>
       )}
@@ -213,57 +255,66 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
           )}
         </div>
 
-        <div>
-          <label htmlFor={passwordId} className="block text-sm font-medium text-ink">
-            {t.auth.passwordLabel}
-          </label>
-          <div className="relative">
-            <input
-              id={passwordId}
-              type={showPassword ? "text" : "password"}
-              autoComplete={mode === "signIn" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={
-                [
-                  mode === "signUp" ? passwordHelpId : "",
-                  fieldErrors.password ? passwordErrorId : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-              className={cn(
-                INPUT_CLASS,
-                "pr-12",
-                fieldErrors.password ? "border-red-700" : "border-border",
-              )}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
-              aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 mt-1.5 inline-flex w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
+        {mode !== "reset" && (
+          <div>
+            <label htmlFor={passwordId} className="block text-sm font-medium text-ink">
+              {t.auth.passwordLabel}
+            </label>
+            <div className="relative">
+              <input
+                id={passwordId}
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "signIn" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={
+                  [
+                    mode === "signUp" ? passwordHelpId : "",
+                    fieldErrors.password ? passwordErrorId : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                className={cn(
+                  INPUT_CLASS,
+                  "pr-12",
+                  fieldErrors.password ? "border-red-700" : "border-border",
+                )}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 mt-1.5 inline-flex w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            {mode === "signUp" && (
+              <p id={passwordHelpId} className="mt-1.5 text-xs text-muted">
+                {t.auth.passwordHelpSignUp}
+              </p>
+            )}
+            {fieldErrors.password && (
+              <p id={passwordErrorId} className="mt-1.5 text-xs font-medium text-red-700">
+                {fieldErrors.password}
+              </p>
+            )}
+            {mode === "signIn" && (
+              <p className="mt-2 text-right">
+                <button type="button" onClick={() => switchMode("reset")} className={linkButtonClass}>
+                  {t.auth.forgotPassword}
+                </button>
+              </p>
+            )}
           </div>
-          {mode === "signUp" && (
-            <p id={passwordHelpId} className="mt-1.5 text-xs text-muted">
-              {t.auth.passwordHelpSignUp}
-            </p>
-          )}
-          {fieldErrors.password && (
-            <p id={passwordErrorId} className="mt-1.5 text-xs font-medium text-red-700">
-              {fieldErrors.password}
-            </p>
-          )}
-        </div>
+        )}
 
         <button
           type="submit"
@@ -272,6 +323,13 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
         >
           {submitLabel}
         </button>
+        {mode === "reset" && (
+          <p className="text-center">
+            <button type="button" onClick={() => switchMode("signIn")} className={linkButtonClass}>
+              {t.auth.backToSignIn}
+            </button>
+          </p>
+        )}
       </form>
     </div>
   );

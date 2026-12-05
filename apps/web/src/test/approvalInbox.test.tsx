@@ -105,7 +105,7 @@ describe("VEN-27 approval inbox", () => {
 
     expect(await screen.findByText("Routine refill accepted automatically.")).toBeInTheDocument();
     expect(screen.getByText("Auto-approved")).toBeInTheDocument();
-    expect(screen.getByText("Depot stock shortage")).toBeInTheDocument();
+    expect(screen.getByText("Not enough stock in your store room")).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Audit trail" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Time" })).toHaveAttribute("scope", "col");
     expect(screen.getByRole("columnheader", { name: "Actor" })).toHaveAttribute("scope", "col");
@@ -136,7 +136,7 @@ describe("VEN-27 approval inbox", () => {
     await user.click(await screen.findByRole("button", { name: "Tolak pelan" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Keputusan kelulusan belum boleh dihantar");
     expect(await screen.findByRole("button", { name: "Tolak pelan" })).toBeEnabled();
-    expect(screen.getByText("Kekurangan stok depot")).toBeInTheDocument();
+    expect(screen.getByText("Stok di stor tidak cukup")).toBeInTheDocument();
     expect(screen.queryByText("Pelan ditolak.")).not.toBeInTheDocument();
     expect(mocks.submitApprovalDecision).toHaveBeenCalledWith(
       { approval_id: APPROVAL_ID, decision: "rejected" },

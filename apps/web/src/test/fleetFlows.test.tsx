@@ -121,7 +121,7 @@ describe("VEN-17 demo route", () => {
     const user = userEvent.setup();
     renderFleet();
 
-    const toggle = await screen.findByRole("checkbox", { name: /20-machine shah alam/i });
+    const toggle = await screen.findByRole("checkbox", { name: /demo: 20 machines in shah alam/i });
     expect(toggle).toHaveAttribute("data-sample", "true");
     expect(fetch).not.toHaveBeenCalled();
     await user.click(toggle);
@@ -130,7 +130,7 @@ describe("VEN-17 demo route", () => {
     expect(screen.getByRole("heading", { name: "Proposed route" }).closest("section")).toHaveAttribute("data-sample", "true");
     expect(screen.getByText("Hospital Shah Alam Lobby #08")).toBeInTheDocument();
     expect(screen.getByText("Sparkling water: 12 units")).toBeInTheDocument();
-    expect(screen.queryByText("Tier-2 approval required")).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs your approval")).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/v1\/ops\/routes\/plan$/),
       expect.objectContaining({ method: "POST" }),
@@ -139,17 +139,17 @@ describe("VEN-17 demo route", () => {
     expect(firstBody.stops).toHaveLength(20);
     expect(firstBody.warehouse_stock_by_sku).toEqual({ "SKU-SPARKLING": 72 });
 
-    const slider = screen.getByRole("slider", { name: "Sparkling Water Depot Stock" });
+    const slider = screen.getByRole("slider", { name: "Sparkling water in your store room" });
     expect(slider).toHaveAttribute("data-sample", "true");
     fireEvent.change(slider, { target: { value: "50" } });
 
-    expect(await screen.findByText("Tier-2 approval required")).toBeInTheDocument();
+    expect(await screen.findByText("Needs your approval")).toBeInTheDocument();
     expect(screen.getByText("Sparkling water: 4 units")).toBeInTheDocument();
     const money = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
     expect(screen.getByText("Estimated travel cost").nextElementSibling?.textContent).toBe(
       money.format(shortage.estimated_travel_cost_rm),
     );
-    expect(screen.getByText("Estimated emergency costs avoided").nextElementSibling?.textContent).toBe(
+    expect(screen.getByText("Emergency repair costs you may avoid (estimate)").nextElementSibling?.textContent).toBe(
       money.format(shortage.prevented_emergency_cost_rm),
     );
     expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).warehouse_stock_by_sku).toEqual({
@@ -157,7 +157,7 @@ describe("VEN-17 demo route", () => {
     });
 
     await user.click(toggle);
-    expect(screen.queryByText("Tier-2 approval required")).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs your approval")).not.toBeInTheDocument();
   });
 
   it("shows a retryable message while the backend returns 501", async () => {
@@ -166,7 +166,7 @@ describe("VEN-17 demo route", () => {
       .mockResolvedValueOnce(Response.json(ROUTE));
     const user = userEvent.setup();
     renderFleet();
-    await user.click(await screen.findByRole("checkbox", { name: /20-machine shah alam/i }));
+    await user.click(await screen.findByRole("checkbox", { name: /demo: 20 machines in shah alam/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/route planner is not available yet/i);
     await user.click(screen.getByRole("button", { name: "Try again" }));
@@ -194,7 +194,7 @@ describe("VEN-17 demo route", () => {
       const mapRegion = screen.getByRole("region", { name: "Interactive Shah Alam fleet map" });
       expect(mapRegion).toHaveAttribute("data-sample", "true");
       expect(container.querySelectorAll(".leaflet-marker-icon")).toHaveLength(21);
-      expect(screen.getByTitle(/Hospital Shah Alam Lobby #08 · Refill \+ Repair Bundled/)).toBeInTheDocument();
+      expect(screen.getByTitle(/Hospital Shah Alam Lobby #08 · Refill and repair in one trip/)).toBeInTheDocument();
       expect(container.querySelector(".leaflet-overlay-pane svg path")).not.toBeNull();
 
       rerender(
@@ -245,8 +245,8 @@ describe("VEN-23 machine audits", () => {
     const user = userEvent.setup();
     renderFleet();
 
-    const stockout = screen.getByRole("button", { name: /load sample.*uitm fskm/i });
-    const cooling = screen.getByRole("button", { name: /load sample.*hospital shah alam/i });
+    const stockout = screen.getByRole("button", { name: /try a sample file.*uitm fskm/i });
+    const cooling = screen.getByRole("button", { name: /try a sample file.*hospital shah alam/i });
     expect(stockout).toHaveAttribute("data-sample", "true");
     await user.click(stockout);
     expect(await screen.findByText("COIL_101_VEND_JAM")).toBeInTheDocument();
@@ -308,7 +308,7 @@ describe("VEN-23 machine audits", () => {
     await user.upload(input, new File(["bad audit"], "malformed.dex"));
     expect(await screen.findByRole("alert")).toHaveTextContent(/fail ini tidak dapat dibaca/i);
 
-    await user.click(screen.getByRole("button", { name: /muatkan contoh.*uitm fskm/i }));
+    await user.click(screen.getByRole("button", { name: /cuba fail contoh.*uitm fskm/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/pembaca fail audit belum tersedia/i);
     expect(parsed).not.toHaveBeenCalled();
   });
@@ -327,7 +327,7 @@ describe("VEN-23 machine audits", () => {
     };
     expect(requestBody.stops).toHaveLength(20);
     expect(requestBody.warehouse_stock_by_sku["SKU-SPARKLING"]).toBe(36);
-    expect(screen.getByRole("checkbox", { name: /20-Machine Shah Alam Demo Fleet/i })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Demo: 20 machines in Shah Alam/i })).toBeChecked();
     const wazeLink = await screen.findByRole("link", { name: /open in waze/i });
     expect(wazeLink).toHaveAttribute(
       "href",

@@ -111,6 +111,8 @@ function requireClient(): SupabaseClient {
 }
 
 const UNIQUE_VIOLATION = "23505";
+/** How many machine numbers to try (VM-03, VM-04, ...) before a timestamp code. */
+const MAX_MACHINE_CODE_ATTEMPTS = 25;
 
 /**
  * Builds a stable SKU code from the product name, e.g. "Iced Coffee 240ml" →
@@ -195,9 +197,17 @@ export async function createMachineWithSlots(
       .select("id")
       .single<{ id: string }>();
 
+  // A removed machine leaves a gap (VM-01, VM-03 with 2 machines), so when the
+  // number is taken, try the next one; a timestamp code is the last resort.
   let machineResult = await insertMachine(makeMachineCode(existingMachineCount));
+  for (
+    let attempt = 1;
+    attempt < MAX_MACHINE_CODE_ATTEMPTS && machineResult.error?.code === UNIQUE_VIOLATION;
+    attempt += 1
+  ) {
+    machineResult = await insertMachine(makeMachineCode(existingMachineCount + attempt));
+  }
   if (machineResult.error?.code === UNIQUE_VIOLATION) {
-    // Machine number already taken (e.g. after a deletion) — retry with a unique suffix.
     machineResult = await insertMachine(`VM-${Date.now().toString().slice(-6)}`);
   }
   if (machineResult.error || !machineResult.data) {
@@ -340,6 +350,59 @@ export async function updateSlotDetails(slotId: string, details: SlotDetailsInpu
   };
 }
 
+/** Thrown when a delete matched no row (already removed, or not the owner's). */
+export class NothingRemovedError extends Error {
+  constructor() {
+    super("Nothing was removed.");
+    this.name = "NothingRemovedError";
+  }
+}
+
+/**
+ * Removes one item (slot) from a machine. Its past sales and refill records
+ * stay (their `slot_id` becomes empty), so machine totals do not change. RLS
+ * only lets the owner remove their own slot; a delete that matched nothing is
+ * reported as `NothingRemovedError` instead of looking like success.
+ */
+export async function deleteSlot(slotId: string): Promise<void> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("slots")
+    .delete()
+    .eq("id", slotId)
+    .select("id")
+    .returns<{ id: string }[]>();
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data || data.length === 0) {
+    throw new NothingRemovedError();
+  }
+}
+
+/**
+ * Removes one of the owner's machines. The database also removes everything
+ * that belongs to it (items, sales and refill records, problem reports and
+ * saved estimates) through `ON DELETE CASCADE`; saved audit files are kept
+ * without the machine link. This cannot be undone. A delete that matched
+ * nothing is reported as `NothingRemovedError`.
+ */
+export async function deleteMachine(machineId: string): Promise<void> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("machines")
+    .delete()
+    .eq("id", machineId)
+    .select("id")
+    .returns<{ id: string }[]>();
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data || data.length === 0) {
+    throw new NothingRemovedError();
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Stock check-in (VEN-20).                                            */
 /* ------------------------------------------------------------------ */
@@ -380,8 +443,58 @@ export function splitStockChange(change: SlotStockChange): {
   };
 }
 
+/** Thrown when a slot's saved stock changed (e.g. on another phone) after this phone loaded it. */
+export class StockChangedError extends Error {
+  constructor() {
+    super("Stock was changed elsewhere.");
+    this.name = "StockChangedError";
+  }
+}
+
+/** PostgREST code for "this database function does not exist yet" (migration not applied). */
+const FUNCTION_NOT_FOUND = "PGRST202";
+
 /**
- * Saves a stock check-in for one machine so the counts and the history always agree.
+ * Saves a stock check-in for one machine in one database transaction through
+ * the `save_stock_update` function (migration `202612050004`): sales and refill
+ * logs, slot counts and the check time are all saved, or none are. The database
+ * works out units sold / put in the same way as `splitStockChange`, and refuses
+ * the save with `StockChangedError` if a slot's stock is no longer what this
+ * phone showed. Until that migration is applied, falls back to the older
+ * step-by-step save (`saveStockUpdateStepByStep`).
+ * Returns the time saved as the stock check (ISO).
+ */
+export async function saveStockUpdate(
+  ownerId: string,
+  machineId: string,
+  changes: SlotStockChange[],
+): Promise<string> {
+  const client = requireClient();
+  const { data, error } = await client.rpc("save_stock_update", {
+    p_machine_id: machineId,
+    p_changes: changes.map((change) => ({
+      slot_id: change.slot.id,
+      expected_stock: change.slot.current_stock,
+      new_stock: change.newStock,
+      empty_earlier: change.emptyEarlier,
+      counted_stock: change.countedStock ?? null,
+    })),
+  });
+  if (error?.code === FUNCTION_NOT_FOUND) {
+    return saveStockUpdateStepByStep(ownerId, machineId, changes);
+  }
+  if (error?.message?.includes("STOCK_CHANGED")) {
+    throw new StockChangedError();
+  }
+  if (error) {
+    throw new Error(error.message);
+  }
+  return typeof data === "string" ? new Date(data).toISOString() : new Date().toISOString();
+}
+
+/**
+ * Older step-by-step stock save, used only while the `save_stock_update`
+ * database function is not installed yet.
  * - A lower count is recorded as units sold in `sales_logs` (revenue at retail price).
  * - A higher count is recorded as a refill in `restock_logs` (cost at wholesale price).
  * - With `countedStock` (Complete refill), one slot can have both (`splitStockChange`).
@@ -393,7 +506,7 @@ export function splitStockChange(change: SlotStockChange): {
  * happens: the owner counted and confirmed the stock is still the same.
  * Returns the time saved as the stock check (ISO).
  */
-export async function saveStockUpdate(
+async function saveStockUpdateStepByStep(
   ownerId: string,
   machineId: string,
   changes: SlotStockChange[],

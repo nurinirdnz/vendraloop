@@ -208,7 +208,7 @@ describe("Home 'Needs action today' (VEN-39)", () => {
         issues: [],
       },
     ];
-    mocks.loadMachinePlans.mockResolvedValue(visits);
+    mocks.loadMachinePlans.mockResolvedValue({ visits, failedMachines: [] });
 
     renderCard();
 
@@ -222,9 +222,12 @@ describe("Home 'Needs action today' (VEN-39)", () => {
   });
 
   it("says nothing needs action when every machine is fine today", async () => {
-    mocks.loadMachinePlans.mockResolvedValue([
-      { machine: machine("m2", "Section 7 Shop"), plan: plan("2026-12-08", [decision({})]), issues: [] },
-    ]);
+    mocks.loadMachinePlans.mockResolvedValue({
+      visits: [
+        { machine: machine("m2", "Section 7 Shop"), plan: plan("2026-12-08", [decision({})]), issues: [] },
+      ],
+      failedMachines: [],
+    });
 
     renderCard();
 

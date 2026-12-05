@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
+import { wakeServer } from "../lib/api";
 import { cn } from "../lib/cn";
 import { useRevealOnRoute } from "../lib/useReveal";
 
@@ -32,6 +33,11 @@ export function AppLayout() {
   const location = useLocation();
   const { isConfigured, isLoading: isAuthLoading, user } = useAuth();
   useRevealOnRoute(location.pathname);
+
+  // Start waking the server at once, so Home's next-visit plan is quicker.
+  useEffect(() => {
+    wakeServer();
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });

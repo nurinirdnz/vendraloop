@@ -10,6 +10,7 @@ import { StaleStockNotice } from "../features/machines/StaleStockNotice";
 import { findStaleMachines, type StaleMachine } from "../features/machines/stockAge";
 import { ShoppingListView } from "../features/shopping/ShoppingListView";
 import { useLanguage } from "../i18n/LanguageContext";
+import { formatText } from "../lib/format";
 import { buildShoppingList, type ShoppingList } from "../lib/shopping";
 
 /**
@@ -30,6 +31,7 @@ export function ShoppingPage() {
   const [hasMachines, setHasMachines] = useState(true);
   const [staleMachines, setStaleMachines] = useState<StaleMachine[]>([]);
   const [loadError, setLoadError] = useState(false);
+  const [failedMachines, setFailedMachines] = useState<string[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -40,8 +42,9 @@ export function ShoppingPage() {
     let active = true;
     setLoadError(false);
     loadMachinePlans(userId)
-      .then((plans) => {
+      .then(({ visits: plans, failedMachines: failed }) => {
         if (!active) return;
+        setFailedMachines(failed);
         setHasMachines(plans.length > 0);
         setList(buildShoppingList(plans));
         setRisk(riskBySku(plans));
@@ -105,6 +108,13 @@ export function ShoppingPage() {
     }
     return (
       <div className="space-y-4">
+        {failedMachines.length > 0 && (
+          <ErrorBanner
+            message={formatText(copy.partialError, { machines: failedMachines.join(", ") })}
+            retryLabel={t.errors.retry}
+            onRetry={reload}
+          />
+        )}
         <StaleStockNotice machines={staleMachines} />
         <ShoppingListView list={list} riskRm={risk} ownerId={user.id} />
       </div>

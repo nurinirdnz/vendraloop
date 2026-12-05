@@ -7,6 +7,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import {
   saveStockUpdate,
+  StockChangedError,
   updateSlotDetails,
   type MachineWithSlots,
   type SlotRow,
@@ -178,8 +179,8 @@ export function RefillForm({
         checkedAt,
       );
       setAsks(findCapacityAsks(slots, rows));
-    } catch {
-      setSaveError(copy.saveError);
+    } catch (error) {
+      setSaveError(error instanceof StockChangedError ? t.grid.stockChanged : copy.saveError);
     } finally {
       setIsSaving(false);
     }

@@ -38,6 +38,7 @@ export function NextVisitCard() {
   const copy = t.nextVisit;
 
   const [visits, setVisits] = useState<MachineVisit[] | null>(null);
+  const [failedMachines, setFailedMachines] = useState<string[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -49,8 +50,10 @@ export function NextVisitCard() {
     let active = true;
     setLoadError(false);
     loadMachinePlans(userId)
-      .then((rows) => {
-        if (active) setVisits(rows);
+      .then((result) => {
+        if (!active) return;
+        setVisits(result.visits);
+        setFailedMachines(result.failedMachines);
       })
       .catch(() => {
         if (active) setLoadError(true);
@@ -171,6 +174,13 @@ export function NextVisitCard() {
 
     return (
       <div className="space-y-4">
+        {failedMachines.length > 0 && (
+          <ErrorBanner
+            message={formatText(copy.partialError, { machines: failedMachines.join(", ") })}
+            retryLabel={t.errors.retry}
+            onRetry={reload}
+          />
+        )}
         {renderActionToday(visits)}
         <ul className="space-y-4">
           {visits.map(({ machine, plan, issues }) => {
