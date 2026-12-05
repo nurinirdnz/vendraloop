@@ -1,12 +1,14 @@
 import { Card } from "../components/Card";
 import { StatusBadge } from "../components/StatusBadge";
+import { AuthStatusCard } from "../features/auth/AuthStatusCard";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
 import { useLanguage } from "../i18n/LanguageContext";
 import { getFrontendEnv } from "../lib/env";
 
 /**
- * Settings: display language, connection details, and the server status check
- * (moved here from Home so owners only see technical details when they look for them).
+ * Settings: display language, connection details, the server status check,
+ * and last the owner account (email and Sign out). Account and technical
+ * details were moved here from Home so owners only see them when they look.
  */
 export function SettingsPage() {
   const { language, setLanguage, t } = useLanguage();
@@ -87,6 +89,10 @@ export function SettingsPage() {
 
         <div data-reveal="">
           <SystemHealthPanel />
+        </div>
+
+        <div data-reveal="">
+          <AuthStatusCard />
         </div>
       </div>
     </div>

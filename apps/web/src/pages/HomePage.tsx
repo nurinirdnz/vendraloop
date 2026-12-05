@@ -35,7 +35,8 @@ const FOCUS_RING =
 
 /**
  * Home, laid out like a mobile app:
- * - Signed in: live Next visit card first, then quick shortcuts and the account card.
+ * - Signed in: live Next visit card first, then quick shortcuts. The account
+ *   card (email, Sign out) lives on the Settings page.
  * - Guest: a vending-machine style welcome (aurora "glass" with Sign in /
  *   Create account / Try a demo, plus a keypad that explains the 3 steps).
  *   "Try a demo" signs in to the shared demo account (sample machines); without
@@ -87,9 +88,6 @@ export function HomePage() {
             />
           </div>
         </section>
-        <div data-reveal="">
-          <AuthStatusCard />
-        </div>
       </div>
     );
   }
