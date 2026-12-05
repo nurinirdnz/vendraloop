@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ConfirmRemove } from "../../components/ConfirmRemove";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
-import { updateSlotDetails, type SlotRow } from "../../lib/supabase";
+import { deleteSlot, updateSlotDetails, type SlotRow } from "../../lib/supabase";
 import {
   SlotFieldset,
   slotDraftFromRow,
@@ -19,6 +20,8 @@ interface EditSlotFormProps {
   onClose: () => void;
   /** Called with the saved row after a successful save. */
   onSaved: (slot: SlotRow) => void;
+  /** Called after the item was removed from the machine. */
+  onRemoved: (slot: SlotRow) => void;
 }
 
 const PRIMARY_BUTTON =
@@ -31,9 +34,10 @@ const SECONDARY_BUTTON =
  * and prices, with the same checks and below-cost warning as Add item. The
  * slot code, stock and past sales stay the same. Capacity can't go below the
  * stock in the slot now (the database refuses that too). Focus moves to the
- * form title when it opens.
+ * form title when it opens. "Remove this item" (asked twice) deletes the slot;
+ * its past sales stay in the machine's records.
  */
-export function EditSlotForm({ slot, panelId, onClose, onSaved }: EditSlotFormProps) {
+export function EditSlotForm({ slot, panelId, onClose, onSaved, onRemoved }: EditSlotFormProps) {
   const { t } = useLanguage();
   const copy = t.editItem;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -118,6 +122,25 @@ export function EditSlotForm({ slot, panelId, onClose, onSaved }: EditSlotFormPr
           </button>
         </div>
       </form>
+
+      <div className="mt-5 border-t border-primary/15 pt-4">
+        <ConfirmRemove
+          disabled={isSaving}
+          copy={{
+            trigger: copy.remove,
+            question: formatText(copy.removeQuestion, { product: slot.product_name }),
+            warning: copy.removeWarning,
+            confirm: copy.removeConfirm,
+            removing: copy.removing,
+            keep: copy.removeKeep,
+            error: copy.removeError,
+          }}
+          onConfirm={async () => {
+            await deleteSlot(slot.id);
+            onRemoved(slot);
+          }}
+        />
+      </div>
     </section>
   );
 }

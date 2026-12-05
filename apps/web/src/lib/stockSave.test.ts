@@ -11,11 +11,21 @@ interface Call {
 const fake = vi.hoisted(() => ({
   calls: [] as Call[],
   failWhen: null as ((call: Call) => boolean) | null,
+  rpcCalls: [] as { name: string; args: unknown }[],
+  // Default: the database function is not installed yet, so the step-by-step save runs.
+  rpcResult: { data: null, error: { code: "PGRST202", message: "function not found" } } as {
+    data: unknown;
+    error: { code?: string; message: string } | null;
+  },
 }));
 
 // A tiny stand-in for the Supabase query builder that records every write.
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
+    rpc: (name: string, args: unknown) => {
+      fake.rpcCalls.push({ name, args });
+      return Promise.resolve(fake.rpcResult);
+    },
     from: (table: string) => ({
       insert: (payload: unknown[]) => {
         const call: Call = { table, op: "insert", payload };
@@ -53,7 +63,7 @@ vi.mock("./env", () => ({
   }),
 }));
 
-const { saveStockUpdate } = await import("./supabase");
+const { saveStockUpdate, StockChangedError } = await import("./supabase");
 
 function slot(id: string, currentStock: number): SlotRow {
   return {
@@ -74,9 +84,55 @@ function slot(id: string, currentStock: number): SlotRow {
 beforeEach(() => {
   fake.calls.length = 0;
   fake.failWhen = null;
+  fake.rpcCalls.length = 0;
+  fake.rpcResult = { data: null, error: { code: "PGRST202", message: "function not found" } };
 });
 
-describe("saveStockUpdate (VEN-20 safe save)", () => {
+describe("saveStockUpdate in one database transaction", () => {
+  it("sends every change to save_stock_update with the stock this phone saw, and writes nothing else", async () => {
+    fake.rpcResult = { data: "2026-12-05T02:00:00+00:00", error: null };
+
+    const checkedAt = await saveStockUpdate("owner-1", "machine-1", [
+      { slot: slot("a1", 7), newStock: 4, emptyEarlier: true },
+      { slot: slot("a2", 4), newStock: 10, emptyEarlier: false, countedStock: 3 },
+    ]);
+
+    expect(fake.rpcCalls).toEqual([
+      {
+        name: "save_stock_update",
+        args: {
+          p_machine_id: "machine-1",
+          p_changes: [
+            { slot_id: "a1", expected_stock: 7, new_stock: 4, empty_earlier: true, counted_stock: null },
+            { slot_id: "a2", expected_stock: 4, new_stock: 10, empty_earlier: false, counted_stock: 3 },
+          ],
+        },
+      },
+    ]);
+    expect(fake.calls).toEqual([]);
+    expect(checkedAt).toBe("2026-12-05T02:00:00.000Z");
+  });
+
+  it("explains when another phone changed the stock first", async () => {
+    fake.rpcResult = { data: null, error: { code: "P0001", message: "STOCK_CHANGED" } };
+
+    await expect(
+      saveStockUpdate("owner-1", "machine-1", [{ slot: slot("a1", 7), newStock: 4, emptyEarlier: false }]),
+    ).rejects.toBeInstanceOf(StockChangedError);
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("reports other database errors without falling back to the step-by-step save", async () => {
+    fake.rpcResult = { data: null, error: { code: "08006", message: "network error" } };
+
+    await expect(
+      saveStockUpdate("owner-1", "machine-1", [{ slot: slot("a1", 7), newStock: 4, emptyEarlier: false }]),
+    ).rejects.toThrow("network error");
+    expect(fake.calls).toEqual([]);
+  });
+});
+
+describe("saveStockUpdate step by step, before the database function is installed (VEN-20)", () => {
   it("records the sale and refill first, then updates the slot counts and the check time", async () => {
     const checkedAt = await saveStockUpdate("owner-1", "machine-1", [
       { slot: slot("a1", 7), newStock: 4, emptyEarlier: true },

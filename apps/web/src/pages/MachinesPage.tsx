@@ -9,6 +9,8 @@ import { AddMachineWizard } from "../features/machines/AddMachineWizard";
 import { MachineList } from "../features/machines/MachineList";
 import { RepairContactProvider } from "../features/repair/RepairContactContext";
 import { useLanguage } from "../i18n/LanguageContext";
+import { writeStockDraft } from "../features/machines/stockDraft";
+import { formatText } from "../lib/format";
 import { listOwnerMachines, type MachineWithSlots, type SlotRow } from "../lib/supabase";
 
 /**
@@ -27,6 +29,7 @@ export function MachinesPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [isAddingAnother, setIsAddingAnother] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
+  const [removedMessage, setRemovedMessage] = useState("");
   const addFormRef = useRef<HTMLElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const [focusAddButton, setFocusAddButton] = useState(false);
@@ -85,6 +88,7 @@ export function MachinesPage() {
   };
 
   const handleSaved = () => {
+    setRemovedMessage("");
     setIsAddingAnother(false);
     setShowSaved(true);
     reload();
@@ -110,6 +114,25 @@ export function MachinesPage() {
         };
       }),
     );
+  };
+
+  /** Takes a removed item off its machine card without reloading the page. */
+  const handleSlotRemoved = (machineId: string, slotId: string) => {
+    setMachines((current) =>
+      (current ?? []).map((machine) =>
+        machine.id === machineId
+          ? { ...machine, slots: machine.slots.filter((slot) => slot.id !== slotId) }
+          : machine,
+      ),
+    );
+  };
+
+  /** Takes a removed machine off the page, forgets its unsaved counts and says so. */
+  const handleMachineRemoved = (removed: MachineWithSlots) => {
+    writeStockDraft(removed.id, "");
+    setShowSaved(false);
+    setRemovedMessage(formatText(t.machines.removed, { machine: removed.name }));
+    setMachines((current) => (current ?? []).filter((machine) => machine.id !== removed.id));
   };
 
   const renderBody = () => {
@@ -146,13 +169,26 @@ export function MachinesPage() {
     if (machines === null) {
       return <LoadingState message={t.machines.loading} />;
     }
+    const removedNotice = removedMessage && (
+      <p
+        role="status"
+        className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft p-3 text-sm font-medium text-success"
+      >
+        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {removedMessage}
+      </p>
+    );
     if (machines.length === 0) {
       return (
-        <AddMachineWizard ownerId={user.id} existingMachineCount={0} onSaved={handleSaved} />
+        <div className="space-y-5">
+          {removedNotice}
+          <AddMachineWizard ownerId={user.id} existingMachineCount={0} onSaved={handleSaved} />
+        </div>
       );
     }
     return (
       <div className="space-y-5">
+        {removedNotice}
         {showSaved && (
           <p
             role="status"
@@ -194,7 +230,13 @@ export function MachinesPage() {
           </button>
         )}
         <RepairContactProvider ownerId={user.id}>
-          <MachineList ownerId={user.id} machines={machines} onSlotsChanged={handleSlotsChanged} />
+          <MachineList
+            ownerId={user.id}
+            machines={machines}
+            onSlotsChanged={handleSlotsChanged}
+            onSlotRemoved={handleSlotRemoved}
+            onMachineRemoved={handleMachineRemoved}
+          />
         </RepairContactProvider>
       </div>
     );

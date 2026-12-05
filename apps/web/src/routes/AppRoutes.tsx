@@ -1,13 +1,30 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AppLayout } from "../components/AppLayout";
-import { FleetPage } from "../pages/FleetPage";
+import { LoadingState } from "../components/LoadingState";
+import { useLanguage } from "../i18n/LanguageContext";
 import { HomePage } from "../pages/HomePage";
-import { InsightsPage } from "../pages/InsightsPage";
 import { LoginPage } from "../pages/LoginPage";
 import { MachinesPage } from "../pages/MachinesPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { ShoppingPage } from "../pages/ShoppingPage";
+
+// Fleet (map) and Insights (charts) carry the biggest libraries, so they are
+// downloaded only when opened. Phones on mobile data open Home much faster.
+const FleetPage = lazy(() =>
+  import("../pages/FleetPage").then((module) => ({ default: module.FleetPage })),
+);
+const InsightsPage = lazy(() =>
+  import("../pages/InsightsPage").then((module) => ({ default: module.InsightsPage })),
+);
+
+/** Shows the usual loading placeholder while a page's code downloads. */
+function PageLoader({ children }: { children: ReactNode }) {
+  const { t } = useLanguage();
+  return <Suspense fallback={<LoadingState message={t.common.loadingPage} />}>{children}</Suspense>;
+}
 
 /** Application route tree wrapped inside the shared responsive AppLayout. */
 export function AppRoutes() {
@@ -16,10 +33,25 @@ export function AppRoutes() {
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/machines" element={<MachinesPage />} />
         <Route path="/shopping" element={<ShoppingPage />} />
-        <Route path="/fleet" element={<FleetPage />} />
-        <Route path="/insights" element={<InsightsPage />} />
+        <Route
+          path="/fleet"
+          element={
+            <PageLoader>
+              <FleetPage />
+            </PageLoader>
+          }
+        />
+        <Route
+          path="/insights"
+          element={
+            <PageLoader>
+              <InsightsPage />
+            </PageLoader>
+          }
+        />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

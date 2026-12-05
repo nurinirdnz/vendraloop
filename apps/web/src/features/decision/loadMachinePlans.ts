@@ -17,22 +17,45 @@ export interface MachineVisit {
   issues: HealthIssueRow[];
 }
 
+/** Plans that loaded, plus the names of machines whose plan could not be loaded. */
+export interface MachinePlansResult {
+  visits: MachineVisit[];
+  /** Machine names (in the owner's order) whose plan failed, e.g. a server timeout. */
+  failedMachines: string[];
+}
+
 /**
  * Loads every machine the owner has (RLS), reads each machine's recent sales
  * and open problems, then asks the server (`POST /api/v1/decision/recommend`)
  * for its restock plan. Sorted so the machine that needs a visit first is on top.
  * Used by both the Home "Next visit" card and the Shopping list.
+ * One machine failing does not hide the others: its name is returned in
+ * `failedMachines` so the screen can say which one is missing. Throws only when
+ * the machine list cannot be read or every machine's plan failed.
  */
-export async function loadMachinePlans(ownerId: string): Promise<MachineVisit[]> {
+export async function loadMachinePlans(ownerId: string): Promise<MachinePlansResult> {
   const [machines, accessToken] = await Promise.all([listOwnerMachines(), readAccessToken()]);
-  const visits = await Promise.all(
-    machines
-      .filter((machine) => machine.slots.length > 0)
-      .map((machine) => planOneMachine(ownerId, machine, accessToken)),
+  const withSlots = machines.filter((machine) => machine.slots.length > 0);
+  const results = await Promise.allSettled(
+    withSlots.map((machine) => planOneMachine(ownerId, machine, accessToken)),
   );
-  return visits.sort((first, second) =>
+  const visits: MachineVisit[] = [];
+  const failedMachines: string[] = [];
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") {
+      visits.push(result.value);
+    } else {
+      failedMachines.push(withSlots[index].name);
+    }
+  });
+  if (withSlots.length > 0 && visits.length === 0) {
+    const firstFailure = results.find((result) => result.status === "rejected");
+    throw firstFailure?.status === "rejected" ? firstFailure.reason : new Error("No plan loaded.");
+  }
+  visits.sort((first, second) =>
     first.plan.next_best_visit_date.localeCompare(second.plan.next_best_visit_date),
   );
+  return { visits, failedMachines };
 }
 
 /**

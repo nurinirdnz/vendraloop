@@ -1,8 +1,9 @@
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   CircleX,
+  History,
   Minus,
   PackageCheck,
   Pencil,
@@ -14,8 +15,14 @@ import { ErrorBanner } from "../../components/ErrorBanner";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { cn } from "../../lib/cn";
 import { formatText } from "../../lib/format";
-import { saveStockUpdate, type SlotRow, type SlotStockChange } from "../../lib/supabase";
+import {
+  saveStockUpdate,
+  StockChangedError,
+  type SlotRow,
+  type SlotStockChange,
+} from "../../lib/supabase";
 import { getSlotStatus, type SlotStatus } from "./slotStatus";
+import { loadStockDraft, serializeStockDraft, writeStockDraft } from "./stockDraft";
 
 interface SlotDraft {
   stock: number;
@@ -112,6 +119,8 @@ export function changeItemButtonId(slotId: string): string {
  * the new counts to Supabase `slots`, plus `sales_logs` / `restock_logs`.
  * When nothing changed, "Stock is still the same" saves only the check time,
  * so the owner can show the numbers are up to date without changing them.
+ * Unsaved counts are kept on the phone (`stockDraft.ts`) until saved or undone,
+ * and closing the page with unsaved counts asks the browser to warn first.
  */
 export function SlotGrid({
   ownerId,
@@ -124,7 +133,13 @@ export function SlotGrid({
   const { t } = useLanguage();
   // `saved` mirrors what is in the database; `draft` is what the owner is editing.
   const [savedSlots, setSavedSlots] = useState<SlotRow[]>(slots);
-  const [draft, setDraft] = useState<DraftMap>(() => toDraftMap(slots));
+  // Unsaved counts kept on the phone from last time (tab switch, refresh, phone lock).
+  const [restoredDraft] = useState(() => loadStockDraft(machineId, slots));
+  const [showRestored, setShowRestored] = useState(restoredDraft !== null);
+  const [draft, setDraft] = useState<DraftMap>(() => ({
+    ...toDraftMap(slots),
+    ...(restoredDraft ?? {}),
+  }));
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [showSaved, setShowSaved] = useState(false);
@@ -170,6 +185,23 @@ export function SlotGrid({
       emptyEarlier: draft[slot.id].emptyEarlier,
     }));
 
+  // Keep unsaved counts on the phone so they are not lost, and clear them once saved.
+  const draftSnapshot = serializeStockDraft(changes);
+  useEffect(() => {
+    writeStockDraft(machineId, draftSnapshot);
+  }, [machineId, draftSnapshot]);
+
+  // Warn before the page is closed or refreshed with counts not yet saved.
+  const hasUnsaved = changes.length > 0;
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const warn = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsaved]);
+
   const updateDraft = (slotId: string, patch: Partial<SlotDraft>) => {
     setShowSaved(false);
     setSaveError("");
@@ -192,9 +224,10 @@ export function SlotGrid({
       }));
       setSavedSlots(updated);
       setShowSaved(true);
+      setShowRestored(false);
       onSaved?.(updated, checkedAt);
-    } catch {
-      setSaveError(t.grid.saveError);
+    } catch (error) {
+      setSaveError(error instanceof StockChangedError ? t.grid.stockChanged : t.grid.saveError);
     } finally {
       setIsSaving(false);
     }
@@ -415,6 +448,15 @@ export function SlotGrid({
       </div>
 
       <div className="mt-4 space-y-3">
+        {showRestored && hasUnsaved && (
+          <p
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary-soft p-3 text-sm text-ink"
+          >
+            <History className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            {t.grid.draftRestored}
+          </p>
+        )}
         {saveError && <ErrorBanner message={saveError} />}
         {showSaved && changes.length === 0 && (
           <p
@@ -451,6 +493,7 @@ export function SlotGrid({
                 onClick={() => {
                   setDraft(toDraftMap(savedSlots));
                   setSaveError("");
+                  setShowRestored(false);
                 }}
                 className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >

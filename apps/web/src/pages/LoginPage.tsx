@@ -21,7 +21,8 @@ function getRedirectTarget(state: unknown): string {
 
 /**
  * Dedicated sign-in / create-account page at `/login`.
- * `/login?mode=signup` opens the Create account tab. Signed-in owners are sent
+ * `/login?mode=signup` opens the Create account tab and `/login?mode=reset`
+ * the "Forgot password?" form. Signed-in owners are sent
  * straight on to their machines (or the page they came from).
  */
 export function LoginPage() {
@@ -29,7 +30,9 @@ export function LoginPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { isConfigured, isLoading, user } = useAuth();
-  const initialMode: AuthMode = searchParams.get("mode") === "signup" ? "signUp" : "signIn";
+  const modeParam = searchParams.get("mode");
+  const initialMode: AuthMode =
+    modeParam === "signup" ? "signUp" : modeParam === "reset" ? "reset" : "signIn";
 
   if (user) {
     return <Navigate to={getRedirectTarget(location.state)} replace />;

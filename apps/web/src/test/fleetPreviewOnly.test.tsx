@@ -92,7 +92,7 @@ describe("Fleet sample fleet is for guests only", () => {
     expect(screen.getByRole("heading", { name: "1. Save a machine file (optional)" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2. Review and approve trips" })).toBeInTheDocument();
 
-    expect(screen.queryByRole("checkbox", { name: /20-machine shah alam/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /demo: 20 machines in shah alam/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show me an example (half stock)" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Map")).not.toBeInTheDocument();
     expect(screen.queryByText("Simulated sample files")).not.toBeInTheDocument();
@@ -115,9 +115,9 @@ describe("Fleet sample fleet is for guests only", () => {
 
     expect(await screen.findByLabelText("Map")).toBeInTheDocument();
     expect(screen.getByText("Simulated sample files")).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: /20-machine shah alam/i }));
+    await user.click(screen.getByRole("checkbox", { name: /demo: 20 machines in shah alam/i }));
     expect(await screen.findByText("1x RELAY-C12")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("slider", { name: "Sparkling Water Depot Stock" }), {
+    fireEvent.change(screen.getByRole("slider", { name: "Sparkling water in your store room" }), {
       target: { value: "60" },
     });
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));

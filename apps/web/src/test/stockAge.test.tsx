@@ -66,7 +66,13 @@ function machine(checkedAt: string): MachineWithSlots {
 function renderMachine(checkedAt: string, language: "en" | "ms" = "en") {
   return render(
     <LanguageProvider initialLanguage={language}>
-      <MachineList ownerId="owner-1" machines={[machine(checkedAt)]} onSlotsChanged={() => undefined} />
+      <MachineList
+        ownerId="owner-1"
+        machines={[machine(checkedAt)]}
+        onSlotsChanged={() => undefined}
+        onSlotRemoved={() => undefined}
+        onMachineRemoved={() => undefined}
+      />
     </LanguageProvider>,
   );
 }

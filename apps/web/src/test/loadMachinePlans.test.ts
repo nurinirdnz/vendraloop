@@ -59,9 +59,30 @@ describe("loadMachinePlans (VEN-39 owner proof)", () => {
   it("still loads the plan with no token when reading the session fails", async () => {
     mocks.getSession.mockRejectedValue(new Error("storage blocked"));
 
-    const visits = await loadMachinePlans("owner-1");
+    const { visits } = await loadMachinePlans("owner-1");
 
     expect(visits).toHaveLength(1);
     expect(mocks.fetchDecisionRecommendation.mock.calls[0][2]).toBeUndefined();
+  });
+
+  it("still shows the other machines when one machine's plan fails, and names the missing one", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: null } });
+    const second = { ...machine, id: "machine-2", name: "Section 7 Shop" } as MachineWithSlots;
+    mocks.listOwnerMachines.mockResolvedValue([machine, second]);
+    mocks.fetchDecisionRecommendation
+      .mockResolvedValueOnce({ next_best_visit_date: "2026-12-05" })
+      .mockRejectedValueOnce(new Error("timeout"));
+
+    const result = await loadMachinePlans("owner-1");
+
+    expect(result.visits.map((visit) => visit.machine.name)).toEqual(["UiTM Library"]);
+    expect(result.failedMachines).toEqual(["Section 7 Shop"]);
+  });
+
+  it("fails as a whole only when every machine's plan fails", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: null } });
+    mocks.fetchDecisionRecommendation.mockRejectedValue(new Error("timeout"));
+
+    await expect(loadMachinePlans("owner-1")).rejects.toThrow("timeout");
   });
 });

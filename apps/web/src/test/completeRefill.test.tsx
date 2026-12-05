@@ -98,6 +98,8 @@ function renderMachines(language: "en" | "ms" = "en") {
           <MachineList
             ownerId="owner-1"
             machines={[machine]}
+            onSlotRemoved={() => undefined}
+            onMachineRemoved={() => undefined}
             onSlotsChanged={(_id, saved) => {
               const byId = new Map(saved.map((item) => [item.id, item]));
               machine = { ...machine, slots: machine.slots.map((item) => byId.get(item.id) ?? item) };

@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { ChevronDown } from "lucide-react";
 import { LoadingState } from "../components/LoadingState";
 import { BenchmarkScoreboard } from "../features/insights/BenchmarkScoreboard";
 import { ModelMonitoringPanel } from "../features/insights/ModelMonitoringPanel";
@@ -8,7 +9,11 @@ const ForecastComparisonChart = lazy(() => import("../features/insights/Forecast
   (module) => ({ default: module.ForecastComparisonChart }),
 ));
 
-/** Loads the forecast, model and fleet panels on the existing Insights route. */
+/**
+ * Insights, business first: the daily sales chart, then the restocking and
+ * fleet comparison, and last the forecast accuracy panel inside a closed
+ * "More details" section (technical checks stay out of the owner's way).
+ */
 export function InsightsPage() {
   const { t } = useLanguage();
 
@@ -29,11 +34,27 @@ export function InsightsPage() {
           </Suspense>
         </div>
         <div data-reveal="">
-          <ModelMonitoringPanel />
-        </div>
-        <div data-reveal="">
           <BenchmarkScoreboard />
         </div>
+        <details data-reveal="" className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="block text-base font-bold leading-tight tracking-tight text-ink">
+                {t.insights.advancedTitle}
+              </span>
+              <span className="mt-1 block max-w-prose text-sm leading-relaxed text-muted">
+                {t.insights.advancedHint}
+              </span>
+            </span>
+            <ChevronDown
+              className="h-5 w-5 shrink-0 text-muted"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="pt-4">
+            <ModelMonitoringPanel />
+          </div>
+        </details>
       </div>
     </div>
   );

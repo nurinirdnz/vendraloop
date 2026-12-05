@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, MapPin, PackageCheck } from "lucide-react";
 import { Card } from "../../components/Card";
+import { ConfirmRemove } from "../../components/ConfirmRemove";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
-import type { MachineWithSlots, SlotRow } from "../../lib/supabase";
+import { deleteMachine, type MachineWithSlots, type SlotRow } from "../../lib/supabase";
 import { AddSlotForm } from "./AddSlotForm";
 import { EditSlotForm } from "./EditSlotForm";
 import { QuickHealthReport } from "./QuickHealthReport";
@@ -27,14 +28,24 @@ interface MachineListProps {
    * stock after a stock update or refill. Slots not listed stay as they are.
    */
   onSlotsChanged: (machineId: string, slots: SlotRow[]) => void;
+  /** Called after an item was removed from a machine. */
+  onSlotRemoved: (machineId: string, slotId: string) => void;
+  /** Called after a whole machine was removed. */
+  onMachineRemoved: (machine: MachineWithSlots) => void;
 }
 
 /**
  * One card per machine with "Complete refill", the 30-second stock grid
  * (ending in an "Add item" tile, with "Change" on each item) and the 1-tap
- * problem report.
+ * problem report, plus "Remove this machine" at the bottom.
  */
-export function MachineList({ ownerId, machines, onSlotsChanged }: MachineListProps) {
+export function MachineList({
+  ownerId,
+  machines,
+  onSlotsChanged,
+  onSlotRemoved,
+  onMachineRemoved,
+}: MachineListProps) {
   return (
     <ul className="space-y-4">
       {machines.map((machine) => (
@@ -48,6 +59,8 @@ export function MachineList({ ownerId, machines, onSlotsChanged }: MachineListPr
             ownerId={ownerId}
             machine={machine}
             onSlotsChanged={(slots) => onSlotsChanged(machine.id, slots)}
+            onSlotRemoved={(slotId) => onSlotRemoved(machine.id, slotId)}
+            onMachineRemoved={() => onMachineRemoved(machine)}
           />
         </li>
       ))}
@@ -59,6 +72,8 @@ interface MachineCardProps {
   ownerId: string;
   machine: MachineWithSlots;
   onSlotsChanged: (slots: SlotRow[]) => void;
+  onSlotRemoved: (slotId: string) => void;
+  onMachineRemoved: () => void;
 }
 
 /** Where keyboard focus goes back to after a form closes. */
@@ -71,7 +86,13 @@ type FocusTarget = { kind: "addTile" } | { kind: "element"; id: string };
  * the button that opened a form when it closes. The check time updates straight
  * away after the owner saves, confirms or refills stock.
  */
-function MachineCard({ ownerId, machine, onSlotsChanged }: MachineCardProps) {
+function MachineCard({
+  ownerId,
+  machine,
+  onSlotsChanged,
+  onSlotRemoved,
+  onMachineRemoved,
+}: MachineCardProps) {
   const { language, t } = useLanguage();
   const [stockCheckedAt, setStockCheckedAt] = useState(machine.stock_checked_at);
   const stockAge = getStockAge(stockCheckedAt);
@@ -229,6 +250,13 @@ function MachineCard({ ownerId, machine, onSlotsChanged }: MachineCardProps) {
             setEditedMessage(formatText(t.editItem.saved, { product: saved.product_name }));
             closeChangeItem(saved.id);
           }}
+          onRemoved={(removed) => {
+            setEditingSlotId(null);
+            setEditedMessage(formatText(t.editItem.removed, { product: removed.product_name }));
+            onSlotRemoved(removed.id);
+            // The item's button is gone, so focus goes back to the Add item tile.
+            setReturnFocus({ kind: "addTile" });
+          }}
         />
       )}
       {/* Always mounted so screen readers announce the message when it appears. */}
@@ -260,6 +288,24 @@ function MachineCard({ ownerId, machine, onSlotsChanged }: MachineCardProps) {
             name: machine.name,
             code: machine.machine_code,
             location: machine.location_name,
+          }}
+        />
+      </div>
+
+      <div className="mt-6 border-t border-border pt-5">
+        <ConfirmRemove
+          copy={{
+            trigger: t.machines.remove,
+            question: formatText(t.machines.removeQuestion, { machine: machine.name }),
+            warning: t.machines.removeWarning,
+            confirm: t.machines.removeConfirm,
+            removing: t.machines.removing,
+            keep: t.machines.removeKeep,
+            error: t.machines.removeError,
+          }}
+          onConfirm={async () => {
+            await deleteMachine(machine.id);
+            onMachineRemoved();
           }}
         />
       </div>

@@ -197,7 +197,7 @@ describe("Save an audit file to my machine", () => {
     const user = userEvent.setup();
     renderUploader();
 
-    expect(screen.queryByRole("button", { name: /Load sample/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Try a sample file/ })).not.toBeInTheDocument();
     // A downloaded copy of a sample file is still recognised and never saved.
     const sample = SAMPLE_AUDITS[0];
     await user.upload(screen.getByLabelText("Choose a file"), new File([sample.content], sample.filename, { type: "text/plain" }));
