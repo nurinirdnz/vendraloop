@@ -51,8 +51,8 @@ function scrollToFirstError(container: HTMLElement | null) {
       '[aria-invalid="true"], [role="alert"]',
     );
     if (firstInvalid) {
-      firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
-      firstInvalid.focus({ preventScroll: true });
+      firstInvalid.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      firstInvalid.focus?.({ preventScroll: true });
     }
   });
 }
