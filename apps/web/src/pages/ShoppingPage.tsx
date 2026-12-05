@@ -6,6 +6,8 @@ import { LoadingState } from "../components/LoadingState";
 import { useAuth } from "../features/auth/useAuth";
 import { riskBySku } from "../features/decision/budgetPlan";
 import { loadMachinePlans } from "../features/decision/loadMachinePlans";
+import { StaleStockNotice } from "../features/machines/StaleStockNotice";
+import { findStaleMachines, type StaleMachine } from "../features/machines/stockAge";
 import { ShoppingListView } from "../features/shopping/ShoppingListView";
 import { useLanguage } from "../i18n/LanguageContext";
 import { buildShoppingList, type ShoppingList } from "../lib/shopping";
@@ -14,7 +16,8 @@ import { buildShoppingList, type ShoppingList } from "../lib/shopping";
  * Restock shopping list for the signed-in owner. Loads each machine's live
  * restock plan (same data as the Home "Next visit" card), groups it into
  * cartons with RM cost vs. profit, and lets the owner tick items and share
- * the list to WhatsApp. Shows sign-in, loading, error and empty states.
+ * the list to WhatsApp. Warns first when some machines have old stock numbers.
+ * Shows sign-in, loading, error and empty states.
  */
 export function ShoppingPage() {
   const { t } = useLanguage();
@@ -25,6 +28,7 @@ export function ShoppingPage() {
   const [list, setList] = useState<ShoppingList | null>(null);
   const [risk, setRisk] = useState<Map<string, number>>(() => new Map());
   const [hasMachines, setHasMachines] = useState(true);
+  const [staleMachines, setStaleMachines] = useState<StaleMachine[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -41,6 +45,7 @@ export function ShoppingPage() {
         setHasMachines(plans.length > 0);
         setList(buildShoppingList(plans));
         setRisk(riskBySku(plans));
+        setStaleMachines(findStaleMachines(plans.map((plan) => plan.machine)));
       })
       .catch(() => {
         if (active) setLoadError(true);
@@ -98,7 +103,12 @@ export function ShoppingPage() {
         />
       );
     }
-    return <ShoppingListView list={list} riskRm={risk} ownerId={user.id} />;
+    return (
+      <div className="space-y-4">
+        <StaleStockNotice machines={staleMachines} />
+        <ShoppingListView list={list} riskRm={risk} ownerId={user.id} />
+      </div>
+    );
   };
 
   return (

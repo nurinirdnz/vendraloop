@@ -317,6 +317,7 @@ describe("Add item to a machine the owner already has", () => {
     district: "Shah Alam",
     status: "active",
     created_at: "2026-12-01T00:00:00Z",
+    stock_checked_at: new Date().toISOString(),
     slots: [
       makeSlot({ id: "slot-1", selection_code: "A1", product_name: "Sprite" }),
       makeSlot({ id: "slot-2", selection_code: "A2", product_name: "Boh" }),
@@ -645,6 +646,7 @@ const ownerMachine: MachineWithSlots = {
   status: "active",
   // Added on 1 Dec (local time), so on 3 Dec there are 2 full past days of history.
   created_at: new Date(2026, 11, 1, 9, 0).toISOString(),
+  stock_checked_at: new Date().toISOString(),
   slots: [
     makeSlot({
       id: "s1",

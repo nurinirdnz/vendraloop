@@ -72,6 +72,9 @@ export const en = {
     reasonAlmostEmpty: "Almost empty: {count}",
     reasonProblem: "Problem: {issues}",
     reasonRestockDue: "Restock is due today",
+    reasonStaleStock: "Stock not checked for {days} days",
+    staleNote:
+      "This plan uses stock checked {days} days ago. Check the stock before you plan a refill.",
     openMachine: "Open {machine}",
     starterNote:
       "This is a starting estimate based on your current stock. It gets more accurate as you keep updating stock.",
@@ -221,6 +224,9 @@ export const en = {
   shopping: {
     title: "Restock shopping list",
     subtitle: "What to buy for your next visit, grouped into cartons, with the RM cost and expected profit.",
+    staleTitle: "Some stock numbers are old",
+    staleBody: "Check the stock at these machines first, so you don't buy too much or too little:",
+    staleItem: "{machine}: checked {days} days ago",
     emptyTitle: "Nothing on your list yet",
     emptyDescription:
       "Once your machines and stock counts are saved, your cartons and RM costs will show here.",
@@ -405,6 +411,15 @@ export const en = {
     fillFull: "Fill to full",
     fillFullLabel: "Fill {product} to full",
     summaryLabel: "Slots right now",
+    confirmSame: "Stock is still the same",
+    confirmed: "Thanks. Stock marked as checked.",
+  },
+  stockAge: {
+    today: "Stock checked today, {time}",
+    yesterday: "Stock checked yesterday, {time}",
+    daysAgo: "Stock checked {days} days ago",
+    unknown: "Stock check time not available",
+    staleWarning: "These numbers may be old. Check the stock before you plan a refill.",
   },
   issues: {
     title: "Report a machine problem",

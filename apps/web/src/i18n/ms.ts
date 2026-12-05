@@ -75,6 +75,9 @@ export const ms: TranslationDictionary = {
     reasonAlmostEmpty: "Hampir habis: {count}",
     reasonProblem: "Masalah: {issues}",
     reasonRestockDue: "Perlu isi stok hari ini",
+    reasonStaleStock: "Stok tidak disemak selama {days} hari",
+    staleNote:
+      "Pelan ini guna stok yang disemak {days} hari lalu. Semak stok dahulu sebelum merancang isi semula.",
     openMachine: "Buka {machine}",
     starterNote: "Ini anggaran awal mengikut stok sekarang. Makin kerap anda kemas kini stok, makin tepat.",
   },
@@ -223,6 +226,9 @@ export const ms: TranslationDictionary = {
   shopping: {
     title: "Senarai beli stok",
     subtitle: "Apa yang perlu dibeli untuk lawatan seterusnya, mengikut karton, dengan kos dan untung dalam RM.",
+    staleTitle: "Ada angka stok yang sudah lama",
+    staleBody: "Semak stok di mesin ini dahulu, supaya anda tidak beli terlalu banyak atau terlalu sedikit:",
+    staleItem: "{machine}: disemak {days} hari lalu",
     emptyTitle: "Belum ada barang untuk dibeli",
     emptyDescription: "Apabila mesin dan kiraan slot sudah disimpan, senarai karton dan kos RM akan keluar di sini.",
     emptyAction: "Lihat mesin",
@@ -405,6 +411,15 @@ export const ms: TranslationDictionary = {
     fillFull: "Isi penuh",
     fillFullLabel: "Isi penuh {product}",
     summaryLabel: "Keadaan slot sekarang",
+    confirmSame: "Stok masih sama",
+    confirmed: "Terima kasih. Stok ditanda sudah disemak.",
+  },
+  stockAge: {
+    today: "Stok disemak hari ini, {time}",
+    yesterday: "Stok disemak semalam, {time}",
+    daysAgo: "Stok disemak {days} hari lalu",
+    unknown: "Masa semakan stok tidak diketahui",
+    staleWarning: "Angka ini mungkin sudah lama. Semak stok dahulu sebelum merancang isi semula.",
   },
   issues: {
     title: "Lapor masalah mesin",

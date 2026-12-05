@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { MapPin } from "lucide-react";
+import { AlertTriangle, Clock, MapPin } from "lucide-react";
 import { Card } from "../../components/Card";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
@@ -7,6 +7,7 @@ import type { MachineWithSlots, SlotRow } from "../../lib/supabase";
 import { AddSlotForm } from "./AddSlotForm";
 import { QuickHealthReport } from "./QuickHealthReport";
 import { SlotGrid } from "./SlotGrid";
+import { describeStockChecked, getStockAge } from "./stockAge";
 
 /**
  * Page anchor for one machine card, e.g. `machine-<uuid>`. Home's
@@ -55,12 +56,16 @@ interface MachineCardProps {
 }
 
 /**
- * A single machine: name, location, stock grid, the "Add item" form and the
- * problem report. Owns whether the Add item form is open, and moves focus
- * back to the "Add item" tile when the form closes.
+ * A single machine: name, location, when the stock was last checked, stock
+ * grid, the "Add item" form and the problem report. Owns whether the Add item
+ * form is open, and moves focus back to the "Add item" tile when the form closes.
+ * The check time updates straight away after the owner saves or confirms stock.
  */
 function MachineCard({ ownerId, machine, onSlotAdded }: MachineCardProps) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const [stockCheckedAt, setStockCheckedAt] = useState(machine.stock_checked_at);
+  const stockAge = getStockAge(stockCheckedAt);
+  const locale = language === "ms" ? "ms-MY" : "en-MY";
   const panelId = useId();
   const tileRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -105,11 +110,32 @@ function MachineCard({ ownerId, machine, onSlotAdded }: MachineCardProps) {
         </span>
       </div>
 
+      {/* How old the stock numbers are; a warning when they may be out of date. */}
+      <div aria-live="polite">
+        {stockAge?.isStale ? (
+          <p className="mt-3 flex items-start gap-2 rounded-md bg-accent-soft p-2.5 text-sm text-ink">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+            <span>
+              <span className="font-semibold">
+                {describeStockChecked(stockCheckedAt, t.stockAge, locale)}.
+              </span>{" "}
+              {t.stockAge.staleWarning}
+            </span>
+          </p>
+        ) : (
+          <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">
+            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {describeStockChecked(stockCheckedAt, t.stockAge, locale)}
+          </p>
+        )}
+      </div>
+
       <div className="mt-5">
         <SlotGrid
           ownerId={ownerId}
           machineId={machine.id}
           slots={machine.slots}
+          onStockChecked={setStockCheckedAt}
           addItem={{
             onClick: openAddItem,
             isOpen: isAddingItem,

@@ -62,6 +62,7 @@ function machinePlan(
     district: "Shah Alam",
     status: "active",
     created_at: "2026-12-01T00:00:00Z",
+    stock_checked_at: new Date().toISOString(),
     slots,
   };
   const plan = { slot_decisions: decisions } as Pick<MachineDecisionSignal, "slot_decisions">;

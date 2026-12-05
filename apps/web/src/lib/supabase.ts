@@ -67,6 +67,8 @@ export interface MachineWithSlots {
   district: string;
   status: string;
   created_at: string;
+  /** When the stock was last checked (saved, confirmed or read from an audit file), ISO time. */
+  stock_checked_at: string;
   slots: SlotRow[];
 }
 
@@ -131,7 +133,7 @@ export async function listOwnerMachines(): Promise<MachineWithSlots[]> {
   const { data, error } = await client
     .from("machines")
     .select(
-      "id, machine_code, name, location_name, district, status, created_at, " +
+      "id, machine_code, name, location_name, district, status, created_at, stock_checked_at, " +
         "slots(id, machine_id, selection_code, sku_code, product_name, category, capacity, " +
         "current_stock, wholesale_cost_rm, retail_price_rm, empty_earlier_flag)",
     )
@@ -288,15 +290,15 @@ export interface SlotStockChange {
  * If any step fails (e.g. weak signal at the machine), everything already written is
  * undone and the error is thrown, so the owner can simply tap Save again.
  * Owners count what is left first and save, then add what they refill and save again.
+ * Last, `machines.stock_checked_at` is set to now. With no changes, only this
+ * happens: the owner counted and confirmed the stock is still the same.
+ * Returns the time saved as the stock check (ISO).
  */
 export async function saveStockUpdate(
   ownerId: string,
   machineId: string,
   changes: SlotStockChange[],
-): Promise<void> {
-  if (changes.length === 0) {
-    return;
-  }
+): Promise<string> {
   const client = requireClient();
   const now = new Date().toISOString();
 
@@ -393,6 +395,15 @@ export async function saveStockUpdate(
     }
     updatedSlots.push(change.slot);
   }
+
+  const { error: checkedError } = await client
+    .from("machines")
+    .update({ stock_checked_at: now })
+    .eq("id", machineId);
+  if (checkedError) {
+    await fail(checkedError.message);
+  }
+  return now;
 }
 
 /* ------------------------------------------------------------------ */

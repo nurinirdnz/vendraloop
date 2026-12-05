@@ -10,6 +10,7 @@ import { formatText } from "../../lib/format";
 import type { VisitUrgency } from "../../types/api";
 import { useAuth } from "../auth/useAuth";
 import { machineAnchorId } from "../machines/MachineList";
+import { getStockAge } from "../machines/stockAge";
 import { loadMachinePlans, type MachineVisit } from "./loadMachinePlans";
 import { actionReasonsToday, formatVisitDate, pickUrgentItems, type ActionReason } from "./nextVisit";
 
@@ -84,6 +85,8 @@ export function NextVisitCard() {
         });
       case "restockDue":
         return copy.reasonRestockDue;
+      case "staleStock":
+        return formatText(copy.reasonStaleStock, { days: reason.days });
     }
   };
 
@@ -93,12 +96,15 @@ export function NextVisitCard() {
    * on the Machines page. Shows a calm "nothing today" line otherwise.
    */
   const renderActionToday = (rows: MachineVisit[]) => {
+    const now = new Date();
     const needingAction = rows
       .map((visit) => ({
         machine: visit.machine,
         reasons: actionReasonsToday(
           visit.plan,
           visit.issues.map((issue) => issue.issue_type),
+          now,
+          visit.machine.stock_checked_at,
         ),
       }))
       .filter((row) => row.reasons.length > 0);
@@ -173,6 +179,7 @@ export function NextVisitCard() {
               .filter((decision) => decision.censoring_adjusted)
               .map((decision) => decision.product_name);
             const badge = URGENCY_BADGE[plan.visit_urgency];
+            const stockAge = getStockAge(machine.stock_checked_at);
             return (
               <li key={machine.id} className="rounded-lg bg-canvas p-4">
                 <p className="text-sm font-semibold text-ink">{machine.name}</p>
@@ -238,6 +245,13 @@ export function NextVisitCard() {
                       <span className="font-semibold">{copy.soldOutTitle}</span>{" "}
                       {formatText(copy.soldOutBody, { products: soldOutEarly.join(", ") })}
                     </span>
+                  </p>
+                )}
+
+                {stockAge?.isStale && (
+                  <p className="mt-3 flex items-start gap-2 rounded-md bg-accent-soft p-2.5 text-sm text-ink">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{formatText(copy.staleNote, { days: stockAge.daysAgo })}</span>
                   </p>
                 )}
 

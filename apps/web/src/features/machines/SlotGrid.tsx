@@ -79,6 +79,8 @@ interface SlotGridProps {
   slots: SlotRow[];
   /** Optional "Add item" tile at the end of the grid, like an empty slot. */
   addItem?: AddItemTile;
+  /** Called with the saved check time (ISO) after stock is saved or confirmed. */
+  onStockChecked?: (checkedAtIso: string) => void;
 }
 
 /**
@@ -87,8 +89,10 @@ interface SlotGridProps {
  * bar over a spiral coil, − / + buttons, a status badge (text + icon + colour)
  * and a "Ran empty earlier?" flag. Saving writes
  * the new counts to Supabase `slots`, plus `sales_logs` / `restock_logs`.
+ * When nothing changed, "Stock is still the same" saves only the check time,
+ * so the owner can show the numbers are up to date without changing them.
  */
-export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) {
+export function SlotGrid({ ownerId, machineId, slots, addItem, onStockChecked }: SlotGridProps) {
   const { t } = useLanguage();
   // `saved` mirrors what is in the database; `draft` is what the owner is editing.
   const [savedSlots, setSavedSlots] = useState<SlotRow[]>(slots);
@@ -96,6 +100,8 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [showSaved, setShowSaved] = useState(false);
+  // True when the last save only confirmed the stock (no numbers changed).
+  const [confirmedOnly, setConfirmedOnly] = useState(false);
   const [knownSlots, setKnownSlots] = useState<SlotRow[]>(slots);
 
   // A new item was added to this machine: show its slot too, but keep any
@@ -140,7 +146,8 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
     setIsSaving(true);
     setSaveError("");
     try {
-      await saveStockUpdate(ownerId, machineId, changes);
+      const checkedAt = await saveStockUpdate(ownerId, machineId, changes);
+      setConfirmedOnly(changes.length === 0);
       const updated = savedSlots.map((slot) => ({
         ...slot,
         current_stock: draft[slot.id].stock,
@@ -148,6 +155,7 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
       }));
       setSavedSlots(updated);
       setShowSaved(true);
+      onStockChecked?.(checkedAt);
     } catch {
       setSaveError(t.grid.saveError);
     } finally {
@@ -362,7 +370,7 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
             className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft p-3 text-sm font-medium text-success"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {t.grid.saved}
+            {confirmedOnly ? t.grid.confirmed : t.grid.saved}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
@@ -374,6 +382,16 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
           >
             {isSaving ? t.grid.saving : t.grid.save}
           </button>
+          {changes.length === 0 && !isSaving && !showSaved && (
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+              {t.grid.confirmSame}
+            </button>
+          )}
           {changes.length > 0 && !isSaving && (
             <>
               <button
