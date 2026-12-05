@@ -56,6 +56,24 @@ export function writeStockDraft(machineId: string, serialized: string): void {
   }
 }
 
+/**
+ * Removes every machine's unsaved counts from this phone. Called on sign-out so
+ * the next person on a shared phone does not see the last owner's counts.
+ * Other app data in `localStorage` is left alone. Storage errors are ignored.
+ */
+export function clearAllStockDrafts(): void {
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith(KEY_PREFIX)) keys.push(key);
+    }
+    keys.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Storage is not available; nothing else to do.
+  }
+}
+
 function isStoredSlotDraft(value: unknown): value is StoredSlotDraft {
   if (!value || typeof value !== "object") return false;
   const entry = value as Record<string, unknown>;
