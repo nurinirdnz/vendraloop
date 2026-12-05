@@ -8,7 +8,7 @@
 
 **VendraLoop** is a hardware-free, mobile-first, bilingual (**English / Bahasa Melayu**) vending machine management and decision-support SaaS for Malaysian vending machine owners (Team `6bytestech`, UiTM — ILMUcode: Jom Bina Hackathon).
 
-- **Simple Mode (1 Machine — Default):** 30-second phone Visual Slot Grid (`+ / -`, *"Ran empty earlier?"* flag, 1-tap health issue report), Home **Next Visit** card, Auto Shopping & Car-Boot Packing List with **1-Tap Share to WhatsApp** and slow-mover swap tips.
+- **Simple Mode (1 Machine — Default):** 30-second phone Visual Slot Grid (`+ / -`, *"Ran empty earlier?"* flag, 1-tap health issue report, "Change" on each item to fix its name, prices or capacity), **Complete refill** (enter what was left and what was really put in, starting from the restock plan's suggestion; one save records the sale and the refill, then the app asks, never forces, to lower a slot's capacity when it was full with fewer items), Home **Next Visit** card, Auto Shopping & Car-Boot Packing List with **1-Tap Share to WhatsApp** and slow-mover swap tips.
 - **Fleet Mode (2–20+ Machines — Reusable Scale):** Multi-owner Supabase Auth + RLS, real EVA-DTS `.DEX`/CSV audit file upload, Shah Alam interactive Leaflet route map combining refills + early preventive repairs, warehouse scarcity allocation, Tier-1 (`<= RM 350` auto) vs. Tier-2 (1-click owner approval) workflow with immutable audit logs, and live Model Transparency & Insights dashboard.
 
 ### Locked Stack & Exclusions
@@ -58,7 +58,7 @@ flowchart LR
 ## 5. Database Schema & Row-Level Security (`supabase/migrations/`)
 
 All 11 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
-`machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, `prediction_logs` (`machine_id UUID REFERENCES machines(id)`), and `owner_settings` (one row per owner: Restock budget in RM and repair person contact; `202612050001_owner_settings.sql`, `202612050002_owner_repair_contact.sql`).
+`machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, `prediction_logs` (`machine_id UUID REFERENCES machines(id)`), and `owner_settings` (one row per owner: Restock budget in RM and repair person contact; `202612050001_owner_settings.sql`, `202612050002_owner_repair_contact.sql`). `machines.stock_checked_at` (`202612050003_machine_stock_checked_at.sql`) records when the stock was last checked, so the app can warn when the numbers are 3 or more days old.
 
 ---
 

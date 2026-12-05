@@ -77,8 +77,8 @@ beforeEach(() => {
 });
 
 describe("saveStockUpdate (VEN-20 safe save)", () => {
-  it("records the sale and refill first, then updates the slot counts", async () => {
-    await saveStockUpdate("owner-1", "machine-1", [
+  it("records the sale and refill first, then updates the slot counts and the check time", async () => {
+    const checkedAt = await saveStockUpdate("owner-1", "machine-1", [
       { slot: slot("a1", 7), newStock: 4, emptyEarlier: true },
       { slot: slot("a2", 2), newStock: 10, emptyEarlier: false },
     ]);
@@ -88,7 +88,15 @@ describe("saveStockUpdate (VEN-20 safe save)", () => {
       "insert:restock_logs",
       "update:slots",
       "update:slots",
+      "update:machines",
     ]);
+    expect(fake.calls[4]).toEqual({
+      table: "machines",
+      op: "update",
+      payload: { stock_checked_at: checkedAt },
+      target: "machine-1",
+    });
+    expect(Number.isNaN(new Date(checkedAt).getTime())).toBe(false);
     expect(fake.calls[0].payload).toEqual([
       expect.objectContaining({ slot_id: "a1", units_sold: 3, revenue_rm: 13.5, owner_id: "owner-1" }),
     ]);
@@ -120,6 +128,65 @@ describe("saveStockUpdate (VEN-20 safe save)", () => {
       // Both new sales rows are removed.
       { table: "sales_logs", op: "delete", target: ["sales_logs-0", "sales_logs-1"] },
     ]);
+  });
+
+  it("with no changes, only saves the check time (the owner confirmed the stock is the same)", async () => {
+    const checkedAt = await saveStockUpdate("owner-1", "machine-1", []);
+    expect(fake.calls).toEqual([
+      {
+        table: "machines",
+        op: "update",
+        payload: { stock_checked_at: checkedAt },
+        target: "machine-1",
+      },
+    ]);
+  });
+
+  it("undoes the stock counts if the check time cannot be saved", async () => {
+    fake.failWhen = (call) => call.table === "machines";
+
+    await expect(
+      saveStockUpdate("owner-1", "machine-1", [
+        { slot: slot("a1", 7), newStock: 4, emptyEarlier: false },
+      ]),
+    ).rejects.toThrow("network error");
+
+    // sales insert, a1 update, machines update (fails), then the undo.
+    expect(fake.calls.slice(3)).toEqual([
+      {
+        table: "slots",
+        op: "update",
+        payload: { current_stock: 7, empty_earlier_flag: false },
+        target: "a1",
+      },
+      { table: "sales_logs", op: "delete", target: ["sales_logs-0"] },
+    ]);
+  });
+
+  it("Complete refill records what sold and what was put in for the same slot", async () => {
+    await saveStockUpdate("owner-1", "machine-1", [
+      { slot: slot("a1", 7), countedStock: 4, newStock: 10, emptyEarlier: false },
+    ]);
+
+    expect(fake.calls.map((call) => `${call.op}:${call.table}`)).toEqual([
+      "insert:sales_logs",
+      "insert:restock_logs",
+      "update:slots",
+      "update:machines",
+    ]);
+    expect(fake.calls[0].payload).toEqual([
+      expect.objectContaining({ slot_id: "a1", units_sold: 3, revenue_rm: 13.5 }),
+    ]);
+    expect(fake.calls[1].payload).toEqual([
+      expect.objectContaining({
+        slot_id: "a1",
+        units_added: 6,
+        stock_before: 4,
+        stock_after: 10,
+        restock_cost_rm: 12,
+      }),
+    ]);
+    expect(fake.calls[2].payload).toEqual({ current_stock: 10, empty_earlier_flag: false });
   });
 
   it("writes nothing to slots if recording the sale fails", async () => {

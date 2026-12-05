@@ -117,6 +117,7 @@ function machine(id: string, name: string): MachineWithSlots {
     district: "Shah Alam",
     status: "active",
     created_at: new Date(2026, 11, 1).toISOString(),
+    stock_checked_at: new Date().toISOString(),
     slots: [],
   };
 }

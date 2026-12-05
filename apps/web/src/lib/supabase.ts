@@ -67,6 +67,8 @@ export interface MachineWithSlots {
   district: string;
   status: string;
   created_at: string;
+  /** When the stock was last checked (saved, confirmed or read from an audit file), ISO time. */
+  stock_checked_at: string;
   slots: SlotRow[];
 }
 
@@ -131,7 +133,7 @@ export async function listOwnerMachines(): Promise<MachineWithSlots[]> {
   const { data, error } = await client
     .from("machines")
     .select(
-      "id, machine_code, name, location_name, district, status, created_at, " +
+      "id, machine_code, name, location_name, district, status, created_at, stock_checked_at, " +
         "slots(id, machine_id, selection_code, sku_code, product_name, category, capacity, " +
         "current_stock, wholesale_cost_rm, retail_price_rm, empty_earlier_flag)",
     )
@@ -270,40 +272,117 @@ export async function addSlotToMachine(
   };
 }
 
+/** Item details an owner can change on an existing slot ("Change item"). */
+export interface SlotDetailsInput {
+  product_name: string;
+  category: SlotCategory;
+  /** Most items the slot holds (units, 1–200, never below the stock in it now). */
+  capacity: number;
+  wholesale_cost_rm: number;
+  retail_price_rm: number;
+}
+
+/**
+ * Saves changed item details (name, type, capacity, prices) for one slot and
+ * returns the saved row. The slot code, stock and SKU stay the same, so the
+ * item's past sales stay linked to it. RLS checks `owner_id = auth.uid()`, and
+ * the database refuses a capacity below the current stock.
+ */
+export async function updateSlotDetails(slotId: string, details: SlotDetailsInput): Promise<SlotRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("slots")
+    .update({
+      product_name: details.product_name.trim(),
+      category: details.category,
+      capacity: details.capacity,
+      wholesale_cost_rm: details.wholesale_cost_rm,
+      retail_price_rm: details.retail_price_rm,
+    })
+    .eq("id", slotId)
+    .select(
+      "id, machine_id, selection_code, sku_code, product_name, category, capacity, " +
+        "current_stock, wholesale_cost_rm, retail_price_rm, empty_earlier_flag",
+    )
+    .single<SlotRow>();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Slot update returned no row.");
+  }
+  return {
+    ...data,
+    capacity: Number(data.capacity),
+    current_stock: Number(data.current_stock),
+    wholesale_cost_rm: Number(data.wholesale_cost_rm),
+    retail_price_rm: Number(data.retail_price_rm),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Stock check-in (VEN-20).                                            */
 /* ------------------------------------------------------------------ */
 
 export interface SlotStockChange {
   slot: SlotRow;
+  /** Stock in the slot after this save (units). */
   newStock: number;
   emptyEarlier: boolean;
+  /**
+   * Optional: what the owner counted in the slot before refilling (units), used by
+   * "Complete refill" so one save records both what sold and what was put in.
+   * Must be 0 to `newStock`. Left out, a lower `newStock` is a sale and a higher
+   * one is a refill, as in the normal stock update.
+   */
+  countedStock?: number;
+}
+
+/**
+ * Splits one slot change into units sold and units put in (both 0 or more).
+ * The lower of "counted" and "saved before" is where the refill starts:
+ * - counted 4, saved 7, new 10 → 3 sold, 6 put in (from 4 to 10);
+ * - counted 9, saved 7, new 10 → 0 sold, 3 put in (from 7: someone else had
+ *   refilled 2, which is recorded with this refill).
+ */
+export function splitStockChange(change: SlotStockChange): {
+  unitsSold: number;
+  refillFrom: number;
+  unitsAdded: number;
+} {
+  const saved = change.slot.current_stock;
+  const counted = change.countedStock ?? Math.min(change.newStock, saved);
+  const refillFrom = Math.min(counted, saved);
+  return {
+    unitsSold: saved - refillFrom,
+    refillFrom,
+    unitsAdded: Math.max(0, change.newStock - refillFrom),
+  };
 }
 
 /**
  * Saves a stock check-in for one machine so the counts and the history always agree.
  * - A lower count is recorded as units sold in `sales_logs` (revenue at retail price).
  * - A higher count is recorded as a refill in `restock_logs` (cost at wholesale price).
+ * - With `countedStock` (Complete refill), one slot can have both (`splitStockChange`).
  * - Then `slots.current_stock` and `slots.empty_earlier_flag` are updated.
  * If any step fails (e.g. weak signal at the machine), everything already written is
  * undone and the error is thrown, so the owner can simply tap Save again.
  * Owners count what is left first and save, then add what they refill and save again.
+ * Last, `machines.stock_checked_at` is set to now. With no changes, only this
+ * happens: the owner counted and confirmed the stock is still the same.
+ * Returns the time saved as the stock check (ISO).
  */
 export async function saveStockUpdate(
   ownerId: string,
   machineId: string,
   changes: SlotStockChange[],
-): Promise<void> {
-  if (changes.length === 0) {
-    return;
-  }
+): Promise<string> {
   const client = requireClient();
   const now = new Date().toISOString();
 
   const sales = changes
-    .filter((change) => change.newStock < change.slot.current_stock)
-    .map((change) => {
-      const unitsSold = change.slot.current_stock - change.newStock;
+    .map((change) => ({ change, ...splitStockChange(change) }))
+    .filter(({ unitsSold }) => unitsSold > 0)
+    .map(({ change, unitsSold }) => {
       return {
         owner_id: ownerId,
         machine_id: machineId,
@@ -317,16 +396,16 @@ export async function saveStockUpdate(
     });
 
   const restocks = changes
-    .filter((change) => change.newStock > change.slot.current_stock)
-    .map((change) => {
-      const unitsAdded = change.newStock - change.slot.current_stock;
+    .map((change) => ({ change, ...splitStockChange(change) }))
+    .filter(({ unitsAdded }) => unitsAdded > 0)
+    .map(({ change, unitsAdded, refillFrom }) => {
       return {
         owner_id: ownerId,
         machine_id: machineId,
         slot_id: change.slot.id,
         sku_code: change.slot.sku_code,
         units_added: unitsAdded,
-        stock_before: change.slot.current_stock,
+        stock_before: refillFrom,
         stock_after: change.newStock,
         restock_cost_rm: Math.round(unitsAdded * change.slot.wholesale_cost_rm * 100) / 100,
         restocked_at: now,
@@ -393,6 +472,15 @@ export async function saveStockUpdate(
     }
     updatedSlots.push(change.slot);
   }
+
+  const { error: checkedError } = await client
+    .from("machines")
+    .update({ stock_checked_at: now })
+    .eq("id", machineId);
+  if (checkedError) {
+    await fail(checkedError.message);
+  }
+  return now;
 }
 
 /* ------------------------------------------------------------------ */

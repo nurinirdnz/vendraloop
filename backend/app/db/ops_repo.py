@@ -409,7 +409,11 @@ class OpsRepository:
         machine_id: str,
         ingest_result: DexIngestResponse,
     ) -> None:
-        """Update existing `slots.current_stock` rows safely within [0, capacity]."""
+        """Update existing `slots.current_stock` rows safely within [0, capacity].
+
+        When at least one slot count is applied, `machines.stock_checked_at` is set
+        to now, because the audit file is a fresh count of the machine's stock.
+        """
         slots_resp = await client.get(
             f"{base_url}/rest/v1/slots?select=id,selection_code,sku_code,capacity"
             f"&machine_id=eq.{machine_id}&owner_id=eq.{owner_id}",
@@ -423,6 +427,7 @@ class OpsRepository:
             str(row.get("selection_code", "")).upper(): row for row in existing_slots
         }
 
+        applied_count = 0
         for parsed in ingest_result.parsed_slots:
             if parsed.estimated_stock is None:
                 continue
@@ -433,11 +438,20 @@ class OpsRepository:
             bounded_stock = max(0, min(parsed.estimated_stock, capacity))
             slot_id = existing.get("id")
             if slot_id:
-                await client.patch(
+                slot_resp = await client.patch(
                     f"{base_url}/rest/v1/slots?id=eq.{slot_id}&owner_id=eq.{owner_id}",
                     headers=self._headers(),
                     json={"current_stock": bounded_stock},
                 )
+                if slot_resp.status_code < 400:
+                    applied_count += 1
+
+        if applied_count > 0:
+            await client.patch(
+                f"{base_url}/rest/v1/machines?id=eq.{machine_id}&owner_id=eq.{owner_id}",
+                headers=self._headers(),
+                json={"stock_checked_at": datetime.now(timezone.utc).isoformat()},
+            )
 
     async def _insert_health_issues(
         self,

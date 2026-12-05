@@ -5,6 +5,7 @@ import {
   CircleX,
   Minus,
   PackageCheck,
+  Pencil,
   Plus,
   RotateCcw,
   type LucideIcon,
@@ -22,6 +23,13 @@ interface SlotDraft {
 }
 
 type DraftMap = Record<string, SlotDraft>;
+
+/** Slots in slot-code order: A1, A2, A10 (numbers compared as numbers). */
+function sortByCode(slots: SlotRow[]): SlotRow[] {
+  return [...slots].sort((a, b) =>
+    a.selection_code.localeCompare(b.selection_code, undefined, { numeric: true }),
+  );
+}
 
 function toDraftMap(slots: SlotRow[]): DraftMap {
   return Object.fromEntries(
@@ -79,6 +87,21 @@ interface SlotGridProps {
   slots: SlotRow[];
   /** Optional "Add item" tile at the end of the grid, like an empty slot. */
   addItem?: AddItemTile;
+  /** Called with the saved slots and check time (ISO) after stock is saved or confirmed. */
+  onSaved?: (slots: SlotRow[], checkedAtIso: string) => void;
+  /** Optional "Change" button on each item, to fix its name, prices or capacity. */
+  changeItem?: {
+    onClick: (slot: SlotRow) => void;
+    /** Slot whose "Change" form is open (for `aria-expanded`), or null. */
+    openSlotId: string | null;
+    /** Id of the "Change" form panel (for `aria-controls`). */
+    panelId: string;
+  };
+}
+
+/** Id of an item's "Change" button, so focus can return to it when the form closes. */
+export function changeItemButtonId(slotId: string): string {
+  return `${slotId}-change`;
 }
 
 /**
@@ -87,8 +110,17 @@ interface SlotGridProps {
  * bar over a spiral coil, − / + buttons, a status badge (text + icon + colour)
  * and a "Ran empty earlier?" flag. Saving writes
  * the new counts to Supabase `slots`, plus `sales_logs` / `restock_logs`.
+ * When nothing changed, "Stock is still the same" saves only the check time,
+ * so the owner can show the numbers are up to date without changing them.
  */
-export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) {
+export function SlotGrid({
+  ownerId,
+  machineId,
+  slots,
+  addItem,
+  onSaved,
+  changeItem,
+}: SlotGridProps) {
   const { t } = useLanguage();
   // `saved` mirrors what is in the database; `draft` is what the owner is editing.
   const [savedSlots, setSavedSlots] = useState<SlotRow[]>(slots);
@@ -96,22 +128,33 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [showSaved, setShowSaved] = useState(false);
+  // True when the last save only confirmed the stock (no numbers changed).
+  const [confirmedOnly, setConfirmedOnly] = useState(false);
   const [knownSlots, setKnownSlots] = useState<SlotRow[]>(slots);
 
-  // A new item was added to this machine: show its slot too, but keep any
-  // counts the owner has changed and not saved yet on the other slots.
+  // The page's slots changed: an item was added or changed, or a refill was
+  // saved. Show the new values. Unsaved counts on a slot are kept, unless that
+  // slot's saved stock changed elsewhere (then the new saved count is shown).
   if (slots !== knownSlots) {
     setKnownSlots(slots);
-    const knownIds = new Set(savedSlots.map((slot) => slot.id));
-    const added = slots.filter((slot) => !knownIds.has(slot.id));
-    if (added.length > 0) {
-      setSavedSlots((current) =>
-        [...current, ...added].sort((a, b) =>
-          a.selection_code.localeCompare(b.selection_code, undefined, { numeric: true }),
-        ),
-      );
-      setDraft((current) => ({ ...toDraftMap(added), ...current }));
-    }
+    const before = new Map(savedSlots.map((slot) => [slot.id, slot]));
+    setSavedSlots(sortByCode(slots));
+    setDraft((current) =>
+      Object.fromEntries(
+        slots.map((slot) => {
+          const old = before.get(slot.id);
+          const editing = current[slot.id];
+          const sameSaved =
+            old !== undefined &&
+            old.current_stock === slot.current_stock &&
+            old.empty_earlier_flag === slot.empty_earlier_flag;
+          if (sameSaved && editing) {
+            return [slot.id, { ...editing, stock: Math.min(editing.stock, slot.capacity) }];
+          }
+          return [slot.id, { stock: slot.current_stock, emptyEarlier: slot.empty_earlier_flag }];
+        }),
+      ),
+    );
   }
 
   const changes: SlotStockChange[] = savedSlots
@@ -140,7 +183,8 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
     setIsSaving(true);
     setSaveError("");
     try {
-      await saveStockUpdate(ownerId, machineId, changes);
+      const checkedAt = await saveStockUpdate(ownerId, machineId, changes);
+      setConfirmedOnly(changes.length === 0);
       const updated = savedSlots.map((slot) => ({
         ...slot,
         current_stock: draft[slot.id].stock,
@@ -148,6 +192,7 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
       }));
       setSavedSlots(updated);
       setShowSaved(true);
+      onSaved?.(updated, checkedAt);
     } catch {
       setSaveError(t.grid.saveError);
     } finally {
@@ -234,6 +279,21 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
                 <p className="mt-1.5 line-clamp-2 break-words text-sm font-medium leading-snug text-ink">
                   {slot.product_name}
                 </p>
+                {changeItem && (
+                  <button
+                    id={changeItemButtonId(slot.id)}
+                    type="button"
+                    onClick={() => changeItem.onClick(slot)}
+                    disabled={isSaving}
+                    aria-label={formatText(t.editItem.changeLabel, { product: slot.product_name })}
+                    aria-expanded={changeItem.openSlotId === slot.id}
+                    aria-controls={changeItem.openSlotId === slot.id ? changeItem.panelId : undefined}
+                    className="mt-1 inline-flex min-h-9 cursor-pointer items-center gap-1 self-start rounded-md px-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t.editItem.change}
+                  </button>
+                )}
 
                 {/* Stock bar over the spiral coil (the number below says the same in words). */}
                 <div aria-hidden="true" className="mt-2">
@@ -362,7 +422,7 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
             className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft p-3 text-sm font-medium text-success"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {t.grid.saved}
+            {confirmedOnly ? t.grid.confirmed : t.grid.saved}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
@@ -374,6 +434,16 @@ export function SlotGrid({ ownerId, machineId, slots, addItem }: SlotGridProps) 
           >
             {isSaving ? t.grid.saving : t.grid.save}
           </button>
+          {changes.length === 0 && !isSaving && !showSaved && (
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+              {t.grid.confirmSame}
+            </button>
+          )}
           {changes.length > 0 && !isSaving && (
             <>
               <button

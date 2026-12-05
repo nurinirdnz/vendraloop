@@ -52,6 +52,29 @@ export function newSlotDraft(selectionCode: string): SlotDraft {
   };
 }
 
+/** Creates a draft from a saved slot, for the "Change item" form. */
+export function slotDraftFromRow(row: {
+  id: string;
+  selection_code: string;
+  product_name: string;
+  category: SlotCategory;
+  capacity: number;
+  current_stock: number;
+  wholesale_cost_rm: number;
+  retail_price_rm: number;
+}): SlotDraft {
+  return {
+    key: row.id,
+    selection_code: row.selection_code,
+    product_name: row.product_name,
+    category: row.category,
+    capacity: String(row.capacity),
+    current_stock: String(row.current_stock),
+    wholesale_cost_rm: row.wholesale_cost_rm.toFixed(2),
+    retail_price_rm: row.retail_price_rm.toFixed(2),
+  };
+}
+
 /**
  * Suggests the next free slot code after the codes a machine already has:
  * A1, A2, A3 → "A4"; 101, 102 → "103". Falls back to "A{n}" when the codes
@@ -250,12 +273,17 @@ interface SlotFieldsetProps {
   t: TranslationDictionary;
   /** Optional extra control in the top-right corner, such as a remove button. */
   corner?: ReactNode;
+  /**
+   * "edit" hides the slot code and stock fields: changing an item keeps its code,
+   * and stock is counted in the stock grid. Defaults to "new".
+   */
+  mode?: "new" | "edit";
 }
 
 /**
  * All the inputs for one slot (code, type, product, capacity, stock, buy and
  * sell price) plus a live, non-blocking warning when the sell price is below
- * the buy price.
+ * the buy price. In "edit" mode the slot code and stock are not shown.
  */
 export function SlotFieldset({
   idPrefix,
@@ -265,7 +293,9 @@ export function SlotFieldset({
   onChange,
   t,
   corner,
+  mode = "new",
 }: SlotFieldsetProps) {
+  const isNew = mode === "new";
   const fieldId = (field: string) => `${idPrefix}-${field}`;
   const loss = lossPerItemRm(slot.wholesale_cost_rm, slot.retail_price_rm);
   const lossWarningId = fieldId("loss-warning");
@@ -283,13 +313,15 @@ export function SlotFieldset({
       {corner}
 
       <div className="grid grid-cols-2 gap-3">
-        <TextField
-          id={fieldId("code")}
-          label={t.wizard.slotCodeLabel}
-          value={slot.selection_code}
-          onChange={(value) => onChange("selection_code", value)}
-          error={errors.selection_code}
-        />
+        {isNew && (
+          <TextField
+            id={fieldId("code")}
+            label={t.wizard.slotCodeLabel}
+            value={slot.selection_code}
+            onChange={(value) => onChange("selection_code", value)}
+            error={errors.selection_code}
+          />
+        )}
         <div>
           <label htmlFor={fieldId("category")} className="block text-sm font-medium text-ink">
             {t.wizard.categoryLabel}
@@ -323,14 +355,16 @@ export function SlotFieldset({
           onChange={(value) => onChange("capacity", value)}
           error={errors.capacity}
         />
-        <TextField
-          id={fieldId("stock")}
-          label={t.wizard.stockLabel}
-          inputMode="numeric"
-          value={slot.current_stock}
-          onChange={(value) => onChange("current_stock", value)}
-          error={errors.current_stock}
-        />
+        {isNew && (
+          <TextField
+            id={fieldId("stock")}
+            label={t.wizard.stockLabel}
+            inputMode="numeric"
+            value={slot.current_stock}
+            onChange={(value) => onChange("current_stock", value)}
+            error={errors.current_stock}
+          />
+        )}
         <TextField
           id={fieldId("cost")}
           label={t.wizard.costLabel}

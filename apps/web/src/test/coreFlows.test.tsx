@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -317,6 +317,7 @@ describe("Add item to a machine the owner already has", () => {
     district: "Shah Alam",
     status: "active",
     created_at: "2026-12-01T00:00:00Z",
+    stock_checked_at: new Date().toISOString(),
     slots: [
       makeSlot({ id: "slot-1", selection_code: "A1", product_name: "Sprite" }),
       makeSlot({ id: "slot-2", selection_code: "A2", product_name: "Boh" }),
@@ -335,6 +336,26 @@ describe("Add item to a machine the owner already has", () => {
     await user.click(await screen.findByRole("button", { name: "Add item" }));
     return user;
   }
+
+  it("opens Add another machine at the top, above the machine cards, and returns focus on Cancel", async () => {
+    mocks.auth.getSession.mockResolvedValue({
+      data: { session: { user: { id: "owner-1", email: "owner@example.com" } } },
+    });
+    mocks.listOwnerMachines.mockResolvedValue([existingMachine]);
+    mocks.listOpenHealthIssues.mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderWithLanguage(<MachinesPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Add another machine" }));
+    const form = screen.getByRole("region", { name: "Add another machine" });
+    expect(form).toHaveFocus();
+    const firstMachine = screen.getByRole("heading", { name: "HEP FSKM" });
+    // The form comes before the first machine card on the page.
+    expect(form.compareDocumentPosition(firstMachine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Add another machine" })).toHaveFocus();
+  });
 
   it("suggests the next slot code, warns below cost, saves and shows the new item in the grid", async () => {
     const user = await openAddItemForm();
@@ -645,6 +666,7 @@ const ownerMachine: MachineWithSlots = {
   status: "active",
   // Added on 1 Dec (local time), so on 3 Dec there are 2 full past days of history.
   created_at: new Date(2026, 11, 1, 9, 0).toISOString(),
+  stock_checked_at: new Date().toISOString(),
   slots: [
     makeSlot({
       id: "s1",

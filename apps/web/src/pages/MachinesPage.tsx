@@ -14,6 +14,8 @@ import { listOwnerMachines, type MachineWithSlots, type SlotRow } from "../lib/s
 /**
  * Owner's machines: sign-in prompt when signed out, the Add Machine wizard for
  * new owners, and a list of saved machines + slots loaded from Supabase (RLS).
+ * "Add another machine" opens its form at the top of the page, above the
+ * machine cards, so it is never mistaken for part of the last machine.
  */
 export function MachinesPage() {
   const { t } = useLanguage();
@@ -25,6 +27,23 @@ export function MachinesPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [isAddingAnother, setIsAddingAnother] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
+  const addFormRef = useRef<HTMLElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const [focusAddButton, setFocusAddButton] = useState(false);
+
+  // Bring the new machine form into view and move focus to it when it opens.
+  useEffect(() => {
+    if (!isAddingAnother) return;
+    addFormRef.current?.scrollIntoView?.({ block: "start" });
+    addFormRef.current?.focus({ preventScroll: true });
+  }, [isAddingAnother]);
+
+  // After Cancel, put focus back on the "Add another machine" button.
+  useEffect(() => {
+    if (!focusAddButton) return;
+    addButtonRef.current?.focus();
+    setFocusAddButton(false);
+  }, [focusAddButton]);
 
   useEffect(() => {
     if (!userId) {
@@ -71,13 +90,25 @@ export function MachinesPage() {
     reload();
   };
 
-  /** Shows a newly added slot straight away, without reloading every machine. */
-  const handleSlotAdded = (machineId: string, slot: SlotRow) => {
+  /**
+   * Shows saved slots straight away, without reloading every machine: a slot
+   * with a new id is added, a known one is replaced (changed item, new stock).
+   */
+  const handleSlotsChanged = (machineId: string, saved: SlotRow[]) => {
     setShowSaved(false);
     setMachines((current) =>
-      (current ?? []).map((machine) =>
-        machine.id === machineId ? { ...machine, slots: [...machine.slots, slot] } : machine,
-      ),
+      (current ?? []).map((machine) => {
+        if (machine.id !== machineId) return machine;
+        const byId = new Map(saved.map((slot) => [slot.id, slot]));
+        const known = new Set(machine.slots.map((slot) => slot.id));
+        return {
+          ...machine,
+          slots: [
+            ...machine.slots.map((slot) => byId.get(slot.id) ?? slot),
+            ...saved.filter((slot) => !known.has(slot.id)),
+          ],
+        };
+      }),
     );
   };
 
@@ -131,18 +162,26 @@ export function MachinesPage() {
             {t.machines.savedNotice}
           </p>
         )}
-        <RepairContactProvider ownerId={user.id}>
-          <MachineList ownerId={user.id} machines={machines} onSlotAdded={handleSlotAdded} />
-        </RepairContactProvider>
         {isAddingAnother ? (
-          <AddMachineWizard
-            ownerId={user.id}
-            existingMachineCount={machines.length}
-            onSaved={handleSaved}
-            onCancel={() => setIsAddingAnother(false)}
-          />
+          <section
+            ref={addFormRef}
+            tabIndex={-1}
+            aria-label={t.machines.addAnother}
+            className="scroll-mt-24 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <AddMachineWizard
+              ownerId={user.id}
+              existingMachineCount={machines.length}
+              onSaved={handleSaved}
+              onCancel={() => {
+                setIsAddingAnother(false);
+                setFocusAddButton(true);
+              }}
+            />
+          </section>
         ) : (
           <button
+            ref={addButtonRef}
             type="button"
             onClick={() => {
               setShowSaved(false);
@@ -154,6 +193,9 @@ export function MachinesPage() {
             {t.machines.addAnother}
           </button>
         )}
+        <RepairContactProvider ownerId={user.id}>
+          <MachineList ownerId={user.id} machines={machines} onSlotsChanged={handleSlotsChanged} />
+        </RepairContactProvider>
       </div>
     );
   };
