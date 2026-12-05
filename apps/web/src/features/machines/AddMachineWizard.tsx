@@ -44,6 +44,19 @@ function validateDetails(name: string, location: string, t: TranslationDictionar
   return errors;
 }
 
+function scrollToFirstError(container: HTMLElement | null) {
+  requestAnimationFrame(() => {
+    if (!container) return;
+    const firstInvalid = container.querySelector<HTMLElement>(
+      '[aria-invalid="true"], [role="alert"]',
+    );
+    if (firstInvalid) {
+      firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+      firstInvalid.focus({ preventScroll: true });
+    }
+  });
+}
+
 interface AddMachineWizardProps {
   ownerId: string;
   existingMachineCount: number;
@@ -67,6 +80,7 @@ export function AddMachineWizard({
   const { t } = useLanguage();
   const baseId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const wizardContainerRef = useRef<HTMLDivElement>(null);
   const hasMounted = useRef(false);
 
   const [step, setStep] = useState<1 | 2>(1);
@@ -102,6 +116,7 @@ export function AddMachineWizard({
     setDetailErrors(errors);
     if (errors.name || errors.location) {
       setShowFixErrors(true);
+      scrollToFirstError(wizardContainerRef.current);
       return;
     }
     setShowFixErrors(false);
@@ -115,6 +130,7 @@ export function AddMachineWizard({
     setSaveError("");
     if (Object.keys(errors).length > 0) {
       setShowFixErrors(true);
+      scrollToFirstError(wizardContainerRef.current);
       return;
     }
     setShowFixErrors(false);
@@ -145,137 +161,139 @@ export function AddMachineWizard({
 
   return (
     <Card>
-      <p className="text-xs font-medium text-primary">
-        {formatText(t.wizard.stepLabel, { current: step })}
-      </p>
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="mt-1 text-lg font-bold leading-tight tracking-tight text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        {existingMachineCount === 0 ? t.wizard.title : t.wizard.titleAnother}
-        <span className="text-muted"> · {step === 1 ? t.wizard.step1Title : t.wizard.step2Title}</span>
-      </h2>
-      <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">{t.wizard.intro}</p>
+      <div ref={wizardContainerRef}>
+        <p className="text-xs font-medium text-primary">
+          {formatText(t.wizard.stepLabel, { current: step })}
+        </p>
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="mt-1 text-lg font-bold leading-tight tracking-tight text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          {existingMachineCount === 0 ? t.wizard.title : t.wizard.titleAnother}
+          <span className="text-muted"> · {step === 1 ? t.wizard.step1Title : t.wizard.step2Title}</span>
+        </h2>
+        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">{t.wizard.intro}</p>
 
-      <div className="mt-4 space-y-3">
-        {showFixErrors && <ErrorBanner message={t.wizard.fixErrors} />}
-        {saveError && <ErrorBanner message={saveError} />}
-      </div>
+        <div className="mt-4 space-y-3">
+          {showFixErrors && <ErrorBanner message={t.wizard.fixErrors} />}
+          {saveError && <ErrorBanner message={saveError} />}
+        </div>
 
-      {step === 1 ? (
-        <form onSubmit={handleNext} className="mt-4 space-y-4" noValidate>
-          <TextField
-            id={`${baseId}-name`}
-            label={t.wizard.nameLabel}
-            help={t.wizard.nameHelp}
-            value={name}
-            onChange={setName}
-            error={detailErrors.name}
-          />
-          <TextField
-            id={`${baseId}-location`}
-            label={t.wizard.locationLabel}
-            help={t.wizard.locationHelp}
-            value={location}
-            onChange={setLocation}
-            error={detailErrors.location}
-          />
-          <fieldset className="space-y-2 rounded-lg border border-border p-3">
-            <legend className="px-1 text-sm font-semibold">{t.location.wizardLegend}</legend>
-            <p className="max-w-prose text-sm text-muted">{t.location.wizardHelp}</p>
-            <LocationPicker
-              idPrefix={`${baseId}-pin`}
-              suggestedQuery={location}
-              value={pin}
-              onChange={setPin}
+        {step === 1 ? (
+          <form onSubmit={handleNext} className="mt-4 space-y-4" noValidate>
+            <TextField
+              id={`${baseId}-name`}
+              label={t.wizard.nameLabel}
+              help={t.wizard.nameHelp}
+              value={name}
+              onChange={setName}
+              error={detailErrors.name}
             />
-          </fieldset>
-          <div className="flex flex-wrap gap-3 pt-1">
-            <button type="submit" className={primaryButton}>
-              {t.wizard.next}
-            </button>
-            {onCancel && (
-              <button type="button" onClick={onCancel} className={secondaryButton}>
-                {t.wizard.cancel}
+            <TextField
+              id={`${baseId}-location`}
+              label={t.wizard.locationLabel}
+              help={t.wizard.locationHelp}
+              value={location}
+              onChange={setLocation}
+              error={detailErrors.location}
+            />
+            <fieldset className="space-y-2 rounded-lg border border-border p-3">
+              <legend className="px-1 text-sm font-semibold">{t.location.wizardLegend}</legend>
+              <p className="max-w-prose text-sm text-muted">{t.location.wizardHelp}</p>
+              <LocationPicker
+                idPrefix={`${baseId}-pin`}
+                suggestedQuery={location}
+                value={pin}
+                onChange={setPin}
+              />
+            </fieldset>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <button type="submit" className={primaryButton}>
+                {t.wizard.next}
               </button>
-            )}
-          </div>
-        </form>
-      ) : (
-        <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4" noValidate>
-          {slots.map((slot, index) => (
-            <SlotFieldset
-              key={slot.key}
-              idPrefix={`${baseId}-${slot.key}`}
-              legend={formatText(t.wizard.slotLegend, { n: index + 1 })}
-              slot={slot}
-              errors={slotErrors[slot.key] ?? {}}
-              onChange={(field, value) => updateSlot(slot.key, field, value)}
-              t={t}
-              corner={
-                slots.length > MIN_SLOTS && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSlots((current) => current.filter((item) => item.key !== slot.key))
-                    }
-                    aria-label={formatText(t.wizard.removeSlot, { n: index + 1 })}
-                    className="absolute right-2 top-2 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                )
-              }
-            />
-          ))}
+              {onCancel && (
+                <button type="button" onClick={onCancel} className={secondaryButton}>
+                  {t.wizard.cancel}
+                </button>
+              )}
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4" noValidate>
+            {slots.map((slot, index) => (
+              <SlotFieldset
+                key={slot.key}
+                idPrefix={`${baseId}-${slot.key}`}
+                legend={formatText(t.wizard.slotLegend, { n: index + 1 })}
+                slot={slot}
+                errors={slotErrors[slot.key] ?? {}}
+                onChange={(field, value) => updateSlot(slot.key, field, value)}
+                t={t}
+                corner={
+                  slots.length > MIN_SLOTS && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlots((current) => current.filter((item) => item.key !== slot.key))
+                      }
+                      aria-label={formatText(t.wizard.removeSlot, { n: index + 1 })}
+                      className="absolute right-2 top-2 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )
+                }
+              />
+            ))}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() =>
-                setSlots((current) => [
-                  ...current,
-                  newSlotDraft(suggestNextSlotCode(current.map((slot) => slot.selection_code))),
-                ])
-              }
-              disabled={slots.length >= MAX_SLOTS}
-              className={secondaryButton}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {t.wizard.addSlot}
-            </button>
-            <p className="text-xs text-muted">{t.wizard.slotLimit}</p>
-          </div>
-
-          <div className="flex flex-wrap gap-3 border-t border-border pt-4">
-            <button type="submit" disabled={isSaving} className={primaryButton}>
-              {isSaving ? t.wizard.saving : t.wizard.save}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowFixErrors(false);
-                setStep(1);
-              }}
-              disabled={isSaving}
-              className={secondaryButton}
-            >
-              {t.wizard.back}
-            </button>
-            {onCancel && (
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={onCancel}
+                onClick={() =>
+                  setSlots((current) => [
+                    ...current,
+                    newSlotDraft(suggestNextSlotCode(current.map((slot) => slot.selection_code))),
+                  ])
+                }
+                disabled={slots.length >= MAX_SLOTS}
+                className={secondaryButton}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t.wizard.addSlot}
+              </button>
+              <p className="text-xs text-muted">{t.wizard.slotLimit}</p>
+            </div>
+
+            <div className="flex flex-wrap gap-3 border-t border-border pt-4">
+              <button type="submit" disabled={isSaving} className={primaryButton}>
+                {isSaving ? t.wizard.saving : t.wizard.save}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowFixErrors(false);
+                  setStep(1);
+                }}
                 disabled={isSaving}
                 className={secondaryButton}
               >
-                {t.wizard.cancel}
+                {t.wizard.back}
               </button>
-            )}
-          </div>
-        </form>
-      )}
+              {onCancel && (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  disabled={isSaving}
+                  className={secondaryButton}
+                >
+                  {t.wizard.cancel}
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
     </Card>
   );
 }
