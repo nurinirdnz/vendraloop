@@ -762,6 +762,8 @@ export const ms: TranslationDictionary = {
     notice: "Anda berada dalam akaun demo. Semua mesin dan nombor di sini ialah data contoh, dan pelawat lain boleh melihat serta mengubahnya.",
     leave: "Keluar demo",
     leaving: "Sedang keluar...",
+    removeOff: "Fungsi buang ditutup dalam akaun demo, supaya pelawat seterusnya masih dapat melihat contoh yang lengkap.",
+    passwordOff: "Kata laluan akaun demo tidak boleh ditukar. Untuk menetapkan kata laluan sendiri, sila buat akaun anda sendiri.",
   },
   footer: {
     note: "VendraLoop — urus mesin vending anda di Malaysia.",

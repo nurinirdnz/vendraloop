@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, MapPin, PackageCheck } from "lucide-react";
 import { Card } from "../../components/Card";
 import { ConfirmRemove } from "../../components/ConfirmRemove";
+import { useIsDemoUser } from "../auth/demoAccount";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import { deleteMachine, type MachineWithSlots, type SlotRow } from "../../lib/supabase";
@@ -94,6 +95,7 @@ function MachineCard({
   onMachineRemoved,
 }: MachineCardProps) {
   const { language, t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const [stockCheckedAt, setStockCheckedAt] = useState(machine.stock_checked_at);
   const stockAge = getStockAge(stockCheckedAt);
   const locale = language === "ms" ? "ms-MY" : "en-MY";
@@ -293,21 +295,25 @@ function MachineCard({
       </div>
 
       <div className="mt-6 border-t border-border pt-5">
-        <ConfirmRemove
-          copy={{
-            trigger: t.machines.remove,
-            question: formatText(t.machines.removeQuestion, { machine: machine.name }),
-            warning: t.machines.removeWarning,
-            confirm: t.machines.removeConfirm,
-            removing: t.machines.removing,
-            keep: t.machines.removeKeep,
-            error: t.machines.removeError,
-          }}
-          onConfirm={async () => {
-            await deleteMachine(machine.id);
-            onMachineRemoved();
-          }}
-        />
+        {isDemo ? (
+          <p className="max-w-prose text-sm leading-relaxed text-muted">{t.demoAccount.removeOff}</p>
+        ) : (
+          <ConfirmRemove
+            copy={{
+              trigger: t.machines.remove,
+              question: formatText(t.machines.removeQuestion, { machine: machine.name }),
+              warning: t.machines.removeWarning,
+              confirm: t.machines.removeConfirm,
+              removing: t.machines.removing,
+              keep: t.machines.removeKeep,
+              error: t.machines.removeError,
+            }}
+            onConfirm={async () => {
+              await deleteMachine(machine.id);
+              onMachineRemoved();
+            }}
+          />
+        )}
       </div>
     </Card>
   );

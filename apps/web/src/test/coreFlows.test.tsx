@@ -1232,6 +1232,20 @@ describe("Try a demo with the shared demo account", () => {
     expect(mocks.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
+  it("shows the sign-out error when Leave demo fails, and stays in the demo", async () => {
+    mocks.auth.getSession.mockResolvedValue({
+      data: { session: { user: { id: "demo-1", email: "demo@vendraloop.test" } } },
+    });
+    mocks.auth.signOut.mockResolvedValue({ error: { message: "Network error" } });
+    mocks.listOwnerMachines.mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderAppAt("/");
+
+    await user.click(await screen.findByRole("button", { name: "Leave demo" }));
+    expect(await screen.findByText("We couldn't sign you out. Please try again.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Leave demo" })).toBeEnabled();
+  });
+
   it("shows no demo note for a real owner", async () => {
     signInOwner();
     mocks.listOwnerMachines.mockResolvedValue([]);

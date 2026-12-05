@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Info, LogOut } from "lucide-react";
+import { ErrorBanner } from "../../components/ErrorBanner";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { getSupabaseClient } from "../../lib/supabase";
 import { isDemoUser } from "./demoAccount";
@@ -9,12 +10,14 @@ import { useAuth } from "./useAuth";
  * Slim note at the top of every page while the shared demo account is signed
  * in: says the data is sample data that other visitors can change, with a
  * "Leave demo" button. Sign-out is local, so other judges stay signed in.
+ * If sign-out fails it shows the same message as the Sign out button.
  * Renders nothing for real owners and guests.
  */
 export function DemoAccountNotice() {
   const { t } = useLanguage();
   const { user } = useAuth();
   const [isLeaving, setIsLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
 
   if (!isDemoUser(user)) {
     return null;
@@ -26,8 +29,14 @@ export function DemoAccountNotice() {
       return;
     }
     setIsLeaving(true);
+    setLeaveError("");
     try {
-      await client.auth.signOut({ scope: "local" });
+      const { error } = await client.auth.signOut({ scope: "local" });
+      if (error) {
+        setLeaveError(t.auth.signOutError);
+      }
+    } catch {
+      setLeaveError(t.auth.signOutError);
     } finally {
       setIsLeaving(false);
     }
@@ -51,6 +60,11 @@ export function DemoAccountNotice() {
         <LogOut className="h-4 w-4" aria-hidden="true" />
         {isLeaving ? t.demoAccount.leaving : t.demoAccount.leave}
       </button>
+      {leaveError && (
+        <div className="w-full">
+          <ErrorBanner message={leaveError} />
+        </div>
+      )}
     </div>
   );
 }

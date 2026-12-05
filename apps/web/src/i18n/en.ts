@@ -762,6 +762,8 @@ export const en = {
     notice: "You are in the demo account. All machines and numbers here are sample data, and other visitors can see and change them.",
     leave: "Leave demo",
     leaving: "Leaving...",
+    removeOff: "Removing is turned off in the demo account, so the next visitor still sees the full sample.",
+    passwordOff: "The demo account password cannot be changed. To set your own password, create your own account.",
   },
   footer: {
     note: "VendraLoop — stock and restock helper for vending machines in Malaysia.",
