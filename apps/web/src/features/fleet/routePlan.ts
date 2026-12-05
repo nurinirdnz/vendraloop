@@ -30,14 +30,16 @@ async function readOptionalAccessToken(): Promise<string | undefined> {
 
 /**
  * Requests a combined refill + repair route plan from `/api/v1/ops/routes/plan`.
- * Attaches the owner's Supabase Bearer token when signed in so Tier-2 plans
- * persist into `approvals` and appear in the Approval Inbox; guests still get a
- * read-only route preview without persistence.
+ * By default this is only a preview: nothing is saved, so moving the stock
+ * slider never fills the Approval Inbox with copies. Pass `saveForApproval`
+ * (signed-in owner, after tapping the send button) to save the plan once; the
+ * server then closes the owner's older waiting plans.
  */
 export async function requestDemoRoute(
   stockPercent: number,
   signal: AbortSignal,
   sampleAudits: Readonly<Record<string, DexIngestResponse>>,
+  saveForApproval = false,
 ): Promise<RoutePlanResponse> {
   const stops = DEMO_MACHINES.map((machine) => {
     const audit = sampleAudits[machine.machine_id];
@@ -66,6 +68,7 @@ export async function requestDemoRoute(
       warehouse_stock_by_sku: {
         [SPARKLING_WATER_SKU]: Math.floor((FULL_DEPOT_STOCK_UNITS * stockPercent) / FULL_STOCK_PERCENT),
       },
+      save_for_approval: saveForApproval,
     },
     accessToken,
     signal,

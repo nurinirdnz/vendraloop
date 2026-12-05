@@ -23,6 +23,10 @@ logger = logging.getLogger("vendraloop.ops_repo")
 
 POSTGREST_TIMEOUT_SECONDS: float = 4.0
 
+# Note saved on an older waiting plan when a newer plan replaces it.
+REPLACED_PLAN_NOTE: str = "Replaced by a newer plan"
+REPLACED_PLAN_SUMMARY: str = "Older waiting plan closed because a newer plan replaced it."
+
 DbIssueType = Literal["cooling", "coil_jam", "payment", "power", "other"]
 DbSeverity = Literal["low", "moderate", "high", "critical"]
 
@@ -166,6 +170,10 @@ class OpsRepository:
     ) -> str:
         """Persist generated dispatch plan, approval card, and audit trail entry.
 
+        A newer plan replaces older ones: the owner's earlier waiting (`pending`)
+        approvals are closed first, with an audit line each, so the inbox shows
+        one waiting plan at a time.
+
         Returns:
             The persisted `approval_id` (UUID from Supabase or generated UUID in offline mode).
         """
@@ -186,6 +194,19 @@ class OpsRepository:
             action_type = "routine_restock"
 
         if not self.settings.is_supabase_configured:
+            for record in self._memory_approvals.values():
+                if record.get("owner_id") == owner_id and record.get("status") == "pending":
+                    record["status"] = "rejected"
+                    record["operator_note"] = REPLACED_PLAN_NOTE
+                    self._memory_audit_logs.append(
+                        {
+                            "owner_id": owner_id,
+                            "actor": "system_auto",
+                            "event_type": "approval_replaced",
+                            "summary": REPLACED_PLAN_SUMMARY,
+                            "payload": {"approval_id": record.get("id")},
+                        }
+                    )
             approval_id = str(uuid4())
             self._memory_approvals[approval_id] = {
                 "id": approval_id,
@@ -221,6 +242,9 @@ class OpsRepository:
 
         try:
             async with httpx.AsyncClient(timeout=POSTGREST_TIMEOUT_SECONDS) as client:
+                await self._close_older_pending_plans(
+                    client=client, base_url=base_url, owner_id=owner_id
+                )
                 plan_row = {
                     "id": dispatch_plan_id,
                     "owner_id": owner_id,
@@ -290,6 +314,62 @@ class OpsRepository:
                 extra={"extra_fields": {"error_type": type(exc).__name__}},
             )
             return approval_eval.plan_id
+
+    async def _close_older_pending_plans(
+        self,
+        *,
+        client: httpx.AsyncClient,
+        base_url: str,
+        owner_id: str,
+    ) -> None:
+        """Close the owner's waiting approvals before a newer plan is saved.
+
+        Each one is marked `rejected` with the note "Replaced by a newer plan" (the
+        approvals status check allows only pending/approved/rejected), its dispatch
+        plan is `cancelled`, and one audit line is added per closed approval.
+        Failures are logged and skipped, so saving the new plan still goes ahead.
+        """
+        close_resp = await client.patch(
+            f"{base_url}/rest/v1/approvals?owner_id=eq.{owner_id}&status=eq.pending",
+            headers=self._headers(prefer="return=representation"),
+            json={
+                "status": "rejected",
+                "decided_at": datetime.now(timezone.utc).isoformat(),
+                "operator_note": REPLACED_PLAN_NOTE,
+            },
+        )
+        if close_resp.status_code >= 400:
+            logger.warning(
+                "older_pending_close_failed",
+                extra={"extra_fields": {"status_code": close_resp.status_code}},
+            )
+            return
+        closed = close_resp.json()
+        if not isinstance(closed, list) or not closed:
+            return
+
+        for row in closed:
+            dispatch_plan_id = row.get("dispatch_plan_id")
+            if dispatch_plan_id:
+                await client.patch(
+                    f"{base_url}/rest/v1/dispatch_plans?id=eq.{dispatch_plan_id}&owner_id=eq.{owner_id}",
+                    headers=self._headers(),
+                    json={"status": "cancelled"},
+                )
+        await client.post(
+            f"{base_url}/rest/v1/audit_logs",
+            headers=self._headers(),
+            json=[
+                {
+                    "owner_id": owner_id,
+                    "actor": "system_auto",
+                    "event_type": "approval_replaced",
+                    "summary": REPLACED_PLAN_SUMMARY,
+                    "payload": {"approval_id": row.get("id"), "reason": "replaced_by_newer_plan"},
+                }
+                for row in closed
+            ],
+        )
 
     async def decide_approval(
         self,

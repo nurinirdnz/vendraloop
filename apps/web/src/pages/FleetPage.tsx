@@ -18,6 +18,11 @@ const ShahAlamMap = lazy(() =>
   import("../features/fleet/ShahAlamMap").then((module) => ({ default: module.ShahAlamMap })),
 );
 
+type SendState =
+  | { requestKey: string; status: "sending" }
+  | { requestKey: string; status: "sent"; autoApproved: boolean }
+  | { requestKey: string; status: "error" };
+
 type PlanResult =
   | { requestKey: string; route: RoutePlanResponse }
   | { requestKey: string; error: unknown };
@@ -32,6 +37,7 @@ export function FleetPage() {
   const [result, setResult] = useState<PlanResult | null>(null);
   const [sampleAudits, setSampleAudits] = useState<Record<string, DexIngestResponse>>({});
   const [approvalRefreshKey, setApprovalRefreshKey] = useState(0);
+  const [sendState, setSendState] = useState<SendState | null>(null);
 
   const requestKey = `${stockPercent}-${retry}`;
   const current = result?.requestKey === requestKey ? result : null;
@@ -41,6 +47,8 @@ export function FleetPage() {
     ? [...route.ordered_stops].sort((first, second) => first.sequence - second.sequence)
     : [];
   const fleet = t.fleet;
+  // A new slider value or retry is a different trip, so an old "sent" note no longer applies.
+  const send = sendState?.requestKey === requestKey ? sendState : null;
 
   useEffect(() => {
     if (!showDemo) return;
@@ -51,7 +59,6 @@ export function FleetPage() {
         .then((nextRoute) => {
           if (controller.signal.aborted) return;
           setResult({ requestKey, route: nextRoute });
-          setApprovalRefreshKey((value) => value + 1);
         })
         .catch((nextError: unknown) => {
           if (!controller.signal.aborted) setResult({ requestKey, error: nextError });
@@ -72,6 +79,26 @@ export function FleetPage() {
     setSampleAudits((previous) => ({ ...previous, [code]: report }));
     setShowDemo(true);
     setRetry((value) => value + 1);
+  }
+
+  /**
+   * Saves the trip on screen for the signed-in owner, once, then reloads the
+   * Approval Inbox. Older waiting trips are closed by the server.
+   */
+  async function sendForApproval(): Promise<void> {
+    const sentKey = requestKey;
+    setSendState({ requestKey: sentKey, status: "sending" });
+    try {
+      const saved = await requestDemoRoute(stockPercent, new AbortController().signal, sampleAudits, true);
+      setSendState({
+        requestKey: sentKey,
+        status: "sent",
+        autoApproved: saved.approval_evaluation.auto_approved,
+      });
+      setApprovalRefreshKey((value) => value + 1);
+    } catch {
+      setSendState({ requestKey: sentKey, status: "error" });
+    }
   }
 
   /** Turns on the 20-machine Shah Alam demo at 50% depot stock in a single click. */
@@ -171,6 +198,31 @@ export function FleetPage() {
         />
       )}
       {showDemo && route && <RouteSummaryPanel route={route} orderedStops={orderedStops} />}
+      {showDemo && route && user && (
+        <Card className="space-y-3" data-sample="true">
+          <p className="max-w-prose text-sm leading-relaxed text-muted">{fleet.sendHint}</p>
+          <button
+            type="button"
+            onClick={() => void sendForApproval()}
+            disabled={send?.status === "sending" || send?.status === "sent"}
+            className="inline-flex min-h-11 cursor-pointer items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {send?.status === "sending" ? fleet.sending : fleet.sendForApproval}
+          </button>
+          <div aria-live="polite">
+            {send?.status === "sent" && (
+              <StatusBadge tone="success" label={send.autoApproved ? fleet.savedAuto : fleet.sent} />
+            )}
+            {send?.status === "error" && (
+              <ErrorBanner
+                message={fleet.sendError}
+                retryLabel={t.errors.retry}
+                onRetry={() => void sendForApproval()}
+              />
+            )}
+          </div>
+        </Card>
+      )}
       <section aria-labelledby="fleet-step-2" className="space-y-3" data-reveal="">
         <h2 id="fleet-step-2" className="text-base font-bold leading-tight tracking-tight text-ink">
           {fleet.step2Heading}

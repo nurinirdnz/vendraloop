@@ -389,6 +389,13 @@ export const en = {
     units: "units",
     stops: "Route stops",
     emptyRoute: "No stops are needed for this plan.",
+    sendHint:
+      "This is a sample trip. Moving the slider only shows a new plan. Tap the button to save this trip in step 3. It replaces any older trip still waiting.",
+    sendForApproval: "Send this trip for approval",
+    sending: "Sending…",
+    sent: "Sent. It is waiting for your OK in step 3.",
+    savedAuto: "Saved. This small trip was approved by itself. See it in your history in step 3.",
+    sendError: "We couldn't send this trip. Please try again.",
   },
   grid: {
     title: "Update stock",

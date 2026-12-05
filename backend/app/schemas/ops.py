@@ -61,6 +61,13 @@ class RoutePlanRequest(BaseModel):
     vehicle_capacity_units: int = Field(default=320, ge=1, le=5000)
     stops: list[RouteStopSignal] = Field(..., min_length=1, max_length=100)
     warehouse_stock_by_sku: Optional[dict[str, int]] = None
+    save_for_approval: bool = Field(
+        default=False,
+        description=(
+            "Save this plan for the signed-in owner (approval inbox and history). "
+            "False only previews the route, so moving the Fleet slider never saves copies."
+        ),
+    )
 
 
 class ParsedDexSlot(BaseModel):

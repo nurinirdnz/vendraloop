@@ -513,6 +513,7 @@ def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPa
     plan_payload = {
         "depot_lat": 3.0825,
         "depot_lng": 101.5590,
+        "save_for_approval": True,
         "stops": [
             {
                 "machine_id": "vm-08",

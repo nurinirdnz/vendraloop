@@ -109,14 +109,18 @@ async def plan_combined_route(
     request: Request,
     owner_id: str | None = Depends(get_optional_owner_id),
 ) -> RoutePlanResponse:
-    """Solve combined refill + preventive repair routing and warehouse scarcity allocation."""
+    """Solve combined refill + preventive repair routing and warehouse scarcity allocation.
+
+    The plan is saved for the owner only when signed in and `save_for_approval` is true;
+    otherwise the route is a preview and nothing is written.
+    """
     settings = request.app.state.settings
     plan_response = optimize_combined_route(
         payload=payload,
         tier1_limit_rm=settings.tier1_approval_limit_rm,
     )
 
-    if owner_id is not None:
+    if owner_id is not None and payload.save_for_approval:
         repo = OpsRepository(settings=settings)
         persisted_approval_id = await repo.persist_route_plan(
             owner_id=owner_id,

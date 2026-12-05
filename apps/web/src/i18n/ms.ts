@@ -389,6 +389,13 @@ export const ms: TranslationDictionary = {
     units: "unit",
     stops: "Tempat singgah",
     emptyRoute: "Tidak perlu singgah mana-mana untuk pelan ini.",
+    sendHint:
+      "Ini ialah perjalanan contoh. Menggerakkan peluncur hanya menunjukkan pelan baharu. Tekan butang untuk menyimpan perjalanan ini di langkah 3. Ia akan menggantikan perjalanan lama yang masih menunggu.",
+    sendForApproval: "Hantar perjalanan ini untuk kelulusan",
+    sending: "Sedang hantar…",
+    sent: "Sudah dihantar. Ia sedang menunggu kelulusan anda di langkah 3.",
+    savedAuto: "Sudah disimpan. Perjalanan kecil ini diluluskan secara automatik. Lihat dalam sejarah anda di langkah 3.",
+    sendError: "Kami tidak dapat menghantar perjalanan ini. Sila cuba lagi.",
   },
   grid: {
     title: "Kemas kini stok",
