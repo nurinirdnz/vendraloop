@@ -10,6 +10,7 @@ import { AddSlotForm } from "./AddSlotForm";
 import { EditSlotForm } from "./EditSlotForm";
 import { QuickHealthReport } from "./QuickHealthReport";
 import { RefillForm } from "./RefillForm";
+import { ReportQrCard } from "./ReportQrCard";
 import { SlotGrid, changeItemButtonId } from "./SlotGrid";
 import { describeStockChecked, getStockAge } from "./stockAge";
 
@@ -37,8 +38,9 @@ interface MachineListProps {
 
 /**
  * One card per machine with "Complete refill", the 30-second stock grid
- * (ending in an "Add item" tile, with "Change" on each item) and the 1-tap
- * problem report, plus "Remove this machine" at the bottom.
+ * (ending in an "Add item" tile, with "Change" on each item), the 1-tap
+ * problem report with customer reports, the QR sticker for customers, plus
+ * "Remove this machine" at the bottom.
  */
 export function MachineList({
   ownerId,
@@ -292,6 +294,10 @@ function MachineCard({
             location: machine.location_name,
           }}
         />
+      </div>
+
+      <div className="mt-6 border-t border-border pt-5">
+        <ReportQrCard machineId={machine.id} machineName={machine.name} machineCode={machine.machine_code} />
       </div>
 
       <div className="mt-6 border-t border-border pt-5">

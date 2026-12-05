@@ -9,9 +9,13 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-// Tests start with no demo account, whatever a developer's own .env holds;
-// demo tests turn it on with `vi.stubEnv`.
+// Tests start with no demo account and no real Supabase project, whatever a
+// developer's own .env holds, so local runs match CI and never reach the live
+// database. Tests that need a client mock `getSupabaseClient`; demo tests turn
+// the demo account on with `vi.stubEnv`.
 beforeEach(() => {
   vi.stubEnv("VITE_DEMO_EMAIL", "");
   vi.stubEnv("VITE_DEMO_PASSWORD", "");
+  vi.stubEnv("VITE_SUPABASE_URL", "");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
 });

@@ -3,6 +3,8 @@ import { Route, Routes } from "react-router-dom";
 import { AppLayout } from "../components/AppLayout";
 import { LoadingState } from "../components/LoadingState";
 import { useLanguage } from "../i18n/LanguageContext";
+import { REPORT_PAGE_PATH } from "../lib/customerReports";
+import { CustomerReportPage } from "../pages/CustomerReportPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { MachinesPage } from "../pages/MachinesPage";
@@ -30,6 +32,8 @@ function PageLoader({ children }: { children: ReactNode }) {
 export function AppRoutes() {
   return (
     <Routes>
+      {/* Customers open this from a machine's QR sticker: no owner menus around it. */}
+      <Route path={`${REPORT_PAGE_PATH}/:token`} element={<CustomerReportPage />} />
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />

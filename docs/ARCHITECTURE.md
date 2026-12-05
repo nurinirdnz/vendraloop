@@ -57,8 +57,10 @@ flowchart LR
 
 ## 5. Database Schema & Row-Level Security (`supabase/migrations/`)
 
-All 11 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
+All 12 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
 `machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, `prediction_logs` (`machine_id UUID REFERENCES machines(id)`), and `owner_settings` (one row per owner: Restock budget in RM and repair person contact; `202612050001_owner_settings.sql`, `202612050002_owner_repair_contact.sql`). `machines.stock_checked_at` (`202612050003_machine_stock_checked_at.sql`) records when the stock was last checked, so the app can warn when the numbers are 3 or more days old.
+
+**Customer reports from the QR sticker (`202612050005_customer_reports.sql`):** each machine has a random `report_token` (32 hex characters, owner-only under RLS) printed as a QR code that opens the public page `/report/<token>`, which never shows the machine id. Customers are not signed in and never touch the tables: they can only call two `SECURITY DEFINER` functions, `get_report_machine` (machine name and place for the form) and `submit_customer_report` (checks the token, category, note length, phone format and consent, and allows at most 10 reports per machine per hour, then inserts one row). `customer_reports` (12th table) is owner-read-only except `status` (`pending` / `seen` / `resolved`) and `health_issue_id`; marking a report `resolved` wipes the optional customer phone number. Owners call `renew_report_token` ("Make a new QR", the old sticker stops working) and `turn_customer_report_into_issue` (one step: creates an open `health_issues` row, links it and marks the report seen). Customer reports stay separate from `health_issues` because they are unconfirmed until the owner checks the machine.
 
 ---
 
