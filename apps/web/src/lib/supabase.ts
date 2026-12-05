@@ -3,6 +3,44 @@ import { getFrontendEnv } from "./env";
 
 let cachedClient: SupabaseClient | null = null;
 
+/** Longest time (ms) an owner stays signed in after typing their password: 1 day. */
+export const MAX_SIGNED_IN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * True when the owner last typed their password more than `MAX_SIGNED_IN_MS`
+ * ago. `lastSignInAt` is Supabase's `user.last_sign_in_at` (ISO text); it only
+ * changes on a real sign-in, not on silent token refresh. A missing or broken
+ * value returns false, so a bad timestamp never locks an owner out.
+ */
+export function isSignInTooOld(lastSignInAt: string | undefined, nowMs: number): boolean {
+  if (!lastSignInAt) {
+    return false;
+  }
+  const signedInMs = Date.parse(lastSignInAt);
+  if (Number.isNaN(signedInMs)) {
+    return false;
+  }
+  return nowMs - signedInMs > MAX_SIGNED_IN_MS;
+}
+
+/**
+ * Signs the owner out on this device once their sign-in is older than one day.
+ * Checked when the saved session loads and on every token refresh (about once
+ * an hour while the app is open), so an open tab is also covered.
+ * `scope: "local"` keeps the owner's other phones and laptops signed in.
+ */
+function enforceSignInLimit(client: SupabaseClient): void {
+  client.auth.onAuthStateChange((_event, session) => {
+    if (!session || !isSignInTooOld(session.user.last_sign_in_at, Date.now())) {
+      return;
+    }
+    // Supabase warns against awaiting auth calls inside this callback; run it next tick.
+    setTimeout(() => {
+      void client.auth.signOut({ scope: "local" });
+    }, 0);
+  });
+}
+
 /**
  * Returns the browser Supabase client when public keys are configured, or null
  * during unconfigured local previews so the app starts cleanly without secrets.
@@ -19,6 +57,7 @@ export function getSupabaseClient(): SupabaseClient | null {
         autoRefreshToken: true,
       },
     });
+    enforceSignInLimit(cachedClient);
   }
   return cachedClient;
 }

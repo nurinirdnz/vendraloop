@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Box,
@@ -8,6 +8,7 @@ import {
   Cookie,
   CupSoda,
   ChevronRight,
+  CirclePlay,
   LogIn,
   Map as MapIcon,
   Milk,
@@ -16,6 +17,7 @@ import {
   ShoppingBasket,
   Smartphone,
   UserPlus,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { AuroraBanner } from "../components/AuroraBanner";
@@ -33,9 +35,10 @@ const FOCUS_RING =
  * Home, laid out like a mobile app:
  * - Signed in: live Next visit card first, then quick shortcuts and the account card.
  * - Guest: a vending-machine style welcome (aurora "glass" with Sign in /
- *   Create account, plus a keypad that explains the 3 steps), then the
- *   clearly labelled sample estimate.
+ *   Create account / Try a demo, plus a keypad that explains the 3 steps).
+ *   The clearly labelled sample estimate only appears after "Try a demo".
  * - Supabase not set up: the account card's setup note plus the sample estimate.
+ * - Still checking sign-in: the account card only, so the demo never flashes.
  * Server connection details live on the Settings page, not here.
  */
 export function HomePage() {
@@ -93,16 +96,42 @@ export function HomePage() {
       <div className="space-y-5">
         <PageIntro title={home.title} subtitle={home.subtitle} />
         <AuthStatusCard />
-        {/* Same key in the guest view, so the sample stays mounted once sign-in is checked. */}
-        <DecisionPreviewPanel key="sample-preview" />
+        {!isConfigured && <DecisionPreviewPanel />}
       </div>
     );
   }
 
+  return <GuestHome />;
+}
+
+/** Id of the sample estimate wrapper, linked from the "Try a demo" button. */
+const DEMO_PANEL_ID = "home-sample-demo";
+
+/**
+ * Guest Home: the machine welcome, and the sample restock estimate shown only
+ * after the visitor taps "Try a demo" (judges asked for it to be on request,
+ * not always on the page). Opening it scrolls the sample into view.
+ */
+function GuestHome() {
+  const [isDemoOpen, setIsDemoOpen] = useState(false);
+  const demoRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isDemoOpen) {
+      return;
+    }
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    demoRef.current?.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }, [isDemoOpen]);
+
   return (
     <div className="space-y-6">
-      <GuestMachineHero />
-      <DecisionPreviewPanel key="sample-preview" />
+      <GuestMachineHero isDemoOpen={isDemoOpen} onToggleDemo={() => setIsDemoOpen((open) => !open)} />
+      {isDemoOpen && (
+        <div id={DEMO_PANEL_ID} ref={demoRef} className="scroll-mt-24">
+          <DecisionPreviewPanel />
+        </div>
+      )}
     </div>
   );
 }
@@ -131,13 +160,21 @@ const STEP_SNACKS: Snack[] = [SHELF_SNACKS[0], SHELF_SNACKS[1], SHELF_SNACKS[4]]
 
 /**
  * Guest welcome drawn as the front of a vending machine:
- * - The lit "glass window" (aurora glow) holds the headline and the
- *   Sign in / Create account links.
+ * - The lit "glass window" (aurora glow) holds the headline, the
+ *   Sign in / Create account links and the "Try a demo" button.
  * - The side keypad teaches the 3 steps. Every step title is always visible on
  *   its key; pressing a key shows that step's details on the small display.
  * Phones stack window above keypad; from md up they sit side by side.
  */
-function GuestMachineHero() {
+function GuestMachineHero({
+  isDemoOpen,
+  onToggleDemo,
+}: {
+  /** True while the sample estimate below the machine is shown. */
+  isDemoOpen: boolean;
+  /** Shows or hides the sample estimate. */
+  onToggleDemo: () => void;
+}) {
   const { t } = useLanguage();
   const home = t.home;
   const [activeStep, setActiveStep] = useState(0);
@@ -186,6 +223,20 @@ function GuestMachineHero() {
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               {t.auth.signUpTab}
             </Link>
+            <button
+              type="button"
+              aria-expanded={isDemoOpen}
+              aria-controls={DEMO_PANEL_ID}
+              onClick={onToggleDemo}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-primary/30 bg-primary-soft px-5 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {isDemoOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <CirclePlay className="h-4 w-4" aria-hidden="true" />
+              )}
+              {isDemoOpen ? home.demoHide : home.demoButton}
+            </button>
           </div>
 
           {/* Products on a shelf behind the glass, each over its spiral coil. */}
