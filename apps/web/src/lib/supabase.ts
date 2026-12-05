@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { clearAllStockDrafts } from "../features/machines/stockDraft";
 import { getFrontendEnv } from "./env";
 
 let cachedClient: SupabaseClient | null = null;
@@ -42,6 +43,20 @@ function enforceSignInLimit(client: SupabaseClient): void {
 }
 
 /**
+ * Clears unsaved stock counts kept on this phone whenever the owner is signed
+ * out: the Sign out button, "Leave demo", the one-day limit above, or an
+ * expired session. Listening to the event covers every path in one place, and
+ * only after the sign-out really happened (a failed sign-out keeps the counts).
+ */
+function clearDraftsOnSignOut(client: SupabaseClient): void {
+  client.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") {
+      clearAllStockDrafts();
+    }
+  });
+}
+
+/**
  * Returns the browser Supabase client when public keys are configured, or null
  * during unconfigured local previews so the app starts cleanly without secrets.
  */
@@ -58,6 +73,7 @@ export function getSupabaseClient(): SupabaseClient | null {
       },
     });
     enforceSignInLimit(cachedClient);
+    clearDraftsOnSignOut(cachedClient);
   }
   return cachedClient;
 }
