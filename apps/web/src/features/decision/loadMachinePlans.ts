@@ -25,26 +25,44 @@ export interface MachineVisit {
  */
 export async function loadMachinePlans(ownerId: string): Promise<MachineVisit[]> {
   const [machines, accessToken] = await Promise.all([listOwnerMachines(), readAccessToken()]);
-  const sinceIso = historyWindowStartIso();
   const visits = await Promise.all(
     machines
       .filter((machine) => machine.slots.length > 0)
-      .map(async (machine) => {
-        const [sales, issues] = await Promise.all([
-          listRecentSales(machine.id, sinceIso),
-          listOpenHealthIssues(machine.id),
-        ]);
-        const plan = await fetchDecisionRecommendation(
-          buildDecisionRequest(machine, ownerId, sales),
-          undefined,
-          accessToken,
-        );
-        return { machine, plan, issues };
-      }),
+      .map((machine) => planOneMachine(ownerId, machine, accessToken)),
   );
   return visits.sort((first, second) =>
     first.plan.next_best_visit_date.localeCompare(second.plan.next_best_visit_date),
   );
+}
+
+/**
+ * Loads the live restock plan for one machine the page already has, using its
+ * saved stock as it is now. Used by "Complete refill" to suggest how many of
+ * each item to put in.
+ */
+export async function loadMachinePlan(
+  ownerId: string,
+  machine: MachineWithSlots,
+): Promise<MachineVisit> {
+  return planOneMachine(ownerId, machine, await readAccessToken());
+}
+
+/** Reads one machine's recent sales and open problems, then asks the server for its plan. */
+async function planOneMachine(
+  ownerId: string,
+  machine: MachineWithSlots,
+  accessToken: string | undefined,
+): Promise<MachineVisit> {
+  const [sales, issues] = await Promise.all([
+    listRecentSales(machine.id, historyWindowStartIso()),
+    listOpenHealthIssues(machine.id),
+  ]);
+  const plan = await fetchDecisionRecommendation(
+    buildDecisionRequest(machine, ownerId, sales),
+    undefined,
+    accessToken,
+  );
+  return { machine, plan, issues };
 }
 
 /**

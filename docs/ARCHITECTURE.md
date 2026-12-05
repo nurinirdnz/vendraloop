@@ -8,7 +8,7 @@
 
 **VendraLoop** is a hardware-free, mobile-first, bilingual (**English / Bahasa Melayu**) vending machine management and decision-support SaaS for Malaysian vending machine owners (Team `6bytestech`, UiTM — ILMUcode: Jom Bina Hackathon).
 
-- **Simple Mode (1 Machine — Default):** 30-second phone Visual Slot Grid (`+ / -`, *"Ran empty earlier?"* flag, 1-tap health issue report), Home **Next Visit** card, Auto Shopping & Car-Boot Packing List with **1-Tap Share to WhatsApp** and slow-mover swap tips.
+- **Simple Mode (1 Machine — Default):** 30-second phone Visual Slot Grid (`+ / -`, *"Ran empty earlier?"* flag, 1-tap health issue report, "Change" on each item to fix its name, prices or capacity), **Complete refill** (enter what was left and what was really put in, starting from the restock plan's suggestion; one save records the sale and the refill, then the app asks, never forces, to lower a slot's capacity when it was full with fewer items), Home **Next Visit** card, Auto Shopping & Car-Boot Packing List with **1-Tap Share to WhatsApp** and slow-mover swap tips.
 - **Fleet Mode (2–20+ Machines — Reusable Scale):** Multi-owner Supabase Auth + RLS, real EVA-DTS `.DEX`/CSV audit file upload, Shah Alam interactive Leaflet route map combining refills + early preventive repairs, warehouse scarcity allocation, Tier-1 (`<= RM 350` auto) vs. Tier-2 (1-click owner approval) workflow with immutable audit logs, and live Model Transparency & Insights dashboard.
 
 ### Locked Stack & Exclusions

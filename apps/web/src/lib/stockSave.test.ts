@@ -163,6 +163,32 @@ describe("saveStockUpdate (VEN-20 safe save)", () => {
     ]);
   });
 
+  it("Complete refill records what sold and what was put in for the same slot", async () => {
+    await saveStockUpdate("owner-1", "machine-1", [
+      { slot: slot("a1", 7), countedStock: 4, newStock: 10, emptyEarlier: false },
+    ]);
+
+    expect(fake.calls.map((call) => `${call.op}:${call.table}`)).toEqual([
+      "insert:sales_logs",
+      "insert:restock_logs",
+      "update:slots",
+      "update:machines",
+    ]);
+    expect(fake.calls[0].payload).toEqual([
+      expect.objectContaining({ slot_id: "a1", units_sold: 3, revenue_rm: 13.5 }),
+    ]);
+    expect(fake.calls[1].payload).toEqual([
+      expect.objectContaining({
+        slot_id: "a1",
+        units_added: 6,
+        stock_before: 4,
+        stock_after: 10,
+        restock_cost_rm: 12,
+      }),
+    ]);
+    expect(fake.calls[2].payload).toEqual({ current_stock: 10, empty_earlier_flag: false });
+  });
+
   it("writes nothing to slots if recording the sale fails", async () => {
     fake.failWhen = (call) => call.op === "insert" && call.table === "sales_logs";
 

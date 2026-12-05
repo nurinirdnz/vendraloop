@@ -10,14 +10,20 @@ import {
   SlotFieldset,
   TextField,
   newSlotDraft,
+  suggestNextSlotCode,
   toNewSlotInput,
   validateSlots,
   type SlotDraft,
   type SlotErrors,
 } from "./slotForm";
 
+/** Fewest starter slots in the wizard (slots). */
 const MIN_SLOTS = 3;
-const MAX_SLOTS = 6;
+/**
+ * Most starter slots in the wizard (slots). Enough for the items an owner sells
+ * most, while staying quick on a phone; the rest are added later with "Add item".
+ */
+const MAX_SLOTS = 12;
 
 interface DetailErrors {
   name?: string;
@@ -44,8 +50,9 @@ interface AddMachineWizardProps {
 }
 
 /**
- * Two-step "Add your first machine" wizard: machine details, then 3–6 starter
- * slots with capacity, stock and RM prices. Saves to Supabase `machines` + `slots`.
+ * Two-step "Add your first machine" wizard: machine details, then 3–12 starter
+ * slots with capacity, stock and RM prices. New slots get the next free code
+ * (A4 after A3, 104 after 103). Saves to Supabase `machines` + `slots`.
  */
 export function AddMachineWizard({
   ownerId,
@@ -209,7 +216,12 @@ export function AddMachineWizard({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => setSlots((current) => [...current, newSlot(current.length)])}
+              onClick={() =>
+                setSlots((current) => [
+                  ...current,
+                  newSlotDraft(suggestNextSlotCode(current.map((slot) => slot.selection_code))),
+                ])
+              }
               disabled={slots.length >= MAX_SLOTS}
               className={secondaryButton}
             >
