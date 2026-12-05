@@ -188,6 +188,10 @@ export interface DexIngestResponse {
   detected_faults: DetectedHealthFault[];
   warnings: string[];
   persisted: boolean;
+  /** Slots whose stock was updated when saved; null/absent when no count was applied. */
+  slots_updated?: number | null;
+  /** File slot codes the chosen machine does not have, so they were not updated. */
+  unmatched_slot_codes?: string[];
 }
 
 /** One ordered stop returned by the combined refill + repair route solver. */

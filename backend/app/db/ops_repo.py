@@ -23,6 +23,10 @@ logger = logging.getLogger("vendraloop.ops_repo")
 
 POSTGREST_TIMEOUT_SECONDS: float = 4.0
 
+# Note saved on an older waiting plan when a newer plan replaces it.
+REPLACED_PLAN_NOTE: str = "Replaced by a newer plan"
+REPLACED_PLAN_SUMMARY: str = "Older waiting plan closed because a newer plan replaced it."
+
 DbIssueType = Literal["cooling", "coil_jam", "payment", "power", "other"]
 DbSeverity = Literal["low", "moderate", "high", "critical"]
 
@@ -51,6 +55,20 @@ def _map_fault_severity(severity: str) -> DbSeverity:
     return mapping.get(severity, "moderate")
 
 
+@dataclass(frozen=True)
+class DexSaveResult:
+    """Outcome of saving an audit file to one machine.
+
+    `slots_updated` is None when no stock count could be applied (offline mode, or
+    the machine's slots could not be read), so the page never claims stock was
+    updated when it was not. `unmatched_slot_codes` are file slots the machine lacks.
+    """
+
+    saved: bool
+    slots_updated: Optional[int] = None
+    unmatched_slot_codes: list[str] = field(default_factory=list)
+
+
 @dataclass
 class OpsRepository:
     """Repository for persisting .DEX/.CSV ingestions, route plans, approvals, and audit logs."""
@@ -76,8 +94,12 @@ class OpsRepository:
         owner_id: str,
         machine_id: Optional[str],
         ingest_result: DexIngestResponse,
-    ) -> bool:
-        """Persist parsed audit summary, slot stock updates, and detected health issues."""
+    ) -> DexSaveResult:
+        """Persist parsed audit summary, slot stock updates, and detected health issues.
+
+        Returns how many slots were updated and which file slot codes the machine
+        does not have. The caller must have checked that `machine_id` is the owner's.
+        """
         valid_machine_uuid = machine_id.strip() if (machine_id and is_valid_uuid(machine_id)) else None
 
         upload_row: dict[str, object] = {
@@ -97,7 +119,7 @@ class OpsRepository:
 
         if not self.settings.is_supabase_configured:
             self._memory_uploads.append(upload_row)
-            return True
+            return DexSaveResult(saved=True)
 
         base_url = self.settings.supabase_url.rstrip("/")
         try:
@@ -112,10 +134,12 @@ class OpsRepository:
                         "dex_upload_insert_failed",
                         extra={"extra_fields": {"status_code": upload_resp.status_code}},
                     )
-                    return False
+                    return DexSaveResult(saved=False)
 
+                slots_updated: Optional[int] = None
+                unmatched_slot_codes: list[str] = []
                 if valid_machine_uuid:
-                    await self._sync_machine_slots(
+                    slots_updated, unmatched_slot_codes = await self._sync_machine_slots(
                         client=client,
                         base_url=base_url,
                         owner_id=owner_id,
@@ -150,13 +174,17 @@ class OpsRepository:
                     headers=self._headers(),
                     json=audit_row,
                 )
-            return True
+            return DexSaveResult(
+                saved=True,
+                slots_updated=slots_updated,
+                unmatched_slot_codes=unmatched_slot_codes,
+            )
         except httpx.HTTPError as exc:
             logger.warning(
                 "dex_ingest_persist_network_error",
                 extra={"extra_fields": {"error_type": type(exc).__name__}},
             )
-            return False
+            return DexSaveResult(saved=False)
 
     async def persist_route_plan(
         self,
@@ -165,6 +193,10 @@ class OpsRepository:
         plan_response: RoutePlanResponse,
     ) -> str:
         """Persist generated dispatch plan, approval card, and audit trail entry.
+
+        A newer plan replaces older ones: the owner's earlier waiting (`pending`)
+        approvals are closed first, with an audit line each, so the inbox shows
+        one waiting plan at a time.
 
         Returns:
             The persisted `approval_id` (UUID from Supabase or generated UUID in offline mode).
@@ -186,6 +218,19 @@ class OpsRepository:
             action_type = "routine_restock"
 
         if not self.settings.is_supabase_configured:
+            for record in self._memory_approvals.values():
+                if record.get("owner_id") == owner_id and record.get("status") == "pending":
+                    record["status"] = "rejected"
+                    record["operator_note"] = REPLACED_PLAN_NOTE
+                    self._memory_audit_logs.append(
+                        {
+                            "owner_id": owner_id,
+                            "actor": "system_auto",
+                            "event_type": "approval_replaced",
+                            "summary": REPLACED_PLAN_SUMMARY,
+                            "payload": {"approval_id": record.get("id")},
+                        }
+                    )
             approval_id = str(uuid4())
             self._memory_approvals[approval_id] = {
                 "id": approval_id,
@@ -221,6 +266,9 @@ class OpsRepository:
 
         try:
             async with httpx.AsyncClient(timeout=POSTGREST_TIMEOUT_SECONDS) as client:
+                await self._close_older_pending_plans(
+                    client=client, base_url=base_url, owner_id=owner_id
+                )
                 plan_row = {
                     "id": dispatch_plan_id,
                     "owner_id": owner_id,
@@ -290,6 +338,102 @@ class OpsRepository:
                 extra={"extra_fields": {"error_type": type(exc).__name__}},
             )
             return approval_eval.plan_id
+
+    async def _close_older_pending_plans(
+        self,
+        *,
+        client: httpx.AsyncClient,
+        base_url: str,
+        owner_id: str,
+    ) -> None:
+        """Close the owner's waiting approvals before a newer plan is saved.
+
+        Each one is marked `rejected` with the note "Replaced by a newer plan" (the
+        approvals status check allows only pending/approved/rejected), its dispatch
+        plan is `cancelled`, and one audit line is added per closed approval.
+        Failures are logged and skipped, so saving the new plan still goes ahead.
+        """
+        close_resp = await client.patch(
+            f"{base_url}/rest/v1/approvals?owner_id=eq.{owner_id}&status=eq.pending",
+            headers=self._headers(prefer="return=representation"),
+            json={
+                "status": "rejected",
+                "decided_at": datetime.now(timezone.utc).isoformat(),
+                "operator_note": REPLACED_PLAN_NOTE,
+            },
+        )
+        if close_resp.status_code >= 400:
+            logger.warning(
+                "older_pending_close_failed",
+                extra={"extra_fields": {"status_code": close_resp.status_code}},
+            )
+            return
+        closed = close_resp.json()
+        if not isinstance(closed, list) or not closed:
+            return
+
+        for row in closed:
+            dispatch_plan_id = row.get("dispatch_plan_id")
+            if dispatch_plan_id:
+                await client.patch(
+                    f"{base_url}/rest/v1/dispatch_plans?id=eq.{dispatch_plan_id}&owner_id=eq.{owner_id}",
+                    headers=self._headers(),
+                    json={"status": "cancelled"},
+                )
+        await client.post(
+            f"{base_url}/rest/v1/audit_logs",
+            headers=self._headers(),
+            json=[
+                {
+                    "owner_id": owner_id,
+                    "actor": "system_auto",
+                    "event_type": "approval_replaced",
+                    "summary": REPLACED_PLAN_SUMMARY,
+                    "payload": {"approval_id": row.get("id"), "reason": "replaced_by_newer_plan"},
+                }
+                for row in closed
+            ],
+        )
+
+    async def owns_all_machines(self, *, owner_id: str, machine_ids: list[str]) -> bool:
+        """Return True only when every id is one of this owner's real machines.
+
+        Used before saving a trip, so sample machines (such as the Shah Alam demo
+        `VM-08`) or another owner's machines never reach the approval inbox.
+        Ids that are not UUIDs can never be real machines and fail at once. An
+        empty list, a refused lookup or a network error also returns False (fail
+        closed). Without Supabase (local offline mode) there is no machines table
+        to check, so well-formed UUIDs are accepted.
+        """
+        wanted = {machine_id.strip() for machine_id in machine_ids}
+        if not wanted or not all(is_valid_uuid(machine_id) for machine_id in wanted):
+            return False
+        if not self.settings.is_supabase_configured:
+            return True
+
+        base_url = self.settings.supabase_url.rstrip("/")
+        id_list = ",".join(sorted(wanted))
+        try:
+            async with httpx.AsyncClient(timeout=POSTGREST_TIMEOUT_SECONDS) as client:
+                response = await client.get(
+                    f"{base_url}/rest/v1/machines?select=id&owner_id=eq.{owner_id}&id=in.({id_list})",
+                    headers=self._headers(),
+                )
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "machine_ownership_check_network_error",
+                extra={"extra_fields": {"error_type": type(exc).__name__}},
+            )
+            return False
+        if response.status_code >= 400:
+            logger.warning(
+                "machine_ownership_check_failed",
+                extra={"extra_fields": {"status_code": response.status_code}},
+            )
+            return False
+        rows = response.json()
+        found = {row.get("id") for row in rows if isinstance(row, dict)} if isinstance(rows, list) else set()
+        return wanted <= found
 
     async def decide_approval(
         self,
@@ -408,11 +552,14 @@ class OpsRepository:
         owner_id: str,
         machine_id: str,
         ingest_result: DexIngestResponse,
-    ) -> None:
+    ) -> tuple[Optional[int], list[str]]:
         """Update existing `slots.current_stock` rows safely within [0, capacity].
 
         When at least one slot count is applied, `machines.stock_checked_at` is set
         to now, because the audit file is a fresh count of the machine's stock.
+
+        Returns (slots updated, file slot codes the machine does not have); the
+        count is None when the machine's slots could not be read.
         """
         slots_resp = await client.get(
             f"{base_url}/rest/v1/slots?select=id,selection_code,sku_code,capacity"
@@ -420,7 +567,7 @@ class OpsRepository:
             headers=self._headers(),
         )
         if slots_resp.status_code >= 400:
-            return
+            return None, []
 
         existing_slots = slots_resp.json()
         by_selection = {
@@ -428,11 +575,14 @@ class OpsRepository:
         }
 
         applied_count = 0
+        unmatched: list[str] = []
         for parsed in ingest_result.parsed_slots:
-            if parsed.estimated_stock is None:
-                continue
             existing = by_selection.get(parsed.selection_code.upper())
             if not existing:
+                if parsed.selection_code not in unmatched:
+                    unmatched.append(parsed.selection_code)
+                continue
+            if parsed.estimated_stock is None:
                 continue
             capacity = int(existing.get("capacity", 20))
             bounded_stock = max(0, min(parsed.estimated_stock, capacity))
@@ -452,6 +602,7 @@ class OpsRepository:
                 headers=self._headers(),
                 json={"stock_checked_at": datetime.now(timezone.utc).isoformat()},
             )
+        return applied_count, unmatched
 
     async def _insert_health_issues(
         self,

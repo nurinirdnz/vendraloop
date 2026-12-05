@@ -121,7 +121,7 @@ describe("VEN-17 demo route", () => {
     const user = userEvent.setup();
     renderFleet();
 
-    const toggle = screen.getByRole("checkbox", { name: /20-machine shah alam/i });
+    const toggle = await screen.findByRole("checkbox", { name: /20-machine shah alam/i });
     expect(toggle).toHaveAttribute("data-sample", "true");
     expect(fetch).not.toHaveBeenCalled();
     await user.click(toggle);
@@ -166,7 +166,7 @@ describe("VEN-17 demo route", () => {
       .mockResolvedValueOnce(Response.json(ROUTE));
     const user = userEvent.setup();
     renderFleet();
-    await user.click(screen.getByRole("checkbox", { name: /20-machine shah alam/i }));
+    await user.click(await screen.findByRole("checkbox", { name: /20-machine shah alam/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/route planner is not available yet/i);
     await user.click(screen.getByRole("button", { name: "Try again" }));
@@ -318,7 +318,7 @@ describe("VEN-23 machine audits", () => {
     renderFleet();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Show me an example (half stock)" }));
+    await user.click(await screen.findByRole("button", { name: "Show me an example (half stock)" }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const requestBody = JSON.parse(String(fetch.mock.calls[0][1]?.body)) as {

@@ -150,6 +150,26 @@ export function ingestDexFile(
   });
 }
 
+/**
+ * Saves an audit file to one of the signed-in owner's machines. The server checks
+ * the machine is the owner's, updates matching slot stock, records machine
+ * problems, and replies with how many slots were updated.
+ */
+export function saveDexFileToMachine(
+  filename: string,
+  rawContent: string,
+  machineId: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<DexIngestResponse> {
+  return apiRequest<DexIngestResponse>("/api/v1/ops/ingest/dex", {
+    method: "POST",
+    body: { filename, raw_content: rawContent, machine_id: machineId, persist: true },
+    accessToken,
+    signal,
+  });
+}
+
 /** Sends an explicit owner decision to the server, which persists it and appends the audit entry. */
 export function submitApprovalDecision(
   payload: ApprovalDecisionRequest,

@@ -30,9 +30,9 @@ async function readOptionalAccessToken(): Promise<string | undefined> {
 
 /**
  * Requests a combined refill + repair route plan from `/api/v1/ops/routes/plan`.
- * Attaches the owner's Supabase Bearer token when signed in so Tier-2 plans
- * persist into `approvals` and appear in the Approval Inbox; guests still get a
- * read-only route preview without persistence.
+ * This is always a preview of the 20 sample machines: nothing is saved, so
+ * sample trips never reach an owner's real Approval Inbox (the server also
+ * refuses to save trips for machines the owner does not own).
  */
 export async function requestDemoRoute(
   stockPercent: number,

@@ -5,9 +5,11 @@ import { LoadingState } from "../../components/LoadingState";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { ApiClientError, submitApprovalDecision } from "../../lib/api";
+import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
 import type { ApprovalDecisionResponse } from "../../types/api";
 import { AuditTrailTable } from "./AuditTrailTable";
+import { TripBreakdown } from "./TripBreakdown";
 import { fetchApprovalInbox, type ApprovalInboxData } from "./approvalData";
 
 type Decision = ApprovalDecisionResponse["status"];
@@ -19,10 +21,22 @@ type DecisionResult = { ownerId: string } & (
   | { status: "error"; reason: "session" | "unavailable" | "failed" }
 );
 
+/**
+ * Plans up to this cost are approved by themselves (RM). Mirrors the server's
+ * default `tier1_approval_limit_rm` in `backend/app/core/config.py`; used only
+ * to explain the inbox in words, never to decide anything.
+ */
+export const AUTO_APPROVAL_LIMIT_RM = 350;
+
 const ACTION_CLASS =
   "min-h-11 rounded-md border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
 
-/** Shows owner-scoped approvals and requests a server-side decision for the selected record. */
+/**
+ * Shows owner-scoped approvals and requests a server-side decision for the selected record.
+ * Explains in plain words why plans wait here and what each button does (neither
+ * buys anything), and gives a next step after both Approve and Reject. Each
+ * waiting trip shows where its price comes from and which machines it visits.
+ */
 export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
   const client = getSupabaseClient();
   const { language, t } = useLanguage();
@@ -134,6 +148,9 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
     <div id="approval-inbox" className="scroll-mt-24">
       <Card className="space-y-4">
         <h2 className="text-lg font-bold tracking-tight">{copy.title}</h2>
+        <p className="max-w-prose text-sm leading-relaxed text-muted">
+          {formatText(copy.intro, { limit: money.format(AUTO_APPROVAL_LIMIT_RM) })}
+        </p>
         {!client && <p className="text-sm text-muted">{copy.unconfigured}</p>}
         {client && ownerId === null && (
           <p className="text-sm text-muted">
@@ -159,6 +176,25 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
               {outcome.response.status === "approved" ? copy.approved : copy.rejected}
               {!outcome.response.audit_logged && ` ${copy.auditUnconfirmed}`}
             </p>
+            {outcome.response.status === "rejected" && (
+              <div className="space-y-2 pt-1">
+                <p className="max-w-prose leading-relaxed text-muted">{copy.rejectedNextStep}</p>
+                <div className="flex flex-wrap gap-3">
+                  <a
+                    href="/machines"
+                    className="font-semibold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {copy.openMachines}
+                  </a>
+                  <a
+                    href="/shopping"
+                    className="font-semibold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {copy.openRestock}
+                  </a>
+                </div>
+              </div>
+            )}
             {outcome.response.status === "approved" && (
               <div className="space-y-2 pt-1">
                 <p className="max-w-prose leading-relaxed text-muted">{copy.approvedNextStep}</p>
@@ -209,6 +245,7 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                         <p className="font-semibold tabular-nums">{money.format(approval.estimated_cost_rm)}</p>
                         <time className="text-muted" dateTime={approval.created_at}>{date.format(new Date(approval.created_at))}</time>
                       </div>
+                      <TripBreakdown trip={approval.trip} totalRm={approval.estimated_cost_rm} approvalId={approval.id} />
                       {approval.matched_rules.length > 0 && (
                         <div className="space-y-1 text-sm">
                           <p className="font-medium">{copy.matchedRules}</p>
@@ -224,6 +261,7 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                           type="button"
                           className={`${ACTION_CLASS} cursor-pointer border-primary bg-primary text-white hover:bg-primary-hover`}
                           disabled={submitting}
+                          aria-describedby={`${approval.id}-approve-help`}
                           onClick={() => void decide(approval.id, "approved")}
                         >
                           {copy.approve}
@@ -232,11 +270,16 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                           type="button"
                           className={`${ACTION_CLASS} cursor-pointer border-border text-ink hover:bg-canvas`}
                           disabled={submitting}
+                          aria-describedby={`${approval.id}-reject-help`}
                           onClick={() => void decide(approval.id, "rejected")}
                         >
                           {copy.reject}
                         </button>
                       </div>
+                      <ul className="max-w-prose space-y-1 text-xs leading-relaxed text-muted">
+                        <li id={`${approval.id}-approve-help`}>{copy.approveHelp}</li>
+                        <li id={`${approval.id}-reject-help`}>{copy.rejectHelp}</li>
+                      </ul>
                     </li>
                   ))}
                 </ul>

@@ -4,10 +4,12 @@ import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
 import { StatusBadge } from "../../components/StatusBadge";
+import { useAuth } from "../auth/useAuth";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { ApiClientError, ingestDexFile } from "../../lib/api";
 import type { DexIngestResponse } from "../../types/api";
 import { AuditDetails } from "./AuditDetails";
+import { SaveAuditToMachine } from "./SaveAuditToMachine";
 import { isSampleAudit, SAMPLE_AUDITS, type SampleAudit } from "./sampleAudits";
 
 const MAX_FILE_BYTES = 500_000;
@@ -18,7 +20,7 @@ type UploadProblem = "oneFile" | "invalidName" | "tooLarge" | "invalidFile" | "u
 type UploadState =
   | { status: "idle" | "loading" }
   | { status: "error"; problem: UploadProblem | ApiClientError }
-  | { status: "success"; report: DexIngestResponse; sample: boolean };
+  | { status: "success"; report: DexIngestResponse; sample: boolean; filename: string; content: string; uploadId: number };
 
 interface DexUploaderProps {
   onParsed: (report: DexIngestResponse, sample: boolean) => void;
@@ -41,9 +43,16 @@ function readAuditFile(file: File): Promise<string> {
   });
 }
 
-/** Uploads one audit at a time and publishes parsed report data after API confirmation. */
+/**
+ * Uploads one audit at a time and publishes parsed report data after API confirmation.
+ * The first upload is only a preview. A signed-in owner can then save their own
+ * file to one of their machines; sample files always stay preview only, and the
+ * sample buttons are shown to guests only.
+ */
 export function DexUploader({ onParsed }: DexUploaderProps) {
   const { language, t } = useLanguage();
+  const { isConfigured, user } = useAuth();
+  const uploadCount = useRef(0);
   const dex = t.dex;
   const inputId = useId();
   const [state, setState] = useState<UploadState>({ status: "idle" });
@@ -83,7 +92,8 @@ export function DexUploader({ onParsed }: DexUploaderProps) {
       const sample = !sourceIsFile || isSampleAudit(content);
       const report = await ingestDexFile(filename, content, request.signal);
       if (request.signal.aborted) return;
-      setState({ status: "success", report, sample });
+      uploadCount.current += 1;
+      setState({ status: "success", report, sample, filename, content, uploadId: uploadCount.current });
       onParsed(report, sample);
     } catch (error) {
       if (request.signal.aborted) return;
@@ -159,23 +169,25 @@ export function DexUploader({ onParsed }: DexUploaderProps) {
           <p id={`${inputId}-help`} className="text-sm text-muted">{dex.dropHelp}</p>
         </div>
       </div>
-      <div className="space-y-2" data-sample="true">
-        <p className="text-sm font-semibold">{dex.samples}</p>
-        <div className="flex flex-wrap gap-2">
-          {SAMPLE_AUDITS.map((sample) => (
-            <button
-              key={sample.filename}
-              type="button"
-              className="min-h-11 max-w-full cursor-pointer rounded-md border border-border px-3 py-2 text-left text-sm font-medium text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
-              data-sample="true"
-              disabled={loading}
-              onClick={() => void upload(sample)}
-            >
-              {dex[sample.label]}
-            </button>
-          ))}
+      {!user && (
+        <div className="space-y-2" data-sample="true">
+          <p className="text-sm font-semibold">{dex.samples}</p>
+          <div className="flex flex-wrap gap-2">
+            {SAMPLE_AUDITS.map((sample) => (
+              <button
+                key={sample.filename}
+                type="button"
+                className="min-h-11 max-w-full cursor-pointer rounded-md border border-border px-3 py-2 text-left text-sm font-medium text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+                data-sample="true"
+                disabled={loading}
+                onClick={() => void upload(sample)}
+              >
+                {dex[sample.label]}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       {loading && <LoadingState message={dex.loading} />}
       {state.status === "error" && (
         <ErrorBanner message={state.problem instanceof ApiClientError
@@ -194,6 +206,16 @@ export function DexUploader({ onParsed }: DexUploaderProps) {
             <StatusBadge tone="neutral" label={state.sample ? dex.samples : dex.preview} />
           </div>
           <AuditDetails report={state.report} />
+          {state.sample && <p className="text-sm text-muted">{dex.sampleNotSaved}</p>}
+          {!state.sample && isConfigured && !user && <p className="text-sm text-muted">{dex.guestSave}</p>}
+          {!state.sample && user && (
+            <SaveAuditToMachine
+              key={state.uploadId}
+              filename={state.filename}
+              content={state.content}
+              report={state.report}
+            />
+          )}
         </div>
       )}
     </Card>

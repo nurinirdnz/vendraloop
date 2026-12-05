@@ -69,6 +69,9 @@ export interface MachineWithSlots {
   created_at: string;
   /** When the stock was last checked (saved, confirmed or read from an audit file), ISO time. */
   stock_checked_at: string;
+  /** Map pin set by the owner (degrees); null until the owner pins the machine. */
+  lat?: number | null;
+  lng?: number | null;
   slots: SlotRow[];
 }
 
@@ -85,6 +88,9 @@ export interface NewSlotInput {
 export interface NewMachineInput {
   name: string;
   location_name: string;
+  /** Optional map pin (degrees). Leave out when the owner skipped pinning. */
+  lat?: number | null;
+  lng?: number | null;
   slots: NewSlotInput[];
 }
 
@@ -133,7 +139,7 @@ export async function listOwnerMachines(): Promise<MachineWithSlots[]> {
   const { data, error } = await client
     .from("machines")
     .select(
-      "id, machine_code, name, location_name, district, status, created_at, stock_checked_at, " +
+      "id, machine_code, name, location_name, district, status, created_at, stock_checked_at, lat, lng, " +
         "slots(id, machine_id, selection_code, sku_code, product_name, category, capacity, " +
         "current_stock, wholesale_cost_rm, retail_price_rm, empty_earlier_flag)",
     )
@@ -146,6 +152,8 @@ export async function listOwnerMachines(): Promise<MachineWithSlots[]> {
 
   return (data ?? []).map((machine) => ({
     ...machine,
+    lat: machine.lat === null || machine.lat === undefined ? null : Number(machine.lat),
+    lng: machine.lng === null || machine.lng === undefined ? null : Number(machine.lng),
     slots: [...(machine.slots ?? [])]
       .map((slot) => ({
         ...slot,
@@ -181,6 +189,8 @@ export async function createMachineWithSlots(
         machine_code: machineCode,
         name: input.name.trim(),
         location_name: input.location_name.trim(),
+        lat: input.lat ?? null,
+        lng: input.lng ?? null,
       })
       .select("id")
       .single<{ id: string }>();
@@ -216,6 +226,18 @@ export async function createMachineWithSlots(
   }
 
   return machineId;
+}
+
+/**
+ * Saves (or moves) the map pin of one of the owner's machines. RLS only allows
+ * the owner's own row; the database also checks the latitude/longitude range.
+ */
+export async function setMachineLocation(machineId: string, lat: number, lng: number): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.from("machines").update({ lat, lng }).eq("id", machineId);
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 /** Thrown when a new slot reuses a slot code the machine already has. */
