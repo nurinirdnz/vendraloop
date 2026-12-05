@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   BarChart3,
+  Bell,
   Box,
   Home,
   Languages,
@@ -11,11 +12,15 @@ import {
   ShoppingBasket,
   type LucideIcon,
 } from "lucide-react";
+import { AppLogo } from "./AppLogo";
 import { DemoAccountNotice } from "../features/auth/DemoAccountNotice";
+import { NotificationBell } from "../features/notifications/NotificationBell";
+import { NotificationsProvider, useNotifications } from "../features/notifications/NotificationsContext";
 import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
 import { wakeServer } from "../lib/api";
 import { cn } from "../lib/cn";
+import { formatText } from "../lib/format";
 import { useRevealOnRoute } from "../lib/useReveal";
 
 const FOCUS_RING =
@@ -23,10 +28,11 @@ const FOCUS_RING =
 
 /**
  * Responsive app shell, mobile first:
- * - Phones: compact header (logo, Sign in, language, Settings gear) and a
+ * - Phones: compact header (logo, Sign in or alerts bell, language, Settings gear) and a
  *   5-tab bottom bar with a pill on the active tab, padded for the phone's home bar.
  * - Desktop (lg+): full-width header (logo at the far left, buttons at the far
- *   right), a full-height menu rail fixed to the left edge with all 6 pages,
+ *   right), a full-height menu rail fixed to the left edge with all 6 pages
+ *   (plus Alerts for signed-in owners),
  *   and the page content centred in the remaining space (capped for reading).
  */
 export function AppLayout() {
@@ -60,15 +66,13 @@ export function AppLayout() {
   const switchLabel = language === "en" ? t.language.switchToMs : t.language.switchToEn;
 
   return (
+    <NotificationsProvider>
     <div className="min-h-screen text-ink">
       {/* Frosted glass bars (see `.glass` in index.css): the galaxy background shows through, blurred. */}
       <header className="glass sticky top-0 z-20 border-b border-black/5">
         <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" className={cn("flex min-w-0 items-center gap-2.5 rounded-md", FOCUS_RING)}>
-            {/* Logo tile in the brand berry colour. */}
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary shadow-[0_4px_12px_-4px_rgb(142_42_107/0.5)]">
-              <Box className="h-5 w-5 text-white" aria-hidden="true" />
-            </span>
+            <AppLogo />
             <span className="min-w-0">
               <span className="block truncate font-display text-base font-bold leading-tight tracking-tight text-ink">
                 {t.appName}
@@ -91,6 +95,8 @@ export function AppLayout() {
                 <span className="sr-only sm:not-sr-only">{t.nav.signIn}</span>
               </Link>
             )}
+            {/* Signed-in owners: alerts bell with the unread count (updates live). */}
+            {user && <NotificationBell />}
             <button
               type="button"
               onClick={() => setLanguage(nextLanguage)}
@@ -138,6 +144,11 @@ export function AppLayout() {
                 <SideNavLink {...item} />
               </li>
             ))}
+            {user && (
+              <li>
+                <AlertsSideNavLink />
+              </li>
+            )}
           </ul>
           <div className="mt-auto border-t border-border pt-3">
             <SideNavLink {...settingsItem} />
@@ -195,6 +206,7 @@ export function AppLayout() {
         </ul>
       </nav>
     </div>
+    </NotificationsProvider>
   );
 }
 
@@ -204,6 +216,20 @@ interface SideNavLinkProps {
   icon: LucideIcon;
   /** Match the path exactly (used for Home, so it is not active on every page). */
   end: boolean;
+  /** Short words shown at the end of the row, e.g. "3 new". */
+  badge?: string;
+}
+
+/**
+ * Desktop menu row for the Alerts page, with the live unread count in words
+ * ("3 new"), so the count never relies on colour alone. Phones reach Alerts
+ * through the header bell, so the bottom bar keeps its 5 tabs.
+ */
+function AlertsSideNavLink() {
+  const { t } = useLanguage();
+  const { unreadCount } = useNotifications();
+  const badge = unreadCount ? formatText(t.nav.alertsNew, { count: unreadCount }) : undefined;
+  return <SideNavLink to="/notifications" label={t.nav.alerts} icon={Bell} end={false} badge={badge} />;
 }
 
 /**
@@ -211,7 +237,7 @@ interface SideNavLinkProps {
  * small key tile that turns solid cobalt on the active page, with the label in
  * bold. The active state is also announced via `aria-current="page"`.
  */
-function SideNavLink({ to, label, icon: Icon, end }: SideNavLinkProps) {
+function SideNavLink({ to, label, icon: Icon, end, badge }: SideNavLinkProps) {
   return (
     <NavLink
       to={to}
@@ -237,6 +263,11 @@ function SideNavLink({ to, label, icon: Icon, end }: SideNavLinkProps) {
             <Icon className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="min-w-0 truncate">{label}</span>
+          {badge && (
+            <span className="ml-auto shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
+              {badge}
+            </span>
+          )}
         </>
       )}
     </NavLink>

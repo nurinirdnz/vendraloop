@@ -7,6 +7,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { ApiClientError, submitApprovalDecision } from "../../lib/api";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
+import { useScrollToHash } from "../../lib/useScrollToHash";
 import type { ApprovalDecisionResponse } from "../../types/api";
 import { AuditTrailTable } from "./AuditTrailTable";
 import { TripBreakdown } from "./TripBreakdown";
@@ -46,6 +47,8 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
   const [result, setResult] = useState<LoadResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [decisionResult, setDecisionResult] = useState<DecisionResult | null>(null);
+  // Opened from a "Waiting for your OK" alert (/fleet#approval-inbox): scroll here once loaded.
+  useScrollToHash("approval-inbox", result !== null);
   const activeDecision = useRef<AbortController | null>(null);
 
   useEffect(() => {

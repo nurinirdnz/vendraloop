@@ -1,0 +1,14 @@
+{
+  "name": "VendraLoop",
+  "short_name": "VendraLoop",
+  "description": "Run your vending machines: when to visit, what to restock and which machine needs attention.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F7F7FB",
+  "theme_color": "#F7F7FB",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

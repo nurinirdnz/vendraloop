@@ -57,10 +57,12 @@ flowchart LR
 
 ## 5. Database Schema & Row-Level Security (`supabase/migrations/`)
 
-All 12 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
+All 15 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints, `TIMESTAMPTZ`, and strict `auth.uid() = owner_id` RLS (`202612010002_rls_policies.sql`):
 `machines`, `slots` (`selection_code TEXT` supporting both `A1` and `101`), `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs` (append-only), `dex_uploads`, `prediction_logs` (`machine_id UUID REFERENCES machines(id)`), and `owner_settings` (one row per owner: Restock budget in RM and repair person contact; `202612050001_owner_settings.sql`, `202612050002_owner_repair_contact.sql`). `machines.stock_checked_at` (`202612050003_machine_stock_checked_at.sql`) records when the stock was last checked, so the app can warn when the numbers are 3 or more days old.
 
 **Customer reports from the QR sticker (`202612050005_customer_reports.sql`):** each machine has a random `report_token` (32 hex characters, owner-only under RLS) printed as a QR code that opens the public page `/report/<token>`, which never shows the machine id. Customers are not signed in and never touch the tables: they can only call two `SECURITY DEFINER` functions, `get_report_machine` (machine name and place for the form) and `submit_customer_report` (checks the token, category, note length, phone format and consent, and allows at most 10 reports per machine per hour, then inserts one row). `customer_reports` (12th table) is owner-read-only except `status` (`pending` / `seen` / `resolved`) and `health_issue_id`; marking a report `resolved` wipes the optional customer phone number. Owners call `renew_report_token` ("Make a new QR", the old sticker stops working) and `turn_customer_report_into_issue` (one step: creates an open `health_issues` row, links it and marks the report seen). Customer reports stay separate from `health_issues` because they are unconfirmed until the owner checks the machine.
+
+**Notifications (`202612050006_notifications.sql`, tables 13 to 15):** one engine for every owner alert. Database triggers create a `notifications` row in the same transaction as the event: a slot going Healthy to Low (same 30% rule as the app) or reaching 0, a customer QR report, a repair problem found by the backend (not one the owner typed in), and an approval waiting with status `pending`. An open row per `dedup_key` blocks duplicates, so repeated stock checks and retried saves add nothing; refilling, finishing a report or deciding an approval marks the row resolved (reading it never does). Owners can read, mark read and remove their own rows, never create them. `notification_preferences` holds phone alert settings (kinds, quiet hours in Malaysia time, language); `push_subscriptions` holds each browser, saved through `save_push_subscription`. Supabase Realtime streams the owner's own rows to the header bell. Phone alerts are queued in the same row (`push_status`) and sent by the backend (`POST /api/v1/notifications/push/dispatch`). Setup: [NOTIFICATIONS.md](NOTIFICATIONS.md).
 
 ---
 
@@ -88,6 +90,7 @@ All 12 tables live in `public` with `UUID` PKs, FK cascades, `CHECK` constraints
 | `POST /api/v1/ops/ingest/dex` | Nurisha | Parses EVA-DTS `.DEX`/CSV (`<= 500 KB`), runs rule-based `health_rules.py`, optionally persists `dex_uploads`/faults. |
 | `POST /api/v1/ops/routes/plan` | Nurisha | Pure-Python Haversine + Nearest-Neighbor + 2-Opt + Detour-Bundling + Scarcity allocation solver. |
 | `GET /api/v1/ops/benchmark` | Nurisha | Simulated 4-way Shah Alam fleet benchmark (`provenance: simulated_shah_alam_benchmark`). |
+| `POST /api/v1/notifications/push/dispatch` | Nurin | Sends due phone alerts (Web Push, VAPID) from the database queue; needs the `X-Dispatch-Secret` header; called every minute by a scheduler. |
 
 ---
 

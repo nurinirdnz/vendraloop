@@ -8,7 +8,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import decision, health, ops
+from app.api.routes import decision, health, notifications, ops
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import RequestContextMiddleware, configure_logging
@@ -75,6 +75,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(health.router, prefix=prefix)
     app.include_router(decision.router, prefix=prefix)
     app.include_router(ops.router, prefix=prefix)
+    app.include_router(notifications.router, prefix=prefix)
 
     return app
 

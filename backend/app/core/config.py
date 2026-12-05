@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_service_role_key: str = ""
 
+    # Phone (Web Push) alerts. The private key and secret stay on the server;
+    # the matching public key goes to the web app as VITE_VAPID_PUBLIC_KEY.
+    vapid_private_key: str = ""
+    vapid_subject: str = ""  # contact for push services, e.g. "mailto:team@example.com"
+    push_dispatch_secret: str = ""  # sent by the scheduler in the X-Dispatch-Secret header
+
     # Decision engine settings with explicit units and business bounds.
     model_artifacts_dir: str = "../ml/artifacts"
     model_version: str = "v0.1-cold-start"
@@ -66,6 +72,16 @@ class Settings(BaseSettings):
     def is_supabase_configured(self) -> bool:
         """Return True when both Supabase URL and service-role key are provided."""
         return bool(self.supabase_url.strip() and self.supabase_service_role_key.strip())
+
+    @property
+    def is_push_configured(self) -> bool:
+        """Return True when phone alerts can be sent (Supabase, VAPID key and secret all set)."""
+        return bool(
+            self.is_supabase_configured
+            and self.vapid_private_key.strip()
+            and self.vapid_subject.strip()
+            and self.push_dispatch_secret.strip()
+        )
 
     @property
     def resolved_artifacts_path(self) -> Path:

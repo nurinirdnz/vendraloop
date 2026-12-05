@@ -24,7 +24,8 @@ def test_every_table_in_every_migration_has_row_level_security() -> None:
 
     assert "owner_settings" in tables
     assert "customer_reports" in tables
-    assert len(tables) == 12
+    assert "notifications" in tables
+    assert len(tables) == 15
     for table in tables:
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;" in all_sql, table
 

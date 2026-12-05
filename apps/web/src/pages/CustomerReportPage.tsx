@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import {
   Ban,
-  Box,
   CalendarX,
   CheckCircle2,
   CircleHelp,
@@ -13,6 +12,7 @@ import {
   Send,
   type LucideIcon,
 } from "lucide-react";
+import { AppLogo } from "../components/AppLogo";
 import { Card } from "../components/Card";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
@@ -175,9 +175,7 @@ function PublicHeader() {
     <header className="glass sticky top-0 z-20 border-b border-black/5">
       <div className="mx-auto flex h-16 max-w-xl items-center justify-between gap-3 px-4">
         <span className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary">
-            <Box className="h-5 w-5 text-white" aria-hidden="true" />
-          </span>
+          <AppLogo />
           <span className="font-display text-base font-bold tracking-tight">{t.appName}</span>
         </span>
         <button

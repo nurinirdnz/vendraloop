@@ -27,3 +27,10 @@ services:
         value: v1.0-lgbm-quantile-kaggle
       - key: TIER1_APPROVAL_LIMIT_RM
         value: "350.0"
+      # Phone alerts (see docs/NOTIFICATIONS.md). Secrets: set in the Render Dashboard.
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: PUSH_DISPATCH_SECRET
+        sync: false

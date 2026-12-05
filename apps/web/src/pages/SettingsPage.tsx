@@ -1,12 +1,14 @@
 import { Card } from "../components/Card";
 import { StatusBadge } from "../components/StatusBadge";
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
+import { NotificationSettings } from "../features/notifications/NotificationSettings";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
 import { useLanguage } from "../i18n/LanguageContext";
 import { getFrontendEnv } from "../lib/env";
 
 /**
- * Settings: display language, connection details, the server status check,
+ * Settings: display language, alerts (phone alerts, quiet hours; signed in
+ * only), connection details, the server status check,
  * and last the owner account (email and Sign out). Account and technical
  * details were moved here from Home so owners only see them when they look.
  */
@@ -60,6 +62,10 @@ export function SettingsPage() {
           </button>
         </div>
       </Card>
+        </div>
+
+        <div data-reveal="">
+          <NotificationSettings />
         </div>
 
         <div data-reveal="">

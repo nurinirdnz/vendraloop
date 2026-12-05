@@ -419,7 +419,7 @@ describe("QR sticker for customers (owner)", () => {
       name: "QR code that opens the problem report form for UiTM Library",
     });
     expect(qr.querySelector("path")?.getAttribute("d")).toMatch(/^M\d+ \d+h1v1h-1z/);
-    expect(screen.getByText(`${window.location.origin}/report/${TOKEN}`)).toBeInTheDocument();
+    expect(screen.getByText(`https://vendraloop.vercel.app/report/${TOKEN}`)).toBeInTheDocument();
     expect(screen.getByText("Problem with this machine?")).toBeInTheDocument();
     expect(screen.getByText("Ada masalah dengan mesin ini?")).toBeInTheDocument();
     expect(screen.getByText("UiTM Library · VM-01")).toBeInTheDocument();
@@ -464,7 +464,7 @@ describe("QR sticker for customers (owner)", () => {
     await user.click(screen.getByRole("button", { name: "Make new QR" }));
     expect(mocks.rpc).toHaveBeenCalledWith("renew_report_token", { p_machine_id: MACHINE_ID });
     expect(await screen.findByText("New QR ready. Print it and replace the old sticker.")).toBeInTheDocument();
-    expect(screen.getByText(`${window.location.origin}/report/${NEW_TOKEN}`)).toBeInTheDocument();
+    expect(screen.getByText(`https://vendraloop.vercel.app/report/${NEW_TOKEN}`)).toBeInTheDocument();
   });
 
   it("hides Make a new QR in the shared demo account, so the printed sample keeps working", async () => {
