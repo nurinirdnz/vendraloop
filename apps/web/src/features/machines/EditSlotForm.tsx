@@ -12,6 +12,7 @@ import {
   type SlotDraft,
   type SlotFieldErrors,
 } from "./slotForm";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 interface EditSlotFormProps {
   slot: SlotRow;
@@ -63,6 +64,7 @@ export function EditSlotForm({ slot, panelId, onClose, onSaved, onRemoved }: Edi
 
   const handleSave = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
+    if (isDemo) return;
     const fieldErrors = check(draft);
     setErrors(fieldErrors);
     setSaveError("");
@@ -116,9 +118,13 @@ export function EditSlotForm({ slot, panelId, onClose, onSaved, onRemoved }: Edi
           mode="edit"
         />
         <div className="flex flex-wrap gap-3">
+          {isDemo ? (
+            <DemoViewOnlyNote />
+          ) : (
           <button type="submit" disabled={isSaving} className={PRIMARY_BUTTON}>
             {isSaving ? copy.saving : copy.save}
           </button>
+          )}
           <button type="button" onClick={onClose} disabled={isSaving} className={SECONDARY_BUTTON}>
             {copy.cancel}
           </button>

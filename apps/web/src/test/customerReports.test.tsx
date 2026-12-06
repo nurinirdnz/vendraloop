@@ -303,7 +303,7 @@ describe("Customer reports on the machine card (owner)", () => {
     answerOwnerQueries(REPORTS);
     renderProblems();
 
-    expect(await screen.findByRole("heading", { name: "Customer reports" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "From customers" })).toBeInTheDocument();
     expect(screen.getByText("Item stuck")).toBeInTheDocument();
     expect(screen.getByText("New")).toBeInTheDocument();
     expect(screen.getByText("“B2 stuck after paying”")).toBeInTheDocument();
@@ -317,13 +317,15 @@ describe("Customer reports on the machine card (owner)", () => {
     ).toHaveAttribute("href", "https://wa.me/60123456789");
   });
 
-  it("marks a report seen", async () => {
+  it("puts new customer reports first, with one main action and a quiet second choice", async () => {
     answerOwnerQueries(REPORTS);
-    const user = userEvent.setup();
     renderProblems();
 
-    await user.click(await screen.findByRole("button", { name: "Mark the Item stuck report as seen" }));
-    expect(await screen.findByText("Seen")).toBeInTheDocument();
+    const fromCustomers = await screen.findByRole("heading", { name: "From customers" });
+    const toFix = screen.getByRole("heading", { name: "To fix on your next visit" });
+    expect(fromCustomers.compareDocumentPosition(toFix) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add the Item stuck report to the repair list" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "The Item stuck report is not a problem" })).toHaveTextContent("Not a problem");
     expect(screen.queryByRole("button", { name: /as seen/ })).not.toBeInTheDocument();
   });
 
@@ -354,19 +356,23 @@ describe("Customer reports on the machine card (owner)", () => {
     expect(screen.getByText("Seen")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /to the repair list/ })).not.toBeInTheDocument();
 
-    const openProblems = screen.getByRole("heading", { name: "Open problems" }).parentElement as HTMLElement;
-    expect(within(openProblems).getByText("Jammed slot")).toBeInTheDocument();
-    // The 1-tap "Jammed slot" button now shows it is already reported.
-    expect(screen.getByRole("button", { name: /Jammed slot/, pressed: true })).toBeDisabled();
+    const toFix = screen.getByRole("heading", { name: "To fix on your next visit" }).parentElement as HTMLElement;
+    expect(within(toFix).getByText("Jammed slot")).toBeInTheDocument();
+    expect(within(toFix).getByText(/^From a customer · /)).toBeInTheDocument();
+    // Already on the list, so "Jammed slot" is no longer offered as a new report.
+    expect(screen.queryByRole("button", { name: "Jammed slot" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Warm fridge" })).toBeInTheDocument();
+    // The report stays, on the repair list now, and can be closed.
+    expect(screen.getByRole("button", { name: "Close the Item stuck report" })).toBeInTheDocument();
   });
 
-  it("marks a report done: it disappears and the customer's number is deleted", async () => {
+  it("marks a report as not a problem: it disappears and the customer's number is deleted", async () => {
     answerOwnerQueries(REPORTS);
     const user = userEvent.setup();
     renderProblems();
 
-    await user.click(await screen.findByRole("button", { name: "Mark the Item stuck report as done" }));
-    expect(await screen.findByText("Report marked done. The customer's number was deleted.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "The Item stuck report is not a problem" }));
+    expect(await screen.findByText("Report closed. The customer's number was deleted.")).toBeInTheDocument();
     expect(screen.queryByText("“B2 stuck after paying”")).not.toBeInTheDocument();
     expect(screen.getByText("No new customer reports.")).toBeInTheDocument();
   });
@@ -384,13 +390,30 @@ describe("Customer reports on the machine card (owner)", () => {
     expect(screen.getByText("“B2 stuck after paying”")).toBeInTheDocument();
   });
 
+  it("tucks new reports under 'Report another problem' and says when every type is on the list", async () => {
+    answerOwnerQueries([]);
+    mocks.listOpenHealthIssues.mockResolvedValue(
+      (["cooling", "coil_jam", "payment"] as const).map((type, index) => ({
+        id: `issue-${index}`, machine_id: MACHINE_ID, issue_type: type, severity: "moderate", status: "open",
+        description: "Owner 1-tap report", reported_at: "2026-12-05T09:00:00.000Z",
+      })),
+    );
+    renderProblems();
+
+    const summary = await screen.findByText("Report another problem");
+    const details = summary.closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("Every problem type here is already on your list.")).toBeInTheDocument();
+    expect(screen.getAllByText(/^You reported · /)).toHaveLength(3);
+  });
+
   it("stays out of the way when there are no customer reports", async () => {
     answerOwnerQueries([]);
     renderProblems();
 
     expect(await screen.findByText("No open problems.")).toBeInTheDocument();
     await waitFor(() => expect(mocks.query).toHaveBeenCalled());
-    expect(screen.queryByRole("heading", { name: "Customer reports" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "From customers" })).not.toBeInTheDocument();
   });
 });
 
@@ -419,7 +442,7 @@ describe("QR sticker for customers (owner)", () => {
       name: "QR code that opens the problem report form for UiTM Library",
     });
     expect(qr.querySelector("path")?.getAttribute("d")).toMatch(/^M\d+ \d+h1v1h-1z/);
-    expect(screen.getByText(`${window.location.origin}/report/${TOKEN}`)).toBeInTheDocument();
+    expect(screen.getByText(`https://vendraloop.vercel.app/report/${TOKEN}`)).toBeInTheDocument();
     expect(screen.getByText("Problem with this machine?")).toBeInTheDocument();
     expect(screen.getByText("Ada masalah dengan mesin ini?")).toBeInTheDocument();
     expect(screen.getByText("UiTM Library · VM-01")).toBeInTheDocument();
@@ -464,7 +487,7 @@ describe("QR sticker for customers (owner)", () => {
     await user.click(screen.getByRole("button", { name: "Make new QR" }));
     expect(mocks.rpc).toHaveBeenCalledWith("renew_report_token", { p_machine_id: MACHINE_ID });
     expect(await screen.findByText("New QR ready. Print it and replace the old sticker.")).toBeInTheDocument();
-    expect(screen.getByText(`${window.location.origin}/report/${NEW_TOKEN}`)).toBeInTheDocument();
+    expect(screen.getByText(`https://vendraloop.vercel.app/report/${NEW_TOKEN}`)).toBeInTheDocument();
   });
 
   it("hides Make a new QR in the shared demo account, so the printed sample keeps working", async () => {

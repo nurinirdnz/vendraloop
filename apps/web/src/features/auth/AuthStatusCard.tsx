@@ -7,6 +7,7 @@ import { LoadingState } from "../../components/LoadingState";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
+import { forgetPushOnThisDevice } from "../../lib/push";
 import { getSupabaseClient } from "../../lib/supabase";
 import { isDemoUser } from "./demoAccount";
 import { useAuth } from "./useAuth";
@@ -31,6 +32,8 @@ export function AuthStatusCard() {
     setIsSigningOut(true);
     setSignOutError("");
     try {
+      // Stop this browser getting this owner's phone alerts before the session ends.
+      await forgetPushOnThisDevice();
       // The shared demo account signs out on this device only, so other judges stay in.
       const { error } = await client.auth.signOut(isDemoUser(user) ? { scope: "local" } : undefined);
       if (error) {

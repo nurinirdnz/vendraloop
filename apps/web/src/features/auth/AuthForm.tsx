@@ -1,10 +1,11 @@
 import { useId, useState, type FormEvent } from "react";
-import { Eye, EyeOff, MailCheck } from "lucide-react";
+import { CirclePlay, Eye, EyeOff, MailCheck } from "lucide-react";
 import type { AuthError } from "@supabase/supabase-js";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { TranslationDictionary } from "../../i18n/en";
 import { cn } from "../../lib/cn";
+import { getFrontendEnv } from "../../lib/env";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
 
@@ -69,6 +70,8 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
   const [confirmEmailFor, setConfirmEmailFor] = useState("");
   const [resetSentTo, setResetSentTo] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [demoFilled, setDemoFilled] = useState(false);
+  const demo = getFrontendEnv();
 
   const emailId = `${baseId}-email`;
   const passwordId = `${baseId}-password`;
@@ -76,8 +79,18 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
   const passwordHelpId = `${passwordId}-help`;
   const passwordErrorId = `${passwordId}-error`;
 
+  /** Puts the shared demo account's email and password in the form. Signing in still needs the button. */
+  const fillDemoAccount = () => {
+    setEmail(demo.demoEmail);
+    setPassword(demo.demoPassword);
+    setFieldErrors({});
+    setFormError("");
+    setDemoFilled(true);
+  };
+
   const switchMode = (next: AuthMode) => {
     setMode(next);
+    setDemoFilled(false);
     setFieldErrors({});
     setFormError("");
     setConfirmEmailFor("");
@@ -243,7 +256,10 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
             inputMode="email"
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setDemoFilled(false);
+            }}
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? emailErrorId : undefined}
             className={cn(INPUT_CLASS, fieldErrors.email ? "border-red-700" : "border-border")}
@@ -266,7 +282,10 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
                 type={showPassword ? "text" : "password"}
                 autoComplete={mode === "signIn" ? "current-password" : "new-password"}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setDemoFilled(false);
+                }}
                 aria-invalid={Boolean(fieldErrors.password)}
                 aria-describedby={
                   [
@@ -323,6 +342,23 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
         >
           {submitLabel}
         </button>
+        {mode === "signIn" && demo.isDemoConfigured && (
+          <div className="space-y-2 rounded-lg border border-primary/20 bg-primary-soft/60 p-3">
+            <p className="text-sm font-semibold text-ink">{t.auth.demoTitle}</p>
+            <p className="max-w-prose text-sm leading-relaxed text-muted">{t.auth.demoHelp}</p>
+            <button
+              type="button"
+              onClick={fillDemoAccount}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-primary/30 bg-surface px-4 py-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <CirclePlay className="h-4 w-4" aria-hidden="true" />
+              {t.auth.demoFill}
+            </button>
+            <p role="status" className="text-sm font-medium text-ink">
+              {demoFilled ? t.auth.demoFilled : ""}
+            </p>
+          </div>
+        )}
         {mode === "reset" && (
           <p className="text-center">
             <button type="button" onClick={() => switchMode("signIn")} className={linkButtonClass}>

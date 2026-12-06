@@ -12,7 +12,14 @@ import {
 import { formatText } from "../../lib/format";
 import type { HealthIssueRow } from "../../lib/supabase";
 import { displayPhone } from "../repair/repairMessage";
+import { useIsDemoUser } from "../auth/demoAccount";
 
+/** Main action on a report: the clear next step. */
+const MAIN_BUTTON =
+  "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
+/** Quiet second choice, shown as a text button so it never competes with the main one. */
+const QUIET_BUTTON =
+  "inline-flex min-h-11 cursor-pointer items-center rounded-md px-3 py-1.5 text-sm font-medium text-muted underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
 const SMALL_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
 
@@ -20,16 +27,21 @@ interface CustomerReportsProps {
   machineId: string;
   /** Called with the repair problem made from a report, so the problem list can show it straight away. */
   onIssueAdded: (issue: HealthIssueRow) => void;
+  /** Told how many reports are still new (not yet acted on). */
+  onNewCountChange?: (count: number) => void;
 }
 
 /**
- * Reports customers sent by scanning this machine's QR sticker, newest first.
- * They are not confirmed problems: the owner can mark one seen, add it to the
- * repair list (a `health_issues` row), call or WhatsApp the customer when they
- * shared a number, and mark it done. Done hides it and deletes the number.
+ * "From customers": reports sent by scanning this machine's QR sticker, newest
+ * first. They are not confirmed problems, so they come first for checking.
+ * One main action, "Add to repair list" (a `health_issues` row; the report is
+ * then marked seen), and one quiet choice: "Not a problem", or "Close report"
+ * once it is on the repair list. Both hide the report and delete the number.
+ * Call and WhatsApp sit next to the number when the customer shared one.
  */
-export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProps) {
+export function CustomerReports({ machineId, onIssueAdded, onNewCountChange }: CustomerReportsProps) {
   const { language, t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const copy = t.customerReports;
   const [reports, setReports] = useState<CustomerReportRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -55,6 +67,11 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
     };
   }, [machineId]);
 
+  const newCount = reports.filter((report) => report.status === "pending").length;
+  useEffect(() => {
+    onNewCountChange?.(newCount);
+  }, [newCount, onNewCountChange]);
+
   const formatTime = (iso: string): string =>
     new Intl.DateTimeFormat(language === "ms" ? "ms-MY" : "en-MY", {
       dateStyle: "medium",
@@ -77,11 +94,6 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
 
   const replaceReport = (saved: CustomerReportRow): void =>
     setReports((current) => current.map((item) => (item.id === saved.id ? saved : item)));
-
-  const markSeen = (report: CustomerReportRow) =>
-    runAction(report, async () => {
-      replaceReport(await setCustomerReportStatus(report.id, "seen"));
-    });
 
   const markDone = (report: CustomerReportRow) =>
     runAction(report, async () => {
@@ -108,7 +120,7 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
   }
 
   return (
-    <div className="mt-5">
+    <div className="mt-4">
       <h4 className="flex items-center gap-2 text-sm font-bold text-ink">
         <QrCode className="h-4 w-4 text-primary" aria-hidden="true" />
         {copy.title}
@@ -137,12 +149,19 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
       {!loadError && reports.length === 0 && <p className="mt-2 text-sm text-muted">{copy.none}</p>}
 
       {reports.length > 0 && (
-        <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+        <ul className="mt-2 space-y-2">
           {reports.map((report) => {
             const category = t.customerReport[report.category];
             const isBusy = busyId !== null;
             return (
-              <li key={report.id} className="space-y-2 px-3 py-3">
+              <li
+                key={report.id}
+                className={
+                  report.status === "pending"
+                    ? "space-y-2 rounded-md border border-accent/30 bg-accent-soft/40 px-3 py-3"
+                    : "space-y-2 rounded-md border border-border px-3 py-3"
+                }
+              >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-ink">{category}</span>
                   <StatusBadge
@@ -186,25 +205,16 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
                     </a>
                   </div>
                 )}
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {report.status === "pending" && (
-                    <button
-                      type="button"
-                      onClick={() => void markSeen(report)}
-                      disabled={isBusy}
-                      aria-label={formatText(copy.markSeenLabel, { category })}
-                      className={SMALL_BUTTON}
-                    >
-                      {copy.markSeen}
-                    </button>
-                  )}
+                {/* The shared demo is view only: no status changes. */}
+                {!isDemo && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   {!report.health_issue_id && (
                     <button
                       type="button"
                       onClick={() => void addToRepairList(report)}
                       disabled={isBusy}
                       aria-label={formatText(copy.addToRepairLabel, { category })}
-                      className={SMALL_BUTTON}
+                      className={MAIN_BUTTON}
                     >
                       {copy.addToRepair}
                     </button>
@@ -213,12 +223,13 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
                     type="button"
                     onClick={() => void markDone(report)}
                     disabled={isBusy}
-                    aria-label={formatText(copy.markDoneLabel, { category })}
-                    className={SMALL_BUTTON}
+                    aria-label={formatText(report.health_issue_id ? copy.closeReportLabel : copy.notProblemLabel, { category })}
+                    className={QUIET_BUTTON}
                   >
-                    {copy.markDone}
+                    {report.health_issue_id ? copy.closeReport : copy.notProblem}
                   </button>
                 </div>
+                )}
               </li>
             );
           })}

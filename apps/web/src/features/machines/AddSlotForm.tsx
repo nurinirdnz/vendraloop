@@ -13,6 +13,8 @@ import {
   type SlotDraft,
   type SlotFieldErrors,
 } from "./slotForm";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 interface AddSlotFormProps {
   ownerId: string;
@@ -52,6 +54,7 @@ export function AddSlotForm({
   onAdded,
 }: AddSlotFormProps) {
   const { t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const [slot, setSlot] = useState<SlotDraft | null>(null);
   const [errors, setErrors] = useState<SlotFieldErrors>({});
   const [saveError, setSaveError] = useState("");
@@ -81,6 +84,7 @@ export function AddSlotForm({
 
   const handleSave = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
+    if (isDemo) return;
     if (!slot) return;
     const slotErrors = validateSlots([slot], t, existingCodes)[slot.key] ?? {};
     setErrors(slotErrors);
@@ -153,9 +157,13 @@ export function AddSlotForm({
               t={t}
             />
             <div className="flex flex-wrap gap-3">
+              {isDemo ? (
+                <DemoViewOnlyNote />
+              ) : (
               <button type="submit" disabled={isSaving} className={PRIMARY_BUTTON}>
                 {isSaving ? t.machines.savingItem : t.machines.saveItem}
               </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}

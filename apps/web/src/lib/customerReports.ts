@@ -1,3 +1,4 @@
+import { getFrontendEnv } from "./env";
 import { getSupabaseClient, type HealthIssueRow } from "./supabase";
 
 /*
@@ -80,8 +81,29 @@ function requireClient() {
 }
 
 /** Full link printed on a machine's sticker, e.g. https://vendraloop.vercel.app/report/<token>. */
-export function buildReportLink(token: string, origin: string = window.location.origin): string {
+export function buildReportLink(token: string, origin: string = getReportLinkOrigin()): string {
   return `${origin}${REPORT_PAGE_PATH}/${token}`;
+}
+
+/** The live app. Stickers printed while testing on a computer must still work on customers' phones. */
+export const PRODUCTION_APP_URL = "https://vendraloop.vercel.app";
+
+/** Hosts that only work on the computer running the app, never on a customer's phone. */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
+
+/**
+ * Web address QR stickers point to: `VITE_PUBLIC_APP_URL` when set; otherwise
+ * the address the app is open on, except a local test address, which is
+ * swapped for the live app so a printed sticker never points at localhost.
+ */
+export function getReportLinkOrigin(
+  location: Pick<Location, "origin" | "hostname"> = window.location,
+  publicAppUrl: string = getFrontendEnv().publicAppUrl,
+): string {
+  if (publicAppUrl) {
+    return publicAppUrl;
+  }
+  return LOCAL_HOSTS.has(location.hostname) ? PRODUCTION_APP_URL : location.origin;
 }
 
 /** True when `token` looks like a sticker code (32 lowercase hex characters), so bad links are refused early. */

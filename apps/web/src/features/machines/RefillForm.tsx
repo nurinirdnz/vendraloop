@@ -12,6 +12,8 @@ import {
   type MachineWithSlots,
   type SlotRow,
 } from "../../lib/supabase";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 import { loadMachinePlan } from "../decision/loadMachinePlans";
 import {
   applySuggestions,
@@ -118,6 +120,7 @@ export function RefillForm({
 }: RefillFormProps) {
   const { t } = useLanguage();
   const copy = t.refill;
+  const isDemo = useIsDemoUser();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const machineAtOpen = useRef(machine);
   const touched = useRef(new Set<string>());
@@ -392,19 +395,22 @@ export function RefillForm({
 
           <div className="mt-4 space-y-3">
             {saveError && <ErrorBanner message={saveError} />}
+            {isDemo && <DemoViewOnlyNote />}
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => void handleSave()}
-                disabled={changes.length === 0 || isSaving}
-                className={PRIMARY_BUTTON}
-              >
-                {isSaving ? copy.saving : copy.save}
-              </button>
+              {!isDemo && (
+                <button
+                  type="button"
+                  onClick={() => void handleSave()}
+                  disabled={changes.length === 0 || isSaving}
+                  className={PRIMARY_BUTTON}
+                >
+                  {isSaving ? copy.saving : copy.save}
+                </button>
+              )}
               <button type="button" onClick={onClose} disabled={isSaving} className={SECONDARY_BUTTON}>
                 {copy.cancel}
               </button>
-              {changes.length === 0 && !isSaving && (
+              {!isDemo && changes.length === 0 && !isSaving && (
                 <span className="text-xs text-muted">{copy.nothingToSave}</span>
               )}
             </div>

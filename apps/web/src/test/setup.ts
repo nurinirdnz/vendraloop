@@ -18,4 +18,6 @@ beforeEach(() => {
   vi.stubEnv("VITE_DEMO_PASSWORD", "");
   vi.stubEnv("VITE_SUPABASE_URL", "");
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+  vi.stubEnv("VITE_PUBLIC_APP_URL", "");
+  vi.stubEnv("VITE_VAPID_PUBLIC_KEY", "");
 });

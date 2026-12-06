@@ -1,4 +1,4 @@
-import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { AuroraBanner } from "../components/AuroraBanner";
 import { Card } from "../components/Card";
@@ -63,15 +63,6 @@ export function LoginPage() {
         </Card>
       </div>
 
-      <p className="text-sm text-muted">
-        {t.login.sampleHint}{" "}
-        <Link
-          to="/"
-          className="font-medium text-primary underline underline-offset-2 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          {t.login.sampleLink}
-        </Link>
-      </p>
     </div>
   );
 }

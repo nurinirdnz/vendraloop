@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { AuroraBanner } from "../components/AuroraBanner";
 import { Card } from "../components/Card";
@@ -7,6 +7,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { describeAuthError } from "../features/auth/AuthForm";
 import { isDemoUser } from "../features/auth/demoAccount";
+import { openedFromResetLink } from "../features/auth/resetLink";
 import { useAuth } from "../features/auth/useAuth";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
@@ -24,8 +25,10 @@ const LINK_CLASS =
 /**
  * `/reset-password`: opened from the "Forgot password?" email. Supabase reads
  * the link and signs the owner in for this one purpose; the owner then types a
- * new password, saved with `auth.updateUser`. With no valid link (expired, used
- * or opened directly) it explains that and offers to send a new link.
+ * new password, saved with `auth.updateUser`. When the link has expired or was
+ * already used, it says so and offers to send a new link.
+ * A guest who opens this address without a reset link (for example a copied
+ * address shared in WhatsApp) is sent to Home instead of seeing "expired".
  * The shared demo account gets no form, so a visitor cannot lock others out.
  */
 export function ResetPasswordPage() {
@@ -80,6 +83,10 @@ export function ResetPasswordPage() {
       return <LoadingState message={t.auth.checking} />;
     }
     if (!isConfigured || !user) {
+      // No reset email behind this visit: nothing expired, so just go Home.
+      if (!openedFromResetLink()) {
+        return <Navigate to="/" replace />;
+      }
       return (
         <div className="space-y-3">
           <ErrorBanner message={t.auth.resetLinkExpired} />

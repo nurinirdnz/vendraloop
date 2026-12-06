@@ -7,10 +7,13 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { ApiClientError, submitApprovalDecision } from "../../lib/api";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
+import { useScrollToHash } from "../../lib/useScrollToHash";
 import type { ApprovalDecisionResponse } from "../../types/api";
 import { AuditTrailTable } from "./AuditTrailTable";
 import { TripBreakdown } from "./TripBreakdown";
 import { fetchApprovalInbox, type ApprovalInboxData } from "./approvalData";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 type Decision = ApprovalDecisionResponse["status"];
 type LoadResult = { ownerId: string; revision: number } & (
@@ -40,12 +43,15 @@ const ACTION_CLASS =
 export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
   const client = getSupabaseClient();
   const { language, t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const copy = t.approvals;
   const [ownerId, setOwnerId] = useState<string | null>();
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<LoadResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [decisionResult, setDecisionResult] = useState<DecisionResult | null>(null);
+  // Opened from a "Waiting for your OK" alert (/fleet#approval-inbox): scroll here once loaded.
+  useScrollToHash("approval-inbox", result !== null);
   const activeDecision = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -256,6 +262,9 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                           </ul>
                         </div>
                       )}
+                      {isDemo ? (
+                        <DemoViewOnlyNote />
+                      ) : (
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
@@ -276,6 +285,7 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                           {copy.reject}
                         </button>
                       </div>
+                      )}
                       <ul className="max-w-prose space-y-1 text-xs leading-relaxed text-muted">
                         <li id={`${approval.id}-approve-help`}>{copy.approveHelp}</li>
                         <li id={`${approval.id}-reject-help`}>{copy.rejectHelp}</li>

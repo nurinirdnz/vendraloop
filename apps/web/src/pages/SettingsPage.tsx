@@ -1,12 +1,16 @@
+import { Info } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Card } from "../components/Card";
 import { StatusBadge } from "../components/StatusBadge";
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
+import { NotificationSettings } from "../features/notifications/NotificationSettings";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
 import { useLanguage } from "../i18n/LanguageContext";
 import { getFrontendEnv } from "../lib/env";
 
 /**
- * Settings: display language, connection details, the server status check,
+ * Settings: display language, alerts (phone alerts, quiet hours; signed in
+ * only), connection details, the server status check,
  * and last the owner account (email and Sign out). Account and technical
  * details were moved here from Home so owners only see them when they look.
  */
@@ -63,6 +67,10 @@ export function SettingsPage() {
         </div>
 
         <div data-reveal="">
+          <NotificationSettings />
+        </div>
+
+        <div data-reveal="">
           <Card>
             <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
               {t.settings.envSectionTitle}
@@ -85,6 +93,22 @@ export function SettingsPage() {
           </div>
         </dl>
       </Card>
+        </div>
+
+        <div data-reveal="">
+          <Card>
+            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
+              {t.howItWorks.title}
+            </h2>
+            <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">{t.howItWorks.subtitle}</p>
+            <Link
+              to="/how-it-works"
+              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t.howItWorks.fromInsights}
+            </Link>
+          </Card>
         </div>
 
         <div data-reveal="">

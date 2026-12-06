@@ -13,6 +13,8 @@ import {
   normalizePhone,
   type RepairProblem,
 } from "./repairMessage";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 interface RepairFollowUpProps {
   machine: { name: string; code: string; location: string };
@@ -32,6 +34,7 @@ const INPUT_CLASS =
  */
 export function RepairFollowUp({ machine, problems }: RepairFollowUpProps) {
   const { t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const copy = t.repair;
   const shared = useRepairContact();
   const formId = useId();
@@ -59,6 +62,7 @@ export function RepairFollowUp({ machine, problems }: RepairFollowUpProps) {
 
   const handleSave = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
+    if (isDemo) return;
     const name = nameText.trim();
     const phone = normalizePhone(phoneText);
     setNameError(name === "" ? copy.nameRequired : "");
@@ -133,6 +137,9 @@ export function RepairFollowUp({ machine, problems }: RepairFollowUpProps) {
           </div>
           {saveError && <ErrorBanner message={saveError} />}
           <div className="flex flex-wrap gap-2">
+            {isDemo ? (
+              <DemoViewOnlyNote />
+            ) : (
             <button
               type="submit"
               disabled={isSaving}
@@ -140,6 +147,7 @@ export function RepairFollowUp({ machine, problems }: RepairFollowUpProps) {
             >
               {isSaving ? copy.saving : copy.save}
             </button>
+            )}
             {contact && (
               <button
                 type="button"

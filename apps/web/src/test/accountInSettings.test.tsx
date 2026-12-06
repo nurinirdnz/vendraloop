@@ -25,6 +25,7 @@ vi.mock("../lib/supabase", async (importOriginal) => {
 // Home's plan card and the server check have their own tests; keep this one on the account card.
 vi.mock("../features/decision/NextVisitCard", () => ({ NextVisitCard: () => null }));
 vi.mock("../features/health/SystemHealthPanel", () => ({ SystemHealthPanel: () => null }));
+vi.mock("../features/notifications/NotificationSettings", () => ({ NotificationSettings: () => null }));
 
 function renderPage(page: React.ReactElement) {
   return render(

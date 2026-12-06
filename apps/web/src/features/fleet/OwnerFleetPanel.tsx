@@ -10,6 +10,8 @@ import { isValidLatLng, type LatLng } from "../../lib/geocode";
 import { listOwnerMachines, setMachineLocation, type MachineWithSlots } from "../../lib/supabase";
 import { LocationPicker } from "../machines/LocationPicker";
 import type { PinnedMachine } from "./OwnerMachinesMap";
+import { OwnerRoutePlanner } from "./OwnerRoutePlanner";
+import { useIsDemoUser } from "../auth/demoAccount";
 
 const OwnerMachinesMap = lazy(() =>
   import("./OwnerMachinesMap").then((module) => ({ default: module.OwnerMachinesMap })),
@@ -35,10 +37,12 @@ function pinOf(machine: MachineWithSlots): LatLng | null {
 /**
  * Fleet view for a signed-in owner: a map with only their own pinned machines,
  * and a list where each machine can be pinned or moved (search the place, then
- * tap or drag). While pinning, only the pin map is shown. Says honestly that route planning for own machines is not ready.
+ * tap or drag). While pinning, only the pin map is shown. Below it, "Today's
+ * route" plans a simple visit order from the same machines.
  */
 export function OwnerFleetPanel() {
   const { t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const fleet = t.fleet;
   const baseId = useId();
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
@@ -135,7 +139,8 @@ export function OwnerFleetPanel() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge tone={pin ? "success" : "warning"} label={pin ? fleet.ownOnMap : fleet.ownNotOnMap} />
-                        {!editing && (
+                        {/* The shared demo is view only: pins cannot be moved. */}
+                        {!editing && !isDemo && (
                           <button type="button" onClick={() => startEditing(machine)} className={SECONDARY_BUTTON}>
                             <MapPin className="h-4 w-4" aria-hidden="true" />
                             {pin ? fleet.ownChangeLocation : fleet.ownSetLocation}
@@ -173,8 +178,8 @@ export function OwnerFleetPanel() {
             </ul>
           </>
         )}
-        <p className="max-w-prose text-xs leading-relaxed text-muted">{fleet.ownRoutesNotReady}</p>
       </Card>
+      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} />}
     </div>
   );
 }

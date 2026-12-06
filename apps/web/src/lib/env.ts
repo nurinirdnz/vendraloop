@@ -15,6 +15,10 @@ export interface FrontendEnv {
   demoPassword: string;
   /** True when both demo account values are set. */
   isDemoConfigured: boolean;
+  /** Public web address put in QR stickers, without a trailing slash; "" when not set. */
+  publicAppUrl: string;
+  /** Public VAPID key for phone alerts; "" turns phone alerts off in the app. */
+  vapidPublicKey: string;
 }
 
 const DEFAULT_API_BASE_URL = "http://localhost:8000";
@@ -28,6 +32,8 @@ export function getFrontendEnv(): FrontendEnv {
   const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim();
   const demoEmail = (import.meta.env.VITE_DEMO_EMAIL ?? "").trim().toLowerCase();
   const demoPassword = import.meta.env.VITE_DEMO_PASSWORD ?? "";
+  const publicAppUrl = (import.meta.env.VITE_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "");
+  const vapidPublicKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? "").trim();
 
   return {
     apiBaseUrl: rawApi.replace(/\/+$/, ""),
@@ -37,5 +43,7 @@ export function getFrontendEnv(): FrontendEnv {
     demoEmail,
     demoPassword,
     isDemoConfigured: Boolean(demoEmail && demoPassword),
+    publicAppUrl,
+    vapidPublicKey,
   };
 }
