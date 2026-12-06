@@ -764,7 +764,7 @@ describe("NextVisitCard (VEN-26)", () => {
     expect(screen.getByText("RM 26.40")).toBeInTheDocument();
     expect(screen.getByText("Sold out earlier:")).toBeInTheDocument();
     expect(screen.getByText(/Iced Coffee ran empty before your last count/)).toBeInTheDocument();
-    expect(screen.getByText(/starting estimate/i)).toBeInTheDocument();
+    expect(screen.getByText(/This estimate uses what this machine sold recently/)).toBeInTheDocument();
     expect(screen.getByText("Fix on this visit: Warm fridge")).toBeInTheDocument();
 
     // The slot that runs out first is listed first.

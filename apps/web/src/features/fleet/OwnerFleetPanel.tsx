@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useState } from "react";
-import { MapPin } from "lucide-react";
+import { ChevronDown, MapPin } from "lucide-react";
 import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
@@ -126,7 +126,24 @@ export function OwnerFleetPanel() {
             <div aria-live="polite">
               {savedName && <StatusBadge tone="success" label={formatText(fleet.ownSaved, { machine: savedName })} />}
             </div>
-            <ul className="divide-y divide-border border-y border-border">
+            {/* The machine list is a dropdown. It starts open only when a machine still needs
+                pinning, so the owner sees what to do; once all are pinned it stays out of the way. */}
+            <details
+              open={machines.length > pinned.length || editingId !== null}
+              className="rounded-lg border border-border"
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-ink">
+                    {formatText(fleet.ownListTitle, { count: machines.length })}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {formatText(fleet.ownListCounts, { on: pinned.length, off: machines.length - pinned.length })}
+                  </span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+              </summary>
+            <ul className="divide-y divide-border border-t border-border px-4">
               {machines.map((machine) => {
                 const pin = pinOf(machine);
                 const editing = editingId === machine.id;
@@ -176,6 +193,7 @@ export function OwnerFleetPanel() {
                 );
               })}
             </ul>
+            </details>
           </>
         )}
       </Card>
