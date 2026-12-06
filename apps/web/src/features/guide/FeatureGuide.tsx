@@ -12,12 +12,12 @@ import {
 } from "lucide-react";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { TranslationDictionary } from "../../i18n/en";
+import { FeaturePreview, type GuideTool } from "./FeaturePreview";
 
 type GuideCopy = TranslationDictionary["guide"];
-type ToolKey = "stock" | "visit" | "restock" | "problems" | "fleet" | "insights";
 
 /** The six tools, in the order an owner meets them. */
-const TOOLS: { key: ToolKey; icon: LucideIcon }[] = [
+const TOOLS: { key: GuideTool; icon: LucideIcon }[] = [
   { key: "stock", icon: Box },
   { key: "visit", icon: CalendarClock },
   { key: "restock", icon: ShoppingBasket },
@@ -27,7 +27,7 @@ const TOOLS: { key: ToolKey; icon: LucideIcon }[] = [
 ];
 
 /** Title, one-line purpose and three steps for one tool, read from the dictionary. */
-function toolCopy(copy: GuideCopy, key: ToolKey) {
+function toolCopy(copy: GuideCopy, key: GuideTool) {
   return {
     title: copy[`${key}Title`],
     body: copy[`${key}Body`],
@@ -39,9 +39,8 @@ const LINK_CLASS =
   "inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 /**
- * Guest Home guide, under the machine welcome: what each of the six tools does
- * and three short steps to use it, then links to try the demo (on the Sign in
- * page) and to "How VendraLoop works" for how the estimates are made.
+ * Introduces the six tools with sample interactions, short instructions and
+ * links to the demo and the explainer.
  */
 export function FeatureGuide() {
   const { t } = useLanguage();
@@ -56,22 +55,29 @@ export function FeatureGuide() {
         <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{copy.subtitle}</p>
       </div>
 
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group="">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group="">
         {TOOLS.map(({ key, icon: Icon }) => {
           const tool = toolCopy(copy, key);
           return (
-            <li key={key} className="rounded-2xl border border-border bg-surface p-4" data-reveal="">
-              <h3 className="flex items-center gap-2 text-base font-bold leading-tight tracking-tight text-ink">
-                <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                {tool.title}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted">{tool.body}</p>
-              <p className="mt-3 text-xs font-semibold text-muted">{copy.stepsLabel}</p>
-              <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-ink">
-                {tool.steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
+            <li key={key} className="grid min-w-0 content-start gap-3 rounded-2xl border border-border bg-surface p-4 sm:row-span-3 sm:grid-rows-subgrid" data-reveal="">
+              <div className="space-y-2">
+                <h3 className="flex items-center gap-2.5 text-base font-bold leading-tight tracking-tight text-ink">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  {tool.title}
+                </h3>
+                <p className="text-sm leading-relaxed text-muted">{tool.body}</p>
+              </div>
+              <FeaturePreview tool={key} />
+              <div>
+                <p className="text-xs font-semibold text-muted">{copy.stepsLabel}</p>
+                <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-ink">
+                  {tool.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </div>
             </li>
           );
         })}

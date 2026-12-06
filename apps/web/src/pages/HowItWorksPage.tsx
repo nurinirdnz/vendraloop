@@ -1,7 +1,8 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Info, Tag } from "lucide-react";
+import { ArrowDown, Info, Tag } from "lucide-react";
 import { LoadingState } from "../components/LoadingState";
+import { FeaturePreview, type GuideTool } from "../features/guide/FeaturePreview";
 import { BenchmarkScoreboard } from "../features/insights/BenchmarkScoreboard";
 import { ModelMonitoringPanel } from "../features/insights/ModelMonitoringPanel";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -20,20 +21,24 @@ function SourceTag({ label }: { label: string }) {
   );
 }
 
-/** One part of the page: title, data tag, a short plain explanation, then any chart or table. */
-function Part({ id, title, tag, body, children }: {
+/** Keeps each explanation, example and data section together under one heading. */
+function Part({ id, title, tag, body, example, children }: {
   id: string;
   title: string;
   tag: string;
   body: string;
+  example?: GuideTool;
   children?: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="space-y-3" data-reveal="">
-      <div className="space-y-1.5">
-        <SourceTag label={tag} />
-        <h2 id={id} className="text-xl font-bold leading-tight tracking-tight text-ink">{title}</h2>
-        <p className="max-w-prose text-sm leading-relaxed text-muted">{body}</p>
+    <section id={id} aria-labelledby={`${id}-title`} className="min-w-0 scroll-mt-24 space-y-4" data-reveal="">
+      <div className={example ? "grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(14rem,0.6fr)]" : undefined}>
+        <div className="space-y-1.5">
+          <SourceTag label={tag} />
+          <h2 id={`${id}-title`} className="text-xl font-bold leading-tight tracking-tight text-ink">{title}</h2>
+          <p className="max-w-prose text-sm leading-relaxed text-muted">{body}</p>
+        </div>
+        {example && <FeaturePreview tool={example} />}
       </div>
       {children}
     </section>
@@ -41,18 +46,19 @@ function Part({ id, title, tag, body, children }: {
 }
 
 /**
- * "How VendraLoop works": public page (no sign-in) that explains how the app
- * decides when to visit and what to bring, following the four problems in the
- * README: starting from day one, items that sold out early, one trip for
- * refills and repairs, and owner control. It holds everything that is NOT the
- * owner's own data, each part tagged with its source: the sample sales chart
- * (sample data), the trip comparison (simulated test) and the accuracy check
- * on public sales data plus whole-system usage (public test data). Insights,
- * Next visit, Settings and the guest Home link here.
+ * Public explainer for visit and refill recommendations. Examples and existing
+ * charts keep their source labels and stay separate from owner data.
  */
 export function HowItWorksPage() {
   const { t } = useLanguage();
   const copy = t.howItWorks;
+  const topics = [
+    ["how-day-one", copy.topicStart],
+    ["how-sold-out", copy.topicSoldOut],
+    ["how-trips", copy.topicTrips],
+    ["how-control", copy.topicControl],
+    ["how-tested", copy.topicTested],
+  ];
 
   return (
     <div className="min-w-0 space-y-8">
@@ -74,15 +80,29 @@ export function HowItWorksPage() {
         </p>
       </div>
 
-      <Part id="how-day-one" title={copy.dayOneTitle} tag={copy.tagHow} body={copy.dayOneBody} />
+      <nav aria-label={copy.onThisPage} className="rounded-2xl border border-border bg-surface p-3 sm:p-4" data-reveal="">
+        <p className="mb-2 text-sm font-bold text-ink">{copy.onThisPage}</p>
+        <ul className="flex flex-wrap gap-2">
+          {topics.map(([id, title]) => (
+            <li key={id} className="min-w-0">
+              <a href={`#${id}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-sm font-medium text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                <ArrowDown className="size-4 shrink-0" aria-hidden="true" />
+                {title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
-      <Part id="how-sold-out" title={copy.soldOutTitle} tag={copy.tagSample} body={copy.soldOutBody}>
+      <Part id="how-day-one" title={copy.dayOneTitle} tag={copy.tagHow} body={copy.dayOneBody} example="visit" />
+
+      <Part id="how-sold-out" title={copy.soldOutTitle} tag={copy.tagSample} body={copy.soldOutBody} example="stock">
         <Suspense fallback={<LoadingState message={t.insights.loadingForecast} />}>
           <ForecastComparisonChart />
         </Suspense>
       </Part>
 
-      <Part id="how-trips" title={copy.tripTitle} tag={copy.tagSimulated} body={copy.tripBody}>
+      <Part id="how-trips" title={copy.tripTitle} tag={copy.tagSimulated} body={copy.tripBody} example="fleet">
         <BenchmarkScoreboard />
       </Part>
 
