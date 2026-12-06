@@ -99,10 +99,15 @@ const BENCHMARK: FleetBenchmarkResponse = {
 };
 
 /** Renders the real page and API client with deterministic Vite-compatible responses. */
-function openInsights({ language = "en", trained = true, benchmarkFails = false, page = "insights" }: {
+function openInsights({
+  language = "en", trained = true, benchmarkFails = false, page = "insights",
+  fleetBenchmark = BENCHMARK, modelVersion = MONITORING.model_version,
+}: {
   language?: LanguageCode;
   trained?: boolean;
   benchmarkFails?: boolean;
+  fleetBenchmark?: FleetBenchmarkResponse;
+  modelVersion?: string;
   /** Insights (owner data) or How VendraLoop works (sample, simulated and public test data). */
   page?: "insights" | "how";
 } = {}) {
@@ -115,7 +120,7 @@ function openInsights({ language = "en", trained = true, benchmarkFails = false,
       case "/api/v1/decision/forecast-series/VM-04/SKU-ICED-COFFEE":
         return Response.json(FORECAST);
       case "/api/v1/decision/monitoring":
-        return Response.json(trained ? MONITORING : {
+        return Response.json(trained ? { ...MONITORING, model_version: modelVersion } : {
           ...MONITORING, total_predictions_logged: 0, avg_latency_ms: 0,
           storage_backend: "in_memory", live_mae_units: null, empirical_upper_coverage_p90: null,
         });
@@ -124,7 +129,7 @@ function openInsights({ language = "en", trained = true, benchmarkFails = false,
           benchmarkRequested = true;
           return Response.json({}, { status: 501 });
         }
-        return Response.json(BENCHMARK);
+        return Response.json(fleetBenchmark);
       default:
         throw new Error(`Unexpected insights request ${path}`);
     }
@@ -308,6 +313,34 @@ describe("VEN-28 insights", () => {
     expect(screen.queryByText("Sign in to see your insights")).not.toBeInTheDocument();
     expect(await screen.findByText(/Simulated demo sales/)).toBeInTheDocument();
     auth.user = { id: "owner-test" };
+  });
+
+  it.each([
+    {
+      language: "en", title: "Fleet strategy scoreboard", versionLabel: "Version",
+      labels: ["Visit every 3 days", "Alerts at 30% stock", "Separate refill and repair trips", "VendraLoop combined trip", "Other method"],
+      modelVersion: "v2.3.1-private-suffix", visibleVersion: "2.3.1",
+    },
+    {
+      language: "ms", title: "Perbandingan cara urus banyak mesin", versionLabel: "Versi",
+      labels: ["Lawatan setiap 3 hari", "Makluman pada baki stok 30%", "Lawatan isi stok dan baiki mesin berasingan", "Lawatan gabungan VendraLoop", "Kaedah lain"],
+      modelVersion: "private_model_identifier", visibleVersion: "Tiada maklumat",
+    },
+  ] as const)("localises benchmark labels and keeps raw model metadata out of $language", async ({
+    language, title, versionLabel, labels, modelVersion, visibleVersion,
+  }) => {
+    const policyKeys = ["fixed_3day", "basic_30pct", "separate_refill_repair", "vendraloop_combined", "new_solver_v9"];
+    const policies = policyKeys.map((policy_key) => ({
+      ...BENCHMARK.policies[0], policy_key, policy_name: `raw_${policy_key}`,
+    }));
+    openInsights({ language, page: "how", fleetBenchmark: { ...BENCHMARK, policies }, modelVersion });
+
+    const table = await screen.findByRole("table", { name: title });
+    expect(table.closest("section")).toHaveAttribute("data-sample", "true");
+    expect(within(table).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(labels);
+    expect(within(table).queryByText(/raw_|new_solver/)).not.toBeInTheDocument();
+    expect((await screen.findByText(versionLabel)).nextElementSibling?.textContent).toBe(visibleVersion);
+    expect(screen.queryByText(modelVersion)).not.toBeInTheDocument();
   });
 
   it("How VendraLoop works: keeps benchmark errors isolated and retries only that source", async () => {
