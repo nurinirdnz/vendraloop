@@ -197,7 +197,7 @@ export function OwnerFleetPanel({ refreshKey = 0 }: { refreshKey?: number }) {
           </>
         )}
       </Card>
-      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} />}
+      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} refreshKey={refreshKey} />}
     </div>
   );
 }

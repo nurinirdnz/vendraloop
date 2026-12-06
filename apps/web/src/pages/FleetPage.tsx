@@ -40,7 +40,7 @@ export function FleetPage() {
             <DexUploader onSaved={() => setAuditRevision((revision) => revision + 1)} />
           </section>
           <section id="fleet-approvals" aria-label={fleet.approvalsHeading} data-reveal="">
-            <ApprovalInbox />
+            <ApprovalInbox refreshKey={auditRevision} />
           </section>
         </div>
       </>
