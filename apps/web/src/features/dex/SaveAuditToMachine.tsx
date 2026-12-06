@@ -42,9 +42,8 @@ function findMatchingMachine(machines: MachineWithSlots[], fileMachineCode: stri
 /**
  * Lets a signed-in owner save a previewed audit file to one of their own
  * machines. Before saving it shows which file slots the chosen machine has;
- * after saving it says exactly how many slots were updated, which were not,
- * and how many machine problems were recorded. Never claims a save the server
- * did not confirm. The demo can check matches with saving disabled.
+ * after saving it shows the confirmed slot updates. Detected faults are shown
+ * in the preview. The demo can check matches with saving disabled.
  */
 export function SaveAuditToMachine({ ownerId, isDemo, filename, content, report, onSaved }: SaveAuditToMachineProps) {
   const { language, t } = useLanguage();
@@ -192,13 +191,6 @@ export function SaveAuditToMachine({ ownerId, isDemo, filename, content, report,
             {(saved.response.unmatched_slot_codes ?? []).length > 0 && (
               <p className="text-muted">
                 {formatText(dex.notUpdated, { codes: (saved.response.unmatched_slot_codes ?? []).join(", ") })}
-              </p>
-            )}
-            {saved.response.detected_faults.length > 0 && (
-              <p>
-                {formatText(saved.response.detected_faults.length === 1 ? dex.savedFaultsOne : dex.savedFaults, {
-                  count: saved.response.detected_faults.length,
-                })}
               </p>
             )}
             <a href="/machines" className={LINK_CLASS}>{dex.seeInMachines}</a>

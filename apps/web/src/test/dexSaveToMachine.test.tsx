@@ -133,7 +133,8 @@ describe("Save an audit file to my machine", () => {
 
     expect(await screen.findByText("Stock updated for 1 slot on Library machine.")).toBeInTheDocument();
     expect(screen.getByText("Not updated, because this machine does not have them: 102")).toBeInTheDocument();
-    expect(screen.getByText("1 machine problem recorded.")).toBeInTheDocument();
+    expect(screen.getByText("Warm fridge")).toBeInTheDocument();
+    expect(screen.queryByText("1 machine problem recorded.")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See it in Machines" })).toHaveAttribute("href", "/machines");
 
     const [, init] = fetchSpy.mock.calls[1];
