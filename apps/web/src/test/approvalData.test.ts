@@ -29,8 +29,10 @@ describe("VEN-27 owner-scoped approval reads", () => {
     for (const url of urls) expect(url.searchParams.get("owner_id")).toBe(`eq.${ownerId}`);
     const approvalQuery = urls.find((url) => url.pathname.endsWith("/approvals"));
     const autoQuery = urls.find((url) => url.pathname.endsWith("/dispatch_plans"));
+    const auditQuery = urls.find((url) => url.pathname.endsWith("/audit_logs"));
     expect(approvalQuery?.searchParams.get("status")).toBe("eq.pending");
     expect(autoQuery?.searchParams.get("tier")).toBe("eq.tier_1_auto");
     expect(autoQuery?.searchParams.get("status")).toBe("in.(approved,completed)");
+    expect(auditQuery?.searchParams.get("select")).toBe("id,actor,event_type,created_at");
   });
 });
