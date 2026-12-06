@@ -194,7 +194,7 @@ describe("Home 'Needs action today' (VEN-39)", () => {
     );
   }
 
-  it("shows only machines that need the owner today, with plain reasons and a link to open each one", async () => {
+  it("puts machines that need the owner today under Today, with plain reasons and a link to open each one", async () => {
     const visits: MachineVisit[] = [
       {
         machine: machine("m1", "UiTM Library"),
@@ -213,13 +213,13 @@ describe("Home 'Needs action today' (VEN-39)", () => {
 
     renderCard();
 
-    const summary = await screen.findByRole("region", { name: "Needs action today" });
-    const links = within(summary).getAllByRole("link");
+    const today = await screen.findByRole("tabpanel", { name: /^Today/ });
+    const links = within(today).getAllByRole("link");
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/machines#machine-m1");
     expect(links[0]).toHaveAccessibleName("Open UiTM Library: Empty slots: 1, Problem: Warm fridge");
-    expect(within(summary).getByText("Empty slots: 1 · Problem: Warm fridge")).toBeInTheDocument();
-    expect(within(summary).queryByText("Section 7 Shop")).not.toBeInTheDocument();
+    expect(within(today).getByText("Empty slots: 1 · Problem: Warm fridge")).toBeInTheDocument();
+    expect(within(today).queryByText("Section 7 Shop")).not.toBeInTheDocument();
   });
 
   it("says nothing needs action when every machine is fine today", async () => {
@@ -232,13 +232,14 @@ describe("Home 'Needs action today' (VEN-39)", () => {
 
     renderCard();
 
+    // One machine: its plan with the calm line, and no reason link.
     const summary = await screen.findByRole("region", { name: "Needs action today" });
     expect(within(summary).getByText("Nothing needs action today.")).toBeInTheDocument();
     expect(within(summary).queryByRole("link")).not.toBeInTheDocument();
   });
 });
 
-describe("Home groups: busy machines first", () => {
+describe("Home groups: by day of the next visit", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"], now: NOW });
     vi.clearAllMocks();
@@ -248,39 +249,105 @@ describe("Home groups: busy machines first", () => {
     vi.useRealTimers();
   });
 
+  // NOW is Fri 4 Dec 2026; "In 2–3 days" ends on Mon 7 Dec.
+  const SOON_END = "2026-12-07";
   const visits = (): MachineVisit[] => [
     { machine: machine("m1", "UiTM Library"), plan: plan("2026-12-04", [decision({ current_stock: 0, recommended_restock_qty: 10, days_to_stockout: 0 })]), issues: [] },
-    { machine: machine("m2", "Section 7 Shop"), plan: plan("2026-12-06", [decision({})]), issues: [] },
-    { machine: machine("m3", "AEON Mall"), plan: plan("2026-12-20", [decision({})]), issues: [] },
+    { machine: machine("m2", "MSU Lobby"), plan: plan("2026-12-05", [decision({ current_stock: 2, recommended_restock_qty: 5, days_to_stockout: 1 })]), issues: [] },
+    { machine: machine("m3", "Section 7 Shop"), plan: plan("2026-12-06", [decision({})]), issues: [] },
+    { machine: machine("m4", "AEON Mall"), plan: plan("2026-12-20", [decision({})]), issues: [] },
   ];
 
-  it("sorts machines into today, the next 3 days and all good", () => {
-    const groups = groupVisits(visits(), NOW, "2026-12-07");
+  it("sorts machines into today, tomorrow, in 2–3 days and all good", () => {
+    const groups = groupVisits(visits(), NOW, SOON_END);
     expect(groups.today.map(({ visit }) => visit.machine.id)).toEqual(["m1"]);
-    expect(groups.soon.map((visit) => visit.machine.id)).toEqual(["m2"]);
-    expect(groups.fine.map((visit) => visit.machine.id)).toEqual(["m3"]);
+    expect(groups.tomorrow.map(({ visit }) => visit.machine.id)).toEqual(["m2"]);
+    expect(groups.soon.map(({ visit }) => visit.machine.id)).toEqual(["m3"]);
+    expect(groups.fine.map((visit) => visit.machine.id)).toEqual(["m4"]);
   });
 
-  it("shows counts, today's plan in full, the next 3 days as short rows and the rest closed", async () => {
-    mocks.loadMachinePlans.mockResolvedValue({ visits: visits(), failedMachines: [] });
-    render(
+  it("puts a machine under Today when it has a problem, even if its visit date is later", () => {
+    const later = { machine: machine("m5", "Unisel"), plan: plan("2026-12-20", [decision({})]), issues: [issue("m5", "payment")] };
+    const groups = groupVisits([later], NOW, SOON_END);
+    expect(groups.today.map(({ visit }) => visit.machine.id)).toEqual(["m5"]);
+  });
+
+  it("puts an item about to run out under Tomorrow even if the visit date is later, and overdue visits under Today", () => {
+    const runningOut = { machine: machine("m6", "KTM"), plan: plan("2026-12-07", [decision({ current_stock: 1, recommended_restock_qty: 4, days_to_stockout: 1 })]), issues: [] };
+    const overdue = { machine: machine("m7", "PKNS"), plan: plan("2026-12-02", [decision({})]), issues: [] };
+    const groups = groupVisits([runningOut, overdue], NOW, SOON_END);
+    expect(groups.tomorrow.map(({ visit }) => visit.machine.id)).toEqual(["m6"]);
+    expect(groups.today.map(({ visit }) => visit.machine.id)).toEqual(["m7"]);
+  });
+
+  function renderCard() {
+    return render(
       <LanguageProvider>
         <MemoryRouter>
           <NextVisitCard />
         </MemoryRouter>
       </LanguageProvider>,
     );
+  }
 
-    expect(await screen.findByText("Today: 1")).toBeInTheDocument();
-    expect(screen.getByText("Next 3 days: 1")).toBeInTheDocument();
-    expect(screen.getByText("All good: 1")).toBeInTheDocument();
-    const today = screen.getByRole("region", { name: "Needs action today" });
-    expect(within(today).getByText("UiTM Library")).toBeInTheDocument();
-    const soon = screen.getByRole("region", { name: "Visit in the next 3 days" });
-    expect(within(soon).getByText("Section 7 Shop").closest("details")?.open).toBe(false);
-    const fine = screen.getByText("All good for now (1)").closest("details") as HTMLDetailsElement;
-    expect(fine.open).toBe(false);
+  it("shows a tab per day with its count, opens on Today and shows its full plans", async () => {
+    mocks.loadMachinePlans.mockResolvedValue({ visits: visits(), failedMachines: [] });
+    renderCard();
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Today: 1", "Tomorrow: 1", "In 2–3 days: 1", "All good: 1"]);
+    expect(screen.getByRole("tab", { name: /^Today/ })).toHaveAttribute("aria-selected", "true");
+
+    const today = screen.getByRole("tabpanel", { name: /^Today/ });
+    expect(within(today).getByRole("link", { name: "Open UiTM Library: Empty slots: 1" })).toBeInTheDocument();
+    // The full plan, the usual way.
+    expect(within(today).getByText("Refill first")).toBeInTheDocument();
+    expect(within(today).getByText("Bring 10")).toBeInTheDocument();
+    expect(within(today).queryByText("MSU Lobby")).not.toBeInTheDocument();
+  });
+
+  it("switches days by tap and by arrow keys; later days show the visit date", async () => {
+    mocks.loadMachinePlans.mockResolvedValue({ visits: visits(), failedMachines: [] });
+    renderCard();
+
+    fireEvent.click(await screen.findByRole("tab", { name: /^Tomorrow/ }));
+    const tomorrow = screen.getByRole("tabpanel", { name: /^Tomorrow/ });
+    expect(within(tomorrow).getByText("MSU Lobby")).toBeInTheDocument();
+    expect(within(tomorrow).getByText("Almost empty: 1")).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: /^Tomorrow/ }), { key: "ArrowRight" });
+    const soonTab = screen.getByRole("tab", { name: /^In 2–3 days/ });
+    expect(soonTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(soonTab);
+    const soon = screen.getByRole("tabpanel", { name: /^In 2–3 days/ });
+    expect(within(soon).getByText("Section 7 Shop")).toBeInTheDocument();
+    expect(within(soon).getByText("Sun, 6 Dec")).toBeInTheDocument();
+
+    fireEvent.keyDown(soonTab, { key: "End" });
+    const fine = screen.getByRole("tabpanel", { name: /^All good/ });
     expect(within(fine).getByText("AEON Mall")).toBeInTheDocument();
+  });
+
+  it("opens on the first day that has machines, and says so plainly when a day is empty", async () => {
+    mocks.loadMachinePlans.mockResolvedValue({ visits: visits().slice(2), failedMachines: [] });
+    renderCard();
+
+    expect(await screen.findByRole("tab", { name: /^In 2–3 days/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: /^Tomorrow/ }));
+    expect(screen.getByText("No visits needed tomorrow.")).toBeInTheDocument();
+  });
+
+  it("uses Bahasa Melayu on the tabs", async () => {
+    mocks.loadMachinePlans.mockResolvedValue({ visits: visits(), failedMachines: [] });
+    render(
+      <LanguageProvider initialLanguage="ms">
+        <MemoryRouter>
+          <NextVisitCard />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Hari ini: 1", "Esok: 1", "Dalam 2–3 hari: 1", "Semua baik: 1"]);
   });
 });
 

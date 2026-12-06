@@ -124,3 +124,30 @@ def test_future_dated_demo_guesses_move_back_to_the_last_refresh_and_nothing_els
     # No schema, permission or guard change; no bypass of the view-only guard.
     for banned in ("DROP ", "ALTER ", "DELETE ", "INSERT ", "GRANT ", "REVOKE ", "CREATE ", "set_config"):
         assert banned not in code
+
+
+FUTURE_DATES = MIGRATION.with_name("202612060006_demo_fix_future_dates.sql")
+
+
+def test_future_dated_demo_records_move_back_by_one_amount_and_sales_times_stay() -> None:
+    sql = FUTURE_DATES.read_text(encoding="utf-8")
+    code = re.sub(r"--[^\n]*", "", sql)
+    # Only demo accounts, and every update is limited to that account's rows.
+    assert "FOR v_account IN SELECT owner_id, data_as_of FROM demo_readonly.accounts LOOP" in code
+    updates = re.findall(r"UPDATE public\.\w+[\s\S]*?;", code)
+    assert updates and all("WHERE owner_id = v_account.owner_id" in update for update in updates)
+    # One shared amount: newest record date minus data_as_of, applied only when it is ahead.
+    assert "v_shift := v_newest - v_account.data_as_of;" in code
+    assert "IF v_shift > INTERVAL '0' THEN" in code
+    assert "plan_date = plan_date - (created_at::DATE - (created_at - v_shift)::DATE)" in code
+    assert "SET stock_checked_at = v_account.data_as_of" in code
+    assert "AND stock_checked_at > v_account.data_as_of" in code
+    # Sale and restock times, the added date, saved guesses and data_as_of stay as they are.
+    for kept in ("sold_at", "restocked_at", "prediction_logs", "demo_readonly.accounts SET", "SET created_at = created_at - v_shift, stock"):
+        assert kept not in code
+    assert "UPDATE public.machines SET stock_checked_at" in code and "machines SET created_at" not in code
+    # The guard is off for this transaction only, then on again; no schema, row or permission change.
+    assert "set_config('vendraloop.allow_demo_changes', 'on', TRUE)" in code
+    assert "set_config('vendraloop.allow_demo_changes', 'off', TRUE)" in code
+    for banned in ("DROP ", "ALTER ", "DELETE ", "INSERT ", "GRANT ", "REVOKE ", "CREATE ", "current_stock", "status ="):
+        assert banned not in code

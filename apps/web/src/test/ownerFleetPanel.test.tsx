@@ -72,6 +72,21 @@ describe("Fleet map shows the owner's own machines", () => {
     expect(screen.getByRole("button", { name: "Set location" })).toBeInTheDocument();
   });
 
+  it("puts the machine list in a dropdown: closed when all are pinned, open when one still needs a pin", async () => {
+    mocks.listOwnerMachines.mockResolvedValueOnce([PINNED]).mockResolvedValueOnce([PINNED, UNPINNED]);
+    const first = renderPanel();
+
+    const allPinned = (await screen.findByText("Machine locations (1)")).closest("details") as HTMLDetailsElement;
+    expect(allPinned.open).toBe(false);
+    expect(within(allPinned).getByText("On the map: 1 · Not on the map yet: 0")).toBeInTheDocument();
+    first.unmount();
+
+    renderPanel();
+    const oneLeft = (await screen.findByText("Machine locations (2)")).closest("details") as HTMLDetailsElement;
+    expect(oneLeft.open).toBe(true);
+    expect(within(oneLeft).getByText("On the map: 1 · Not on the map yet: 1")).toBeInTheDocument();
+  });
+
   it("pins a machine: search box starts from its saved location, tap the map, save", async () => {
     mocks.listOwnerMachines
       .mockResolvedValueOnce([PINNED, UNPINNED])
