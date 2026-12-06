@@ -141,7 +141,7 @@ function NeedsAttention({ report }: { report: OwnerAttention }) {
           {report.needsRepair.slice(0, TOP_COUNT).map((machine) => (
             <li key={machine.machineId} className="flex min-w-0 flex-wrap items-start gap-2 py-3">
               <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-              <p className="min-w-0 flex-1 break-words text-sm text-ink">
+              <p className="min-w-0 flex-1 wrap-anywhere text-sm text-ink">
                 <span className="font-semibold">{machine.name} · {machine.machineCode}</span>
                 {": "}
                 {[...new Set(machine.problems.map((problem) => problemLabel(problem, t)))].join(", ")}

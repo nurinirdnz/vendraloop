@@ -230,11 +230,15 @@ describe("VEN-28 insights", () => {
   });
 
   it("explains an empty report in BM and still lists what needs attention", async () => {
-    owner.load = () => Promise.resolve({ status: "complete", report: sampleOwnerReport(false) });
+    const report = sampleOwnerReport(false);
+    const longName = "MesinPerpustakaan".repeat(8);
+    report.needsRepair = [{ ...report.needsRepair[0], name: longName }];
+    owner.load = () => Promise.resolve({ status: "complete", report });
     openInsights({ language: "ms" });
     expect(await screen.findByText("Belum ada jualan disimpan")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Pergi ke Mesin" })).toHaveAttribute("href", "/machines");
     expect(screen.getByText("Perlu perhatian anda")).toBeInTheDocument();
+    expect(screen.getByText(`${longName} · VM-01`).parentElement).toHaveClass("wrap-anywhere");
     expect(screen.queryByText("RM 0.00")).not.toBeInTheDocument();
   });
 

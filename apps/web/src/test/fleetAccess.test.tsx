@@ -181,6 +181,22 @@ describe("Fleet page access and today's route", () => {
     expect(await screen.findByText(/Tiada mesin yang perlu dilawati sekarang\./)).toBeInTheDocument();
   });
 
+  it("wraps long stop names and gives keyboard users a named Waze link for each stop", async () => {
+    signIn();
+    const firstName = "LibraryMachine".repeat(8);
+    mocks.listOwnerMachines.mockResolvedValue([
+      machine("m1", "VM-01", firstName, 3.0697, 101.5037, [slot("A1", "Water", 0)]),
+      machine("m2", "VM-02", "Hostel", 3.0811, 101.5222, [slot("A1", "Milo", 2)]),
+    ]);
+    renderFleet();
+
+    const first = await screen.findByRole("link", { name: `Open in Waze — ${firstName}` });
+    expect(within(first.closest("li")!).getByText(`${firstName} · VM-01`)).toHaveClass("wrap-anywhere");
+    first.focus();
+    await userEvent.setup().tab();
+    expect(screen.getByRole("link", { name: "Open in Waze — Hostel" })).toHaveFocus();
+  });
+
   it("asks for a pin when the only machine needing a visit is outside the route", async () => {
     signIn();
     mocks.listOwnerMachines.mockResolvedValue([
