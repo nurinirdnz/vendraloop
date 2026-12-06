@@ -17,6 +17,8 @@ export function ModelMonitoringPanel() {
   const format = makeMetricFormatters(language, copy.unavailable);
   const report = evaluation.status === "ready" ? evaluation.data : null;
   const runtime = monitoring.status === "ready" ? monitoring.data : null;
+  // Keep the release number visible while leaving internal model names in the API.
+  const version = /^v?(\d+(?:\.\d+){1,2})(?=$|[-+_])/i.exec(runtime?.model_version?.trim() ?? "")?.[1];
   const dataset = report?.provenance.tier_1_dataset ?? report?.provenance.statistical_metrics;
   const holdoutStart = report?.split_dates.test_start;
   const holdoutEnd = report?.split_dates.test_end;
@@ -130,7 +132,7 @@ export function ModelMonitoringPanel() {
             </p>
             {runtime.total_predictions_logged === 0 && <p className="text-sm text-muted">{copy.noPredictions}</p>}
             <MetricList readings={[
-              [copy.modelVersion, runtime.model_version || copy.unavailable],
+              [copy.modelVersion, version ?? copy.unavailable],
               [copy.logged, format.number(runtime.total_predictions_logged)],
               [copy.coldStart, format.number(runtime.cold_start_predictions)],
               [copy.trainedMode, format.number(runtime.ml_predictions)],

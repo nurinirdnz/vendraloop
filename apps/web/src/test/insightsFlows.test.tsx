@@ -76,7 +76,7 @@ const FORECAST: ForecastSeriesResponse = {
 };
 
 const MONITORING: DecisionMonitoring = {
-  model_version: "fixture-model",
+  model_version: "v1.0-lgbm-quantile-kaggle",
   artefacts_loaded: true,
   storage_backend: "supabase",
   total_predictions_logged: 10,
@@ -279,7 +279,7 @@ describe("VEN-28 insights", () => {
     const replay = screen.getByText(/Simulated inventory and costs/);
     expect(replay.closest("section")).toHaveAttribute("data-sample", "true");
     expect(screen.getByText(/123\.45/)).toBeInTheDocument();
-    expect(screen.getByText("fixture-model")).toBeInTheDocument();
+    expect(screen.getByText("Version").nextElementSibling).toHaveTextContent(/^1\.0$/);
     const benchmark = await screen.findByRole("table", { name: "Fleet strategy scoreboard" });
     expect(benchmark.closest("section")).toHaveAttribute("data-sample", "true");
     expect(within(benchmark).getByRole("columnheader", { name: "Strategy" })).toHaveAttribute("scope", "col");
@@ -313,7 +313,7 @@ describe("VEN-28 insights", () => {
   it("How VendraLoop works: keeps benchmark errors isolated and retries only that source", async () => {
     const fetch = openInsights({ benchmarkFails: true, page: "how" });
     expect(await screen.findByRole("alert")).toHaveTextContent(/data source is currently unavailable/i);
-    expect(await screen.findByText("fixture-model")).toBeInTheDocument();
+    expect((await screen.findByText("Version")).nextElementSibling).toHaveTextContent(/^1\.0$/);
     expect(await screen.findByText("30.5%")).toBeInTheDocument();
     expect(screen.queryByText("Visit every 3 days")).not.toBeInTheDocument();
 
