@@ -181,6 +181,17 @@ describe("Fleet page access and today's route", () => {
     expect(await screen.findByText(/Tiada mesin yang perlu dilawati sekarang\./)).toBeInTheDocument();
   });
 
+  it("asks for a pin when the only machine needing a visit is outside the route", async () => {
+    signIn();
+    mocks.listOwnerMachines.mockResolvedValue([
+      machine("m-low", "VM-02", "Hostel", null, null, [slot("A1", "Milo", 0)]),
+    ]);
+    renderFleet();
+
+    expect(await screen.findByText(/not on the map yet: 1\./)).toBeInTheDocument();
+    expect(screen.queryByText(/No machines need a visit/)).not.toBeInTheDocument();
+  });
+
   it("refreshes stock, route problems and returned audit rows after one confirmed save", async () => {
     signIn();
     const fetch = mockAuditSave(true);

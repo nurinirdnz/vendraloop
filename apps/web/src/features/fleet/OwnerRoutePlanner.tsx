@@ -70,7 +70,7 @@ export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
     return (
       <>
         {route.stops.length === 0 ? (
-          <p className="text-sm text-muted">{fleet.routeEmpty}</p>
+          route.unpinnedNeedingVisit === 0 && <p className="text-sm text-muted">{fleet.routeEmpty}</p>
         ) : (
           <>
             <p className="text-sm font-semibold text-ink">
