@@ -1,4 +1,4 @@
-import { useMemo, type RefObject } from "react";
+import { useMemo, type Ref } from "react";
 import QRCode from "qrcode";
 import { Box } from "lucide-react";
 import { en } from "../../i18n/en";
@@ -45,8 +45,8 @@ export function QrSvg({ text, label }: QrSvgProps) {
 }
 
 interface ReportStickerProps {
-  /** Lets the card mark this sticker for printing. */
-  stickerRef: RefObject<HTMLDivElement | null>;
+  /** Lets the card enable printing once the sticker is mounted. */
+  stickerRef: Ref<HTMLDivElement>;
   /** The link inside the QR code (the customer report page). */
   link: string;
   /** Spoken name of the QR picture, in the owner's language. */
@@ -81,7 +81,7 @@ export function ReportSticker({ stickerRef, link, qrLabel, machineName, machineC
       </div>
       <p className="mt-2 text-xs leading-snug">{en.reportQr.stickerBody}</p>
       <p className="text-xs leading-snug">{ms.reportQr.stickerBody}</p>
-      <p className="mt-2 text-[0.7rem] text-slate-600">
+      <p className="mt-2 wrap-anywhere text-[0.7rem] text-slate-600">
         {machineName} · {machineCode}
       </p>
     </div>

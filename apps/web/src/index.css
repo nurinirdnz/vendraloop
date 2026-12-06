@@ -382,6 +382,7 @@ body::before {
  * 8 cm wide at the top left of the paper, with no page background.
  */
 @media print {
+  html:has([data-print-sticker="active"]),
   body:has([data-print-sticker="active"]) {
     background: #ffffff !important;
   }
@@ -390,8 +391,23 @@ body::before {
     display: none;
   }
 
-  body:has([data-print-sticker="active"]) * {
+  :where(body:has([data-print-sticker="active"])) * {
     visibility: hidden;
+  }
+
+  /* Remove unrelated branches from layout so they cannot add blank pages. */
+  :where(body:has([data-print-sticker="active"]))
+    :not(:where([data-print-sticker="active"], [data-print-sticker="active"] *, :has([data-print-sticker="active"]))) {
+    display: none;
+  }
+
+  /* Keep the sticker's ancestors without their screen layout or reveal effects. */
+  :where(body:has([data-print-sticker="active"])) :has([data-print-sticker="active"]) {
+    display: contents;
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
   }
 
   [data-print-sticker="active"],
@@ -401,11 +417,9 @@ body::before {
   }
 
   [data-print-sticker="active"] {
-    position: absolute;
-    top: 0;
-    left: 0;
     width: 8cm;
-    max-width: none;
+    max-width: 100%;
     margin: 0;
+    break-inside: avoid;
   }
 }
