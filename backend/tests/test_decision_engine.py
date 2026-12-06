@@ -211,7 +211,8 @@ def test_per_slot_hybrid_dispatch_and_ml_censoring_uplift() -> None:
         wholesale_cost_rm=1.8,
         retail_price_rm=3.5,
         history_days=30,
-        recent_daily_sales=[3.0, 4.0, 5.0, 4.0, 3.0, 4.0, 5.0],
+        # About 1.3 a day: within what the trained model learned from.
+        recent_daily_sales=[1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0],
         empty_earlier_flag=False,
     )
     mature_censored = mature_normal.model_copy(
@@ -230,6 +231,80 @@ def test_per_slot_hybrid_dispatch_and_ml_censoring_uplift() -> None:
     assert forecasts[0].p50 == pytest.approx(4.0)
     assert forecasts[1].p50 == pytest.approx(5.0)
     assert forecasts[1].censoring_adjusted is True
+
+
+def _predictor_with_zero_model(limit: float = 1.5) -> DecisionPredictor:
+    """Predictor whose 'trained model' always says 0, like the real one does for busy slots."""
+
+    class _ZeroRegressor:
+        def predict(self, x: pd.DataFrame) -> list[float]:
+            return [0.0] * len(x)
+
+    predictor = DecisionPredictor(
+        settings=Settings(app_env="test", cold_start_min_days=14, model_max_recent_daily_mean=limit)
+    )
+    predictor._models = {"p50": _ZeroRegressor(), "p80": _ZeroRegressor(), "p90": _ZeroRegressor()}
+    predictor._artefacts_loaded = True
+    return predictor
+
+
+def _mature_slot(recent: list[float]) -> SlotInput:
+    return SlotInput(
+        sku_code="TEH-01",
+        product_name="Teh Tarik",
+        category="coffee_tea",
+        capacity=20,
+        current_stock=10,
+        wholesale_cost_rm=1.5,
+        retail_price_rm=3.0,
+        history_days=14,
+        recent_daily_sales=recent,
+        observed_daily_sales_mean=sum(recent) / len(recent),
+    )
+
+
+def test_busy_slots_use_their_own_sales_instead_of_the_out_of_range_model() -> None:
+    """A slot selling ~3 a day must not be told 'usually 0' by a model trained on near-zero sales."""
+    predictor = _predictor_with_zero_model()
+    busy = _mature_slot([3.0] * 14)
+
+    forecasts, machine_mode = predictor.predict_slots([busy])
+
+    assert machine_mode == "cold_start_prior"
+    assert forecasts[0].slot_inference_mode == "cold_start_prior"
+    # Same as the starter estimate: 14 days of own sales (3/day) blended with the
+    # coffee/tea typical amount (3.5/day, weight 7 days) = (14*3 + 7*3.5) / 21.
+    assert forecasts[0] == estimate_cold_start_quantiles(busy)
+    assert forecasts[0].p50 == pytest.approx(3.167, abs=0.001)
+
+
+def test_model_guard_boundary_uses_last_7_days_only() -> None:
+    """Exactly at the limit stays with the model; just above it does not; older busy days don't count."""
+    predictor = _predictor_with_zero_model(limit=1.5)
+    at_limit = _mature_slot([1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.5])  # last 7 days average 1.5
+    just_over = _mature_slot([1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.6])  # last 7 days average ~1.51
+    busy_long_ago = _mature_slot([9.0] * 7 + [1.0] * 7)  # busy only in the first week
+
+    forecasts, machine_mode = predictor.predict_slots([at_limit, just_over, busy_long_ago])
+
+    assert [f.slot_inference_mode for f in forecasts] == [
+        "calibrated_quantile_lgbm",
+        "cold_start_prior",
+        "calibrated_quantile_lgbm",
+    ]
+    assert machine_mode == "hybrid"
+
+
+def test_model_guard_uses_the_average_when_no_daily_series_is_sent() -> None:
+    """Without a daily list, the sent average decides; a missing average counts as 0 (model used)."""
+    predictor = _predictor_with_zero_model()
+    busy_average_only = _mature_slot([3.0]).model_copy(update={"recent_daily_sales": None})
+    no_numbers = busy_average_only.model_copy(update={"observed_daily_sales_mean": None})
+
+    forecasts, _ = predictor.predict_slots([busy_average_only, no_numbers])
+
+    assert forecasts[0].slot_inference_mode == "cold_start_prior"
+    assert forecasts[1].slot_inference_mode == "calibrated_quantile_lgbm"
 
 
 def test_evaluation_endpoint_returns_real_report_and_handles_missing_artefacts(
@@ -368,7 +443,8 @@ def test_boundary_cases_zero_stock_full_slot_and_zero_history(client: TestClient
                 "wholesale_cost_rm": 1.8,
                 "retail_price_rm": 3.5,
                 "history_days": 30,
-                "recent_daily_sales": [4.0, 5.0, 3.0, 6.0, 4.0, 5.0, 4.0],
+                # Within what the trained model learned from (about 1.3 a day).
+                "recent_daily_sales": [1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0],
             },
             {
                 "sku_code": "FULL-SLOT",
@@ -379,7 +455,7 @@ def test_boundary_cases_zero_stock_full_slot_and_zero_history(client: TestClient
                 "wholesale_cost_rm": 0.8,
                 "retail_price_rm": 2.5,
                 "history_days": 30,
-                "recent_daily_sales": [2.0, 2.0, 3.0, 2.0, 2.0, 1.0, 2.0],
+                "recent_daily_sales": [1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0],
             },
             {
                 "sku_code": "BRAND-NEW",

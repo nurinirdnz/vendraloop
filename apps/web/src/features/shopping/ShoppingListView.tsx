@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  Lightbulb,
   MessageCircle,
   Package,
   PackageOpen,
@@ -22,6 +21,7 @@ import {
 } from "../../lib/shopping";
 import { parseBudgetText, useSavedBudget } from "./useSavedBudget";
 import { useShoppingTicks } from "./useShoppingTicks";
+import { SlowSellers } from "./SlowSellers";
 import { useIsDemoUser } from "../auth/demoAccount";
 import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
@@ -389,23 +389,7 @@ export function ShoppingListView({ list, riskRm, ownerId }: ShoppingListViewProp
         <p className="mt-3 max-w-prose text-xs leading-relaxed text-muted">{copy.cartonNote}</p>
       </Card>
 
-      {list.slowSellers.length > 0 && (
-        <Card>
-          <div className="flex items-center gap-2.5">
-            <Lightbulb className="h-5 w-5 text-accent" aria-hidden="true" />
-            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
-              {copy.slowTitle}
-            </h2>
-          </div>
-          <ul className="mt-3 space-y-2">
-            {list.slowSellers.map((tip) => (
-              <li key={tip.key} className="text-sm leading-relaxed text-ink">
-                {formatText(copy.slowTip, { product: tip.productName, machine: tip.machineName })}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      {list.slowSellers.length > 0 && <SlowSellers tips={list.slowSellers} />}
     </div>
   );
 }
