@@ -315,11 +315,11 @@ describe("VEN-28 insights", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/data source is currently unavailable/i);
     expect(await screen.findByText("fixture-model")).toBeInTheDocument();
     expect(await screen.findByText("30.5%")).toBeInTheDocument();
-    expect(screen.queryByText("Fixed 3-Day Schedule")).not.toBeInTheDocument();
+    expect(screen.queryByText("Visit every 3 days")).not.toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Fixed 3-Day Schedule")).toBeInTheDocument();
+    expect(await screen.findByText("Visit every 3 days")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(5);
   });
 
