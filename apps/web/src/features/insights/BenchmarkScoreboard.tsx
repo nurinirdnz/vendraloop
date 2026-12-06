@@ -53,7 +53,7 @@ export function BenchmarkScoreboard() {
               const key = "policy_key" in row && typeof row.policy_key === "string" ? row.policy_key : row.policy_name;
               return (
                 <tr key={key}>
-                  <th scope="row" className="break-words px-2 py-3 align-top font-semibold">{strategyLabels.get(key) ?? row.policy_name}</th>
+                  <th scope="row" className="break-words px-2 py-3 align-top font-semibold">{strategyLabels.get(key) ?? copy.otherMethod}</th>
                   <td className="min-w-0 px-2 py-3 align-top">
                     <MetricList readings={[
                       [copy.visits, format.number(row.visits)],
