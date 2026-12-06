@@ -95,7 +95,7 @@ describe("Fleet page access and today's route", () => {
     expect(screen.getByText("Sign in to see your fleet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
     expect(screen.queryByLabelText("Own machines map")).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Save a machine file (optional)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Save a machine file (optional)" })).not.toBeInTheDocument();
     expect(mocks.listOwnerMachines).not.toHaveBeenCalled();
     expect(mocks.fetchApprovalInbox).not.toHaveBeenCalled();
   });
@@ -107,7 +107,12 @@ describe("Fleet page access and today's route", () => {
     renderFleet();
 
     expect(await screen.findByLabelText("Own machines map")).toBeInTheDocument();
+    const mapCard = (await screen.findByRole("heading", { name: "Your machines on the map" })).closest("section");
     const route = (await screen.findByRole("heading", { name: "Today's route" })).parentElement as HTMLElement;
+    expect(mapCard).toHaveAttribute("data-reveal", "");
+    expect(route).toHaveAttribute("data-reveal", "");
+    expect(route.parentElement).toHaveAttribute("data-reveal-group", "");
+    expect(mapCard?.parentElement).toBe(route.parentElement);
     const stops = await within(route).findAllByRole("listitem");
     expect(stops).toHaveLength(2);
     // Urgent cooling problem first, then the nearest machine with a Low slot. The full machine is left out.
@@ -122,8 +127,11 @@ describe("Fleet page access and today's route", () => {
     // The sold-out machine has no pin, so it is counted, not placed.
     expect(within(route).getByText(/not on the map yet: 1\./)).toBeInTheDocument();
 
-    expect(screen.getByRole("heading", { name: "Save a machine file (optional)" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Review and approve trips" })).toBeInTheDocument();
+    const upload = screen.getByRole("region", { name: "Save a machine file (optional)" });
+    const approvals = screen.getByRole("region", { name: "Review and approve trips" });
+    expect(within(upload).getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(within(approvals).getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(approvals.querySelector("#approval-inbox")).toBeInTheDocument();
     expect(screen.queryByText("Simulated sample files")).not.toBeInTheDocument();
     await waitFor(() => expect(mocks.fetchApprovalInbox).toHaveBeenCalled());
     expect(fetchSpy).not.toHaveBeenCalled();

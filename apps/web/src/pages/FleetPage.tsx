@@ -33,18 +33,14 @@ export function FleetPage() {
     return (
       <>
         <OwnerFleetPanel />
-        <section aria-labelledby="fleet-audit" className="space-y-3" data-reveal="">
-          <h2 id="fleet-audit" className="text-base font-bold leading-tight tracking-tight text-ink">
-            {fleet.auditHeading}
-          </h2>
-          <DexUploader />
-        </section>
-        <section aria-labelledby="fleet-approvals" className="space-y-3" data-reveal="">
-          <h2 id="fleet-approvals" className="text-base font-bold leading-tight tracking-tight text-ink">
-            {fleet.approvalsHeading}
-          </h2>
-          <ApprovalInbox />
-        </section>
+        <div className="min-w-0 space-y-5" data-reveal-group="">
+          <section id="fleet-audit" aria-label={fleet.auditHeading} data-reveal="">
+            <DexUploader />
+          </section>
+          <section id="fleet-approvals" aria-label={fleet.approvalsHeading} data-reveal="">
+            <ApprovalInbox />
+          </section>
+        </div>
       </>
     );
   };
