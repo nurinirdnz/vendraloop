@@ -38,20 +38,18 @@ export function InsightsPage() {
           actionTo="/login"
         />
       ) : (
-      <div className="space-y-5" data-reveal-group="">
-        <div data-reveal="load">
+        <div className="min-w-0 space-y-5">
           <OwnerInsights />
+          <p data-reveal="" className="text-sm">
+            <Link
+              to="/how-it-works"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t.howItWorks.fromInsights}
+            </Link>
+          </p>
         </div>
-        <p data-reveal="" className="text-sm">
-          <Link
-            to="/how-it-works"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {t.howItWorks.fromInsights}
-          </Link>
-        </p>
-      </div>
       )}
     </div>
   );

@@ -11,7 +11,7 @@ import type { TranslationDictionary } from "../../i18n/en";
 import { cn } from "../../lib/cn";
 import { formatText } from "../../lib/format";
 import type { OpenProblem } from "../fleet/ownerRoute";
-import { loadOwnerInsights, TOP_COUNT, type OwnerInsights as Report, type ProductSales } from "./ownerReport";
+import { loadOwnerInsights, TOP_COUNT, type OwnerAttention, type ProductSales } from "./ownerReport";
 import { useInsightData } from "./useInsightData";
 
 const DailySalesChart = lazy(() => import("./DailySalesChart").then((module) => ({ default: module.DailySalesChart })));
@@ -41,7 +41,7 @@ function StatTile({ label, value, detail, tone }: { label: string; value: string
   return (
     <div className={cn("min-w-0 rounded-xl border p-3 sm:p-4", tone === "warning" ? "border-accent/25 bg-accent-soft" : "border-border bg-canvas")}>
       <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 text-xl font-extrabold leading-tight sm:text-2xl tracking-tight tabular-nums text-ink">{value}</p>
+      <p className="mt-1 wrap-anywhere text-xl font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-2xl">{value}</p>
       {detail && <div className="mt-1 text-xs leading-snug text-muted">{detail}</div>}
     </div>
   );
@@ -90,7 +90,7 @@ function RankedBars({
     <ol className="space-y-2.5" aria-label={label}>
       {rows.map((row) => (
         <li key={row.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
-          <span className="truncate text-sm text-ink" title={row.name}>{row.name}</span>
+          <span className="wrap-anywhere text-sm text-ink">{row.name}</span>
           <span className="text-sm font-semibold tabular-nums text-ink">{row.figure}</span>
           <span className="col-span-2 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
             <span
@@ -121,7 +121,7 @@ function productRows(products: ProductSales[], t: TranslationDictionary) {
 }
 
 /** "Needs your attention": repairs first, then sold-out items, then items that ran out early. */
-function NeedsAttention({ report }: { report: Report }) {
+function NeedsAttention({ report }: { report: OwnerAttention }) {
   const { t } = useLanguage();
   const copy = t.ownerReport;
   const hasRepairs = report.needsRepair.length > 0;
@@ -129,7 +129,7 @@ function NeedsAttention({ report }: { report: Report }) {
   const hasRanOut = report.ranOutEarly > 0;
 
   return (
-    <Card className="space-y-3">
+    <Card className="min-w-0 space-y-3" data-reveal="">
       <h2 className="flex items-center gap-2 text-lg font-bold leading-tight tracking-tight text-ink">
         <AlertTriangle className="h-5 w-5 text-accent" aria-hidden="true" />
         {copy.attentionTitle}
@@ -190,18 +190,28 @@ export function OwnerInsights() {
   if (result.status === "error") {
     return <ErrorBanner message={copy.error} retryLabel={t.errors.retry} onRetry={result.retry} />;
   }
-  const report = result.data;
+  if (result.data.status === "salesUnavailable") {
+    return (
+      <div className="min-w-0 space-y-5" data-reveal-group="">
+        <NeedsAttention report={result.data.report} />
+        <ErrorBanner message={copy.error} retryLabel={t.errors.retry} onRetry={result.retry} />
+      </div>
+    );
+  }
+  const { report } = result.data;
 
   if (!report.hasSales) {
     return (
-      <div className="space-y-5">
-        <EmptyState
-          icon={ShoppingBasket}
-          title={copy.emptyTitle}
-          description={copy.emptyBody}
-          actionLabel={copy.emptyAction}
-          actionTo="/machines"
-        />
+      <div className="min-w-0 space-y-5" data-reveal-group="">
+        <div data-reveal="">
+          <EmptyState
+            icon={ShoppingBasket}
+            title={copy.emptyTitle}
+            description={copy.emptyBody}
+            actionLabel={copy.emptyAction}
+            actionTo="/machines"
+          />
+        </div>
         <NeedsAttention report={report} />
       </div>
     );
@@ -215,8 +225,8 @@ export function OwnerInsights() {
   }));
 
   return (
-    <div className="space-y-5">
-      <Card className="space-y-5">
+    <div className="min-w-0 space-y-5" data-reveal-group="">
+      <Card className="min-w-0" data-reveal="">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <StatTile
             label={copy.salesWeek}
@@ -232,48 +242,48 @@ export function OwnerInsights() {
             tone={report.soldOutNow.items > 0 ? "warning" : undefined}
           />
         </div>
-
-        <div className="space-y-2">
-          <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.chartTitle}</h2>
-          <Suspense fallback={<LoadingState message={copy.loading} />}>
-            <DailySalesChart
-              days={report.days}
-              dailyAverageRm={report.dailyAverageRm}
-              formatMoney={format.money}
-              formatDay={format.day}
-            />
-          </Suspense>
-          <p className="max-w-prose text-xs leading-relaxed text-muted">{copy.chartHint}</p>
-          <details className="rounded-lg border border-border px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-medium text-primary focus-visible:outline-2 focus-visible:outline-primary">
-              {copy.seeDaily}
-            </summary>
-            <table className="mt-2 w-full text-left text-sm">
-              <thead className="text-xs text-muted">
-                <tr>
-                  <th scope="col" className="py-1 font-medium">{copy.dayColumn}</th>
-                  <th scope="col" className="py-1 text-right font-medium">{copy.salesColumn}</th>
-                  <th scope="col" className="py-1 text-right font-medium">{copy.itemsColumn}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {report.days.map((day) => (
-                  <tr key={day.date}>
-                    <th scope="row" className="py-1.5 font-medium text-ink">{format.day(day.date)}</th>
-                    <td className="py-1.5 text-right tabular-nums">{day.items > 0 ? format.money(day.revenueRm) : copy.tooltipNone}</td>
-                    <td className="py-1.5 text-right tabular-nums">{day.items > 0 ? format.whole(day.items) : "–"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
-        </div>
       </Card>
 
       <NeedsAttention report={report} />
 
-      <div className={cn("grid gap-5", report.slowSellers && "lg:grid-cols-2")}>
-        <Card className="space-y-3">
+      <Card className="min-w-0 space-y-2" data-reveal="">
+        <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.chartTitle}</h2>
+        <Suspense fallback={<LoadingState message={copy.loading} />}>
+          <DailySalesChart
+            days={report.days}
+            dailyAverageRm={report.dailyAverageRm}
+            formatMoney={format.money}
+            formatDay={format.day}
+          />
+        </Suspense>
+        <p className="max-w-prose text-xs leading-relaxed text-muted">{copy.chartHint}</p>
+        <details className="rounded-lg border border-border px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium text-primary focus-visible:outline-2 focus-visible:outline-primary">
+            {copy.seeDaily}
+          </summary>
+          <table className="mt-2 w-full table-fixed wrap-anywhere text-left text-sm">
+            <thead className="text-xs text-muted">
+              <tr>
+                <th scope="col" className="py-1 font-medium">{copy.dayColumn}</th>
+                <th scope="col" className="py-1 text-right font-medium">{copy.salesColumn}</th>
+                <th scope="col" className="py-1 text-right font-medium">{copy.itemsColumn}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {report.days.map((day) => (
+                <tr key={day.date}>
+                  <th scope="row" className="py-1.5 font-medium text-ink">{format.day(day.date)}</th>
+                  <td className="py-1.5 text-right tabular-nums">{day.items > 0 ? format.money(day.revenueRm) : copy.tooltipNone}</td>
+                  <td className="py-1.5 text-right tabular-nums">{day.items > 0 ? format.whole(day.items) : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      </Card>
+
+      <div className={cn("grid min-w-0 gap-5", report.slowSellers && "lg:grid-cols-2")} data-reveal="">
+        <Card className="min-w-0 space-y-3">
           <div>
             <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.bestTitle}</h2>
             <p className="mt-1 text-sm text-muted">{copy.bestHint}</p>
@@ -281,7 +291,7 @@ export function OwnerInsights() {
           <RankedBars rows={productRows(report.bestSellers, t)} label={copy.bestTitle} />
         </Card>
         {report.slowSellers && (
-          <Card className="space-y-3">
+          <Card className="min-w-0 space-y-3">
             <div>
               <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.slowTitle}</h2>
               <p className="mt-1 text-sm text-muted">{copy.slowHint}</p>
@@ -292,7 +302,7 @@ export function OwnerInsights() {
       </div>
 
       {machineRows.length > 1 && (
-        <Card className="space-y-3">
+        <Card className="min-w-0 space-y-3" data-reveal="">
           <div>
             <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">{copy.machinesTitle}</h2>
             <p className="mt-1 max-w-prose text-sm text-muted">{copy.machinesHint}</p>

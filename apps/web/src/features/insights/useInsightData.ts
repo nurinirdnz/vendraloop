@@ -10,7 +10,7 @@ type RequestState<T> =
 type InsightResult<T> =
   | { status: "loading" }
   | { status: "error"; message: string; retry: () => void }
-  | { status: "ready"; data: T };
+  | { status: "ready"; data: T; retry: () => void };
 
 /** Loads each panel independently and cancels its request when the panel closes or retries. */
 export function useInsightData<T>(fetchData: (signal: AbortSignal) => Promise<T>): InsightResult<T> {
@@ -32,7 +32,13 @@ export function useInsightData<T>(fetchData: (signal: AbortSignal) => Promise<T>
     return () => request.abort();
   }, [fetchData, attempt]);
 
-  if (state.status !== "error") return state;
+  const retry = (): void => {
+    setState({ status: "loading" });
+    setAttempt((value) => value + 1);
+  };
+
+  if (state.status === "loading") return state;
+  if (state.status === "ready") return { ...state, retry };
 
   let message = t.insights.requestFailed;
   if (state.error instanceof ApiClientError) {
@@ -46,9 +52,6 @@ export function useInsightData<T>(fetchData: (signal: AbortSignal) => Promise<T>
   return {
     status: "error",
     message,
-    retry: () => {
-      setState({ status: "loading" });
-      setAttempt((value) => value + 1);
-    },
+    retry,
   };
 }
