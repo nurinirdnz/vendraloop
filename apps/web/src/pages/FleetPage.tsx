@@ -1,3 +1,4 @@
+import { Fragment, useState } from "react";
 import { LogIn } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { LoadingState } from "../components/LoadingState";
@@ -15,6 +16,7 @@ import { useLanguage } from "../i18n/LanguageContext";
 export function FleetPage() {
   const { t } = useLanguage();
   const { isConfigured, isLoading, user } = useAuth();
+  const [auditRevision, setAuditRevision] = useState(0);
   const fleet = t.fleet;
 
   const renderBody = () => {
@@ -31,17 +33,17 @@ export function FleetPage() {
       );
     }
     return (
-      <>
-        <OwnerFleetPanel />
+      <Fragment key={user.id}>
+        <OwnerFleetPanel refreshKey={auditRevision} />
         <div className="min-w-0 space-y-5" data-reveal-group="">
           <section id="fleet-audit" aria-label={fleet.auditHeading} data-reveal="">
-            <DexUploader />
+            <DexUploader onSaved={() => setAuditRevision((revision) => revision + 1)} />
           </section>
           <section id="fleet-approvals" aria-label={fleet.approvalsHeading} data-reveal="">
-            <ApprovalInbox />
+            <ApprovalInbox refreshKey={auditRevision} />
           </section>
         </div>
-      </>
+      </Fragment>
     );
   };
 

@@ -118,6 +118,8 @@ describe("Save an audit file to my machine", () => {
 
   it("picks the matching machine, shows which slots match, and reports exactly what was saved", async () => {
     signIn();
+    const longName = "LibraryMachine".repeat(8);
+    mocks.listOwnerMachines.mockResolvedValue([OTHER, { ...MINE, name: longName }]);
     const fetchSpy = mockApi({ ...PREVIEW, persisted: true, slots_updated: 1, unmatched_slot_codes: ["102"] });
     const user = userEvent.setup();
     renderUploader();
@@ -131,9 +133,10 @@ describe("Save an audit file to my machine", () => {
 
     await user.click(screen.getByRole("button", { name: "Save to this machine" }));
 
-    expect(await screen.findByText("Stock updated for 1 slot on Library machine.")).toBeInTheDocument();
+    expect(await screen.findByText(`Stock updated for 1 slot on ${longName}.`)).toHaveClass("wrap-anywhere");
     expect(screen.getByText("Not updated, because this machine does not have them: 102")).toBeInTheDocument();
-    expect(screen.getByText("1 machine problem recorded.")).toBeInTheDocument();
+    expect(screen.getByText("Warm fridge")).toBeInTheDocument();
+    expect(screen.queryByText("1 machine problem recorded.")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See it in Machines" })).toHaveAttribute("href", "/machines");
 
     const [, init] = fetchSpy.mock.calls[1];

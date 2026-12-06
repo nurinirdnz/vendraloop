@@ -20,7 +20,7 @@ const OwnerMachinesMap = lazy(() =>
 type LoadState =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; machines: MachineWithSlots[] };
+  | { status: "ready"; machines: MachineWithSlots[]; refreshing: boolean };
 
 const LINK_CLASS =
   "font-semibold text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -40,7 +40,7 @@ function pinOf(machine: MachineWithSlots): LatLng | null {
  * tap or drag). While pinning, only the pin map is shown. Below it, "Today's
  * route" plans a simple visit order from the same machines.
  */
-export function OwnerFleetPanel() {
+export function OwnerFleetPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const { t } = useLanguage();
   const isDemo = useIsDemoUser();
   const fleet = t.fleet;
@@ -55,9 +55,12 @@ export function OwnerFleetPanel() {
 
   useEffect(() => {
     let active = true;
+    setLoad((current) => current.status === "ready"
+      ? { ...current, refreshing: true }
+      : { status: "loading" });
     listOwnerMachines()
       .then((machines) => {
-        if (active) setLoad({ status: "ready", machines });
+        if (active) setLoad({ status: "ready", machines, refreshing: false });
       })
       .catch(() => {
         if (active) setLoad({ status: "error" });
@@ -65,7 +68,7 @@ export function OwnerFleetPanel() {
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [reload, refreshKey]);
 
   if (load.status === "loading") return <LoadingState message={fleet.ownLoading} />;
   if (load.status === "error") {
@@ -107,6 +110,7 @@ export function OwnerFleetPanel() {
     <div className="min-w-0 space-y-5" data-reveal-group="">
       <Card className="min-w-0 space-y-3" data-reveal="">
         <h2 className="text-base font-bold leading-tight tracking-tight text-ink">{fleet.ownMapTitle}</h2>
+        {load.refreshing && <p role="status" className="text-sm text-muted">{fleet.ownLoading}</p>}
         {machines.length === 0 ? (
           <p className="text-sm text-muted">
             {fleet.ownNoMachines}{" "}
@@ -197,7 +201,7 @@ export function OwnerFleetPanel() {
           </>
         )}
       </Card>
-      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} />}
+      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} refreshKey={refreshKey} />}
     </div>
   );
 }

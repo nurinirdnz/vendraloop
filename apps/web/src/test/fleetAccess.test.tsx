@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, type LanguageCode } from "../i18n/LanguageContext";
@@ -33,14 +34,15 @@ function fromTable(table: string) {
   return chain;
 }
 
-function signIn(): void {
+function signIn(email = SESSION.user.email): void {
+  const session = { ...SESSION, user: { ...SESSION.user, email } };
   mocks.getSupabaseClient.mockReturnValue({
     auth: {
       onAuthStateChange: (callback: (event: string, value: typeof SESSION) => void) => {
-        callback("INITIAL_SESSION", SESSION);
+        callback("INITIAL_SESSION", session);
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
-      getSession: vi.fn().mockResolvedValue({ data: { session: SESSION }, error: null }),
+      getSession: vi.fn().mockResolvedValue({ data: { session }, error: null }),
     },
     from: fromTable,
   });
@@ -70,6 +72,36 @@ function renderFleet(language: LanguageCode = "en") {
   );
 }
 
+/** Uses synthetic reads to represent a DEX save replacing a stock gap with a cooling alert. */
+function mockAuditSave(persisted: boolean) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const requested = JSON.parse(String(init?.body)) as { persist: boolean };
+    if (requested.persist && persisted) {
+      mocks.listOwnerMachines.mockResolvedValue([
+        machine("m-low", "VM-02", "Hostel", 3.0651, 101.5034, [slot("A1", "Milo", 10)]),
+      ]);
+      mocks.issues = [{ machine_id: "m-low", issue_type: "cooling", severity: "warning" }];
+      mocks.fetchApprovalInbox.mockResolvedValue({
+        pending: [], autoApproved: [], audit: [{
+          id: "audit-test", actor: "dex_ingest", event_type: "dex_audit_ingested",
+          created_at: "2026-12-06T01:00:00Z",
+        }],
+      });
+    }
+    return Response.json({
+      machine_code: "VM-02", machine_name: "Hostel", file_format: "dex",
+      parsed_slots: [], detected_faults: [], warnings: [],
+      persisted: requested.persist && persisted, slots_updated: requested.persist && persisted ? 1 : null,
+    });
+  });
+}
+
+/** Opens a synthetic file through the actual picker and waits for machine matching. */
+async function previewAudit(user: ReturnType<typeof userEvent.setup>) {
+  await user.upload(screen.getByLabelText("Choose a file"), new File(["fixture"], "stock.dex"));
+  return screen.findByLabelText("Which machine is this file for?");
+}
+
 describe("Fleet page access and today's route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -86,6 +118,7 @@ describe("Fleet page access and today's route", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("asks a guest to sign in and shows no machines, map, files or trips", async () => {
@@ -146,5 +179,86 @@ describe("Fleet page access and today's route", () => {
 
     expect(await screen.findByRole("heading", { name: "Laluan hari ini" })).toBeInTheDocument();
     expect(await screen.findByText(/Tiada mesin yang perlu dilawati sekarang\./)).toBeInTheDocument();
+  });
+
+  it("wraps long stop names and gives keyboard users a named Waze link for each stop", async () => {
+    signIn();
+    const firstName = "LibraryMachine".repeat(8);
+    mocks.listOwnerMachines.mockResolvedValue([
+      machine("m1", "VM-01", firstName, 3.0697, 101.5037, [slot("A1", "Water", 0)]),
+      machine("m2", "VM-02", "Hostel", 3.0811, 101.5222, [slot("A1", "Milo", 2)]),
+    ]);
+    renderFleet();
+
+    const first = await screen.findByRole("link", { name: `Open in Waze — ${firstName}` });
+    expect(within(first.closest("li")!).getByText(`${firstName} · VM-01`)).toHaveClass("wrap-anywhere");
+    first.focus();
+    await userEvent.setup().tab();
+    expect(screen.getByRole("link", { name: "Open in Waze — Hostel" })).toHaveFocus();
+  });
+
+  it("asks for a pin when the only machine needing a visit is outside the route", async () => {
+    signIn();
+    mocks.listOwnerMachines.mockResolvedValue([
+      machine("m-low", "VM-02", "Hostel", null, null, [slot("A1", "Milo", 0)]),
+    ]);
+    renderFleet();
+
+    expect(await screen.findByText(/not on the map yet: 1\./)).toBeInTheDocument();
+    expect(screen.queryByText(/No machines need a visit/)).not.toBeInTheDocument();
+  });
+
+  it("refreshes stock, route problems and returned audit rows after one confirmed save", async () => {
+    signIn();
+    const fetch = mockAuditSave(true);
+    const user = userEvent.setup();
+    renderFleet();
+    const route = (await screen.findByRole("heading", { name: "Today's route" })).parentElement as HTMLElement;
+    expect(await within(route).findByText(/Milo × 8/)).toBeInTheDocument();
+    await previewAudit(user);
+    const machineReads = mocks.listOwnerMachines.mock.calls.length;
+    const auditReads = mocks.fetchApprovalInbox.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Save to this machine" }));
+
+    expect(await screen.findByText("Stock updated for 1 slot on Hostel.")).toBeInTheDocument();
+    expect(await within(route).findByText(/Warm fridge/)).toBeInTheDocument();
+    expect(within(route).queryByText(/Milo × 8/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Audit trail" })).toHaveTextContent("Audit file upload");
+    expect(mocks.listOwnerMachines).toHaveBeenCalledTimes(machineReads + 1);
+    expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(auditReads + 1);
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).persist)).toEqual([false, true]);
+  });
+
+  it("leaves Fleet reads and history alone when persistence is not confirmed", async () => {
+    signIn();
+    const fetch = mockAuditSave(false);
+    const user = userEvent.setup();
+    renderFleet();
+    await previewAudit(user);
+    const machineReads = mocks.listOwnerMachines.mock.calls.length;
+    const auditReads = mocks.fetchApprovalInbox.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Save to this machine" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't save this file/i);
+    expect(screen.queryByRole("table", { name: "Audit trail" })).not.toBeInTheDocument();
+    expect(mocks.listOwnerMachines).toHaveBeenCalledTimes(machineReads);
+    expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(auditReads);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets the shared demo preview a file without creating audit records or refreshing Fleet", async () => {
+    const email = "demo@vendraloop.test";
+    vi.stubEnv("VITE_DEMO_EMAIL", email);
+    vi.stubEnv("VITE_DEMO_PASSWORD", "synthetic-preview");
+    signIn(email);
+    const fetch = mockAuditSave(false);
+    renderFleet();
+    const user = userEvent.setup();
+    expect(await previewAudit(user)).toHaveValue("m-low");
+    expect(screen.queryByRole("button", { name: "Save to this machine" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Audit trail" })).not.toBeInTheDocument();
+    expect(mocks.listOwnerMachines).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).persist)).toEqual([false]);
   });
 });

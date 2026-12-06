@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PinnedMachine } from "../features/fleet/OwnerMachinesMap";
@@ -56,6 +56,23 @@ describe("Fleet map shows the owner's own machines", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.setMachineLocation.mockResolvedValue(undefined);
+  });
+
+  it("keeps the map visible while announcing that fresh machine data is loading", async () => {
+    let finishRefresh!: (machines: MachineWithSlots[]) => void;
+    const refresh = new Promise<MachineWithSlots[]>((resolve) => { finishRefresh = resolve; });
+    mocks.listOwnerMachines.mockResolvedValueOnce([PINNED]).mockReturnValueOnce(refresh);
+    const { rerender } = renderPanel();
+    const map = await screen.findByRole("list", { name: "Fake map pins" });
+
+    rerender(<LanguageProvider initialLanguage="en"><OwnerFleetPanel refreshKey={1} /></LanguageProvider>);
+    const loading = screen.getByText(/Loading your machines/);
+    expect(loading).toHaveAttribute("role", "status");
+    expect(screen.getByRole("list", { name: "Fake map pins" })).toBe(map);
+
+    await act(async () => finishRefresh([{ ...PINNED, name: "Library Annex" }]));
+    expect(map).toHaveTextContent("Library Annex");
+    expect(loading).not.toBeInTheDocument();
   });
 
   it("puts only pinned machines on the map and marks the rest as not on the map", async () => {

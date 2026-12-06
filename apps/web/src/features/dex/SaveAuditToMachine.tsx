@@ -7,7 +7,6 @@ import { ApiClientError, saveDexFileToMachine } from "../../lib/api";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient, listOwnerMachines, type MachineWithSlots } from "../../lib/supabase";
 import type { DexIngestResponse } from "../../types/api";
-import { useIsDemoUser } from "../auth/demoAccount";
 
 type MachinesState =
   | { status: "loading" }
@@ -20,11 +19,15 @@ type SaveState =
   | { status: "error"; message: string };
 
 interface SaveAuditToMachineProps {
+  ownerId: string;
+  isDemo: boolean;
   filename: string;
   /** The exact file text that was previewed; the same text is saved. */
   content: string;
   /** The preview reply, used to match the file's slots against the chosen machine. */
   report: DexIngestResponse;
+  /** Invalidate the owner's Fleet reads after persistence is confirmed. */
+  onSaved?: () => void;
 }
 
 const LINK_CLASS =
@@ -39,13 +42,11 @@ function findMatchingMachine(machines: MachineWithSlots[], fileMachineCode: stri
 /**
  * Lets a signed-in owner save a previewed audit file to one of their own
  * machines. Before saving it shows which file slots the chosen machine has;
- * after saving it says exactly how many slots were updated, which were not,
- * and how many machine problems were recorded. Never claims a save the server
- * did not confirm. The demo can check matches with saving disabled.
+ * after saving it shows the confirmed slot updates. Detected faults are shown
+ * in the preview. The demo can check matches with saving disabled.
  */
-export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMachineProps) {
+export function SaveAuditToMachine({ ownerId, isDemo, filename, content, report, onSaved }: SaveAuditToMachineProps) {
   const { language, t } = useLanguage();
-  const isDemo = useIsDemoUser();
   const dex = t.dex;
   const selectId = useId();
   const [machinesState, setMachinesState] = useState<MachinesState>({ status: "loading" });
@@ -106,15 +107,18 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
       const { data } = (await getSupabaseClient()?.auth.getSession()) ?? { data: { session: null } };
       const token = data.session?.access_token;
       if (request.signal.aborted) return;
-      if (!token) {
+      if (!token || data.session?.user.id !== ownerId) {
         setSaveState({ status: "error", message: dex.signInAgain });
         return;
       }
       const response = await saveDexFileToMachine(filename, content, chosen.id, token, request.signal);
       if (request.signal.aborted) return;
-      setSaveState(response.persisted
-        ? { status: "saved", response, machineName: chosen.name }
-        : { status: "error", message: dex.saveFailed });
+      if (!response.persisted) {
+        setSaveState({ status: "error", message: dex.saveFailed });
+        return;
+      }
+      setSaveState({ status: "saved", response, machineName: chosen.name });
+      onSaved?.();
     } catch (error) {
       if (request.signal.aborted) return;
       let message = dex.saveFailed;
@@ -174,7 +178,7 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
         {saved && (
           <div role="status" className="space-y-2 text-sm">
             <StatusBadge tone="success" label={dex.savedBadge} />
-            <p>
+            <p className="wrap-anywhere">
               {saved.response.slots_updated == null
                 ? dex.savedNoCount
                 : saved.response.slots_updated === 0
@@ -187,13 +191,6 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
             {(saved.response.unmatched_slot_codes ?? []).length > 0 && (
               <p className="text-muted">
                 {formatText(dex.notUpdated, { codes: (saved.response.unmatched_slot_codes ?? []).join(", ") })}
-              </p>
-            )}
-            {saved.response.detected_faults.length > 0 && (
-              <p>
-                {formatText(saved.response.detected_faults.length === 1 ? dex.savedFaultsOne : dex.savedFaults, {
-                  count: saved.response.detected_faults.length,
-                })}
               </p>
             )}
             <a href="/machines" className={LINK_CLASS}>{dex.seeInMachines}</a>

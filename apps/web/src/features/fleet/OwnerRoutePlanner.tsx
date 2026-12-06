@@ -35,7 +35,10 @@ function stopAction(stop: OwnerRouteStop, t: TranslationDictionary): { label: st
  * problem reports. Most urgent machine first, then the nearest next. Each stop
  * lists what to bring and what to fix, with a Waze link. Nothing is saved.
  */
-export function OwnerRoutePlanner({ machines }: { machines: readonly MachineWithSlots[] }) {
+export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
+  machines: readonly MachineWithSlots[];
+  refreshKey?: number;
+}) {
   const { language, t } = useLanguage();
   const fleet = t.fleet;
   const [state, setState] = useState<ProblemsState>({ status: "loading" });
@@ -54,7 +57,7 @@ export function OwnerRoutePlanner({ machines }: { machines: readonly MachineWith
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [reload, refreshKey]);
 
   const km = new Intl.NumberFormat(language === "ms" ? "ms-MY" : "en-MY", { maximumFractionDigits: 1 });
 
@@ -67,7 +70,7 @@ export function OwnerRoutePlanner({ machines }: { machines: readonly MachineWith
     return (
       <>
         {route.stops.length === 0 ? (
-          <p className="text-sm text-muted">{fleet.routeEmpty}</p>
+          route.unpinnedNeedingVisit === 0 && <p className="text-sm text-muted">{fleet.routeEmpty}</p>
         ) : (
           <>
             <p className="text-sm font-semibold text-ink">
