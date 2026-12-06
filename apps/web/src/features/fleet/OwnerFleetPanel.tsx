@@ -40,7 +40,7 @@ function pinOf(machine: MachineWithSlots): LatLng | null {
  * tap or drag). While pinning, only the pin map is shown. Below it, "Today's
  * route" plans a simple visit order from the same machines.
  */
-export function OwnerFleetPanel() {
+export function OwnerFleetPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const { t } = useLanguage();
   const isDemo = useIsDemoUser();
   const fleet = t.fleet;
@@ -65,7 +65,7 @@ export function OwnerFleetPanel() {
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [reload, refreshKey]);
 
   if (load.status === "loading") return <LoadingState message={fleet.ownLoading} />;
   if (load.status === "error") {

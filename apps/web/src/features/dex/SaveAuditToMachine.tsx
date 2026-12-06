@@ -25,6 +25,8 @@ interface SaveAuditToMachineProps {
   content: string;
   /** The preview reply, used to match the file's slots against the chosen machine. */
   report: DexIngestResponse;
+  /** Invalidate the owner's Fleet reads after persistence is confirmed. */
+  onSaved?: () => void;
 }
 
 const LINK_CLASS =
@@ -43,7 +45,7 @@ function findMatchingMachine(machines: MachineWithSlots[], fileMachineCode: stri
  * and how many machine problems were recorded. Never claims a save the server
  * did not confirm. The demo can check matches with saving disabled.
  */
-export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMachineProps) {
+export function SaveAuditToMachine({ filename, content, report, onSaved }: SaveAuditToMachineProps) {
   const { language, t } = useLanguage();
   const isDemo = useIsDemoUser();
   const dex = t.dex;
@@ -112,9 +114,12 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
       }
       const response = await saveDexFileToMachine(filename, content, chosen.id, token, request.signal);
       if (request.signal.aborted) return;
-      setSaveState(response.persisted
-        ? { status: "saved", response, machineName: chosen.name }
-        : { status: "error", message: dex.saveFailed });
+      if (!response.persisted) {
+        setSaveState({ status: "error", message: dex.saveFailed });
+        return;
+      }
+      setSaveState({ status: "saved", response, machineName: chosen.name });
+      onSaved?.();
     } catch (error) {
       if (request.signal.aborted) return;
       let message = dex.saveFailed;

@@ -46,7 +46,7 @@ function readAuditFile(file: File): Promise<string> {
  * owner can then save their own file to one of their machines. The demo can
  * preview files and slot matches. Sample files always stay preview only.
  */
-export function DexUploader() {
+export function DexUploader({ onSaved }: { onSaved?: () => void }) {
   const { language, t } = useLanguage();
   const { user } = useAuth();
   const isDemo = isDemoUser(user);
@@ -211,6 +211,7 @@ export function DexUploader() {
               filename={state.filename}
               content={state.content}
               report={state.report}
+              onSaved={onSaved}
             />
           )}
         </div>
