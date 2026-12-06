@@ -18,7 +18,7 @@ export interface PendingApproval {
 export interface ApprovalAuditEntry {
   id: string;
   actor: "owner" | "system_auto" | "dex_ingest";
-  summary: string;
+  event_type: string;
   created_at: string;
 }
 
@@ -70,7 +70,7 @@ export async function fetchApprovalInbox(
       .abortSignal(signal)
       .returns<AutoApprovedPlan[]>(),
     client.from("audit_logs")
-      .select("id,actor,summary,created_at")
+      .select("id,actor,event_type,created_at")
       .eq("owner_id", ownerId)
       .order("created_at", { ascending: false })
       .limit(RECENT_ROW_LIMIT)

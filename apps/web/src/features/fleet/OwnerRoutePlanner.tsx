@@ -84,10 +84,10 @@ export function OwnerRoutePlanner({ machines }: { machines: readonly MachineWith
                     </span>
                     <div className="min-w-0 flex-1 space-y-2">
                       <div>
-                        <p className="break-words text-sm font-semibold text-ink">
+                        <p className="wrap-anywhere text-sm font-semibold text-ink">
                           {stop.name} · {stop.machineCode}
                         </p>
-                        <p className="break-words text-xs text-muted">
+                        <p className="wrap-anywhere text-xs text-muted">
                           {stop.locationName}
                           {" · "}
                           {stop.sequence === 1 ? fleet.routeFirst : formatText(fleet.routeLegKm, { km: km.format(stop.legKm) })}
@@ -97,7 +97,7 @@ export function OwnerRoutePlanner({ machines }: { machines: readonly MachineWith
                       {stop.refill.length > 0 && (
                         <p className="flex items-start gap-1.5 text-sm text-ink">
                           <Package className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-                          <span className="min-w-0 break-words">
+                          <span className="min-w-0 wrap-anywhere">
                             <span className="font-medium">{fleet.bring}:</span>{" "}
                             {stop.refill.map((item) => `${item.productName} × ${item.items}`).join(", ")}
                           </span>
@@ -106,7 +106,7 @@ export function OwnerRoutePlanner({ machines }: { machines: readonly MachineWith
                       {stop.problems.length > 0 && (
                         <p className="flex items-start gap-1.5 text-sm text-ink">
                           <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-                          <span className="min-w-0 break-words">
+                          <span className="min-w-0 wrap-anywhere">
                             <span className="font-medium">{fleet.fix}:</span>{" "}
                             {stop.problems.map((problem) => problemLabel(problem, t)).join(", ")}
                           </span>
@@ -137,7 +137,7 @@ export function OwnerRoutePlanner({ machines }: { machines: readonly MachineWith
   };
 
   return (
-    <Card className="space-y-3">
+    <Card className="min-w-0 space-y-3" data-reveal="">
       <h2 className="flex items-center gap-2 text-base font-bold leading-tight tracking-tight text-ink">
         <RouteIcon className="h-5 w-5 text-primary" aria-hidden="true" />
         {fleet.routeTitle}

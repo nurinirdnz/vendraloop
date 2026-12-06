@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DecisionMonitoring } from "../features/insights/insightsApi";
-import { buildOwnerInsights, type OwnerInsights } from "../features/insights/ownerReport";
+import { buildOwnerInsights, type OwnerInsights, type OwnerInsightsLoad } from "../features/insights/ownerReport";
 import { LanguageProvider, type LanguageCode } from "../i18n/LanguageContext";
 import { HowItWorksPage } from "../pages/HowItWorksPage";
 import { InsightsPage } from "../pages/InsightsPage";
@@ -17,7 +17,7 @@ vi.mock("../features/auth/useAuth", () => ({
 
 /** The owner's own report: the real calculation, fed from fixed rows instead of Supabase. */
 const owner = vi.hoisted(() => ({
-  load: (): Promise<unknown> => Promise.reject(new Error("owner report not set")),
+  load: (): Promise<OwnerInsightsLoad> => Promise.reject(new Error("owner report not set")),
 }));
 vi.mock("../features/insights/ownerReport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/insights/ownerReport")>()),
@@ -163,7 +163,7 @@ describe("VEN-28 insights", () => {
   });
 
   beforeEach(() => {
-    owner.load = () => Promise.resolve(sampleOwnerReport());
+    owner.load = () => Promise.resolve({ status: "complete", report: sampleOwnerReport() });
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(288);
     vi.stubGlobal("ResizeObserver", class {
@@ -200,8 +200,32 @@ describe("VEN-28 insights", () => {
     expect(screen.getByRole("link", { name: "How are the estimates worked out?" })).toHaveAttribute("href", "/how-it-works");
   });
 
+  it("reveals the loaded sections in order and leaves long names free to wrap", async () => {
+    let finish!: (result: OwnerInsightsLoad) => void;
+    const pending = new Promise<OwnerInsightsLoad>((resolve) => { finish = resolve; });
+    owner.load = () => pending;
+    openInsights();
+    expect(screen.getByText("Loading your sales…").closest("[data-reveal]")).toBeNull();
+
+    const report = sampleOwnerReport();
+    const longName = "VeryLongProductName".repeat(6);
+    report.bestSellers = [{ ...report.bestSellers[0], productName: longName }];
+    finish({ status: "complete", report });
+
+    const overview = (await screen.findByText("Sales, last 7 days")).closest("section");
+    const attention = screen.getByRole("heading", { name: "Needs your attention" }).closest("section");
+    const sales = screen.getByRole("heading", { name: "Daily sales (RM), last 14 days" }).closest("section");
+    expect(overview).toHaveAttribute("data-reveal", "");
+    expect(overview?.parentElement).toHaveAttribute("data-reveal-group", "");
+    expect(overview?.nextElementSibling).toBe(attention);
+    expect(attention).toHaveAttribute("data-reveal", "");
+    expect(attention?.nextElementSibling).toBe(sales);
+    expect(sales).toHaveAttribute("data-reveal", "");
+    expect(screen.getByText(longName)).toHaveClass("wrap-anywhere");
+  });
+
   it("explains an empty report in BM and still lists what needs attention", async () => {
-    owner.load = () => Promise.resolve(sampleOwnerReport(false));
+    owner.load = () => Promise.resolve({ status: "complete", report: sampleOwnerReport(false) });
     openInsights({ language: "ms" });
     expect(await screen.findByText("Belum ada jualan disimpan")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Pergi ke Mesin" })).toHaveAttribute("href", "/machines");
@@ -209,11 +233,29 @@ describe("VEN-28 insights", () => {
     expect(screen.queryByText("RM 0.00")).not.toBeInTheDocument();
   });
 
+  it("keeps known machine problems visible when sales fail and retries sales", async () => {
+    const report = sampleOwnerReport();
+    const load = vi.fn<() => Promise<OwnerInsightsLoad>>()
+      .mockResolvedValueOnce({ status: "salesUnavailable", report })
+      .mockResolvedValueOnce({ status: "complete", report });
+    owner.load = load;
+    openInsights();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your sales could not be loaded.");
+    expect(screen.getByText("Sold-out items: 1. Machines affected: 1.")).toBeInTheDocument();
+    expect(screen.queryByText("Sales, last 7 days")).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Sales, last 7 days")).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("shows a friendly error and retries the owner report", async () => {
     let calls = 0;
     owner.load = () => {
       calls += 1;
-      return calls === 1 ? Promise.reject(new Error("network")) : Promise.resolve(sampleOwnerReport());
+      return calls === 1
+        ? Promise.reject(new Error("network"))
+        : Promise.resolve({ status: "complete", report: sampleOwnerReport() });
     };
     openInsights();
     expect(await screen.findByText("Your sales could not be loaded. Please try again.")).toBeInTheDocument();

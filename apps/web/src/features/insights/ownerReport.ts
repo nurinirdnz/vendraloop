@@ -97,6 +97,14 @@ export interface OwnerInsights {
   needsRepair: MachineNeedingRepair[];
 }
 
+/** Stock and repair findings that are available independently of sales. */
+export type OwnerAttention = Pick<OwnerInsights, "soldOutNow" | "ranOutEarly" | "needsRepair">;
+
+/** Separates a sales read failure from a successful report with no recorded sales. */
+export type OwnerInsightsLoad =
+  | { status: "complete"; report: OwnerInsights }
+  | { status: "salesUnavailable"; report: OwnerAttention };
+
 const dayKeyFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: TIME_ZONE,
   year: "numeric",
@@ -261,15 +269,19 @@ async function listSalesSince(sinceIso: string, signal: AbortSignal): Promise<Sa
   }
 }
 
-/** Loads the owner's machines, recent sales and open problems, and builds the report. */
-export async function loadOwnerInsights(signal: AbortSignal): Promise<OwnerInsights> {
+/** Loads the owner report and keeps confirmed stock and repair findings if sales cannot be read. */
+export async function loadOwnerInsights(signal: AbortSignal): Promise<OwnerInsightsLoad> {
   const now = new Date();
   // One extra day back, so the first Malaysia-time day is complete in any time zone.
   const since = new Date(now.getTime() - (REPORT_DAYS + 1) * DAY_MS).toISOString();
   const [machines, sales, problems] = await Promise.all([
     listOwnerMachines(),
-    listSalesSince(since, signal),
+    listSalesSince(since, signal).catch(() => null),
     listOpenProblems(),
   ]);
-  return buildOwnerInsights(machines, sales, problems, now);
+  const report = buildOwnerInsights(machines, sales ?? [], problems, now);
+  if (sales !== null) return { status: "complete", report };
+
+  const { soldOutNow, ranOutEarly, needsRepair } = report;
+  return { status: "salesUnavailable", report: { soldOutNow, ranOutEarly, needsRepair } };
 }

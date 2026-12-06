@@ -104,8 +104,8 @@ export function OwnerFleetPanel() {
   }
 
   return (
-    <div className="space-y-4">
-      <Card className="space-y-3">
+    <div className="min-w-0 space-y-5" data-reveal-group="">
+      <Card className="min-w-0 space-y-3" data-reveal="">
         <h2 className="text-base font-bold leading-tight tracking-tight text-ink">{fleet.ownMapTitle}</h2>
         {machines.length === 0 ? (
           <p className="text-sm text-muted">
@@ -151,8 +151,8 @@ export function OwnerFleetPanel() {
                   <li key={machine.id} className="space-y-3 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="break-words text-sm font-semibold">{machine.name} · {machine.machine_code}</p>
-                        <p className="break-words text-sm text-muted">{machine.location_name}</p>
+                        <p className="wrap-anywhere text-sm font-semibold">{machine.name} · {machine.machine_code}</p>
+                        <p className="wrap-anywhere text-sm text-muted">{machine.location_name}</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge tone={pin ? "success" : "warning"} label={pin ? fleet.ownOnMap : fleet.ownNotOnMap} />

@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { buildOwnerInsights, dayKey, type SaleRecord } from "../features/insights/ownerReport";
+import { describe, expect, it, vi } from "vitest";
+import { buildOwnerInsights, dayKey, loadOwnerInsights, type SaleRecord } from "../features/insights/ownerReport";
+import * as ownerRoute from "../features/fleet/ownerRoute";
+import * as supabase from "../lib/supabase";
 import type { MachineWithSlots, SlotRow } from "../lib/supabase";
 
 /** Fixed "now": 6 Dec 2026, 12:00 Malaysia time. */
@@ -30,6 +32,33 @@ function sale(machineId: string, slotId: string | null, units: number, revenue: 
 }
 
 describe("owner report", () => {
+  it("returns only stock and repair findings if the sales query fails", async () => {
+    const row = machine("m1", [slot("s1", "m1", "Water", 0)]);
+    const listMachines = vi.spyOn(supabase, "listOwnerMachines").mockResolvedValue([row]);
+    const listProblems = vi.spyOn(ownerRoute, "listOpenProblems").mockResolvedValue([
+      { machineId: "m1", kind: "issue", issueType: "coil_jam", urgent: true },
+    ]);
+    const client = vi.spyOn(supabase, "getSupabaseClient").mockImplementation(() => {
+      throw new Error("Sales connection unavailable");
+    });
+
+    try {
+      const result = await loadOwnerInsights(new AbortController().signal);
+      expect(result).toEqual({
+        status: "salesUnavailable",
+        report: {
+          soldOutNow: { items: 1, machines: 1 },
+          ranOutEarly: 0,
+          needsRepair: [expect.objectContaining({ machineId: "m1", urgent: true })],
+        },
+      });
+    } finally {
+      listMachines.mockRestore();
+      listProblems.mockRestore();
+      client.mockRestore();
+    }
+  });
+
   it("compares this week with last week and works out profit from buy prices", () => {
     const machines = [machine("m1", [slot("s1", "m1", "Iced coffee")])];
     const report = buildOwnerInsights(machines, [

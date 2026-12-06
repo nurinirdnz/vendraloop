@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalInbox } from "../features/approvals/ApprovalInbox";
@@ -38,7 +38,7 @@ const PENDING: ApprovalInboxData = {
   audit: [{
     id: "audit-auto",
     actor: "system_auto",
-    summary: "Routine refill accepted automatically.",
+    event_type: "route_plan_created",
     created_at: CREATED_AT,
   }],
 };
@@ -75,17 +75,15 @@ describe("VEN-27 approval inbox", () => {
       button: "Approve order",
       feedback: "Order approved.",
       badge: "Approved",
-      auditSummary: "Depot restock approved.",
     },
     {
       decision: "rejected",
       button: "Reject plan",
       feedback: "Plan rejected.",
       badge: "Rejected",
-      auditSummary: "Depot restock rejected.",
     },
   ] as const)("submits the $decision decision once and reloads the audit trail", async ({
-    decision, button, feedback, badge, auditSummary,
+    decision, button, feedback, badge,
   }) => {
     mockSession(SESSION);
     mocks.fetchApprovalInbox
@@ -93,7 +91,7 @@ describe("VEN-27 approval inbox", () => {
       .mockResolvedValueOnce({
         pending: [],
         autoApproved: PENDING.autoApproved,
-        audit: [{ id: "audit-owner", actor: "owner", summary: auditSummary, created_at: CREATED_AT }],
+        audit: [{ id: "audit-owner", actor: "owner", event_type: `approval_${decision}`, created_at: CREATED_AT }],
       } satisfies ApprovalInboxData);
     mocks.submitApprovalDecision.mockResolvedValue({
       approval_id: APPROVAL_ID,
@@ -103,18 +101,19 @@ describe("VEN-27 approval inbox", () => {
     const user = userEvent.setup();
     render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
 
-    expect(await screen.findByText("Routine refill accepted automatically.")).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Audit trail" })).toHaveTextContent("Restock plan created");
     expect(screen.getByText("Auto-approved")).toBeInTheDocument();
     expect(screen.getByText("Not enough stock in your store room")).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "Audit trail" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Time" })).toHaveAttribute("scope", "col");
     expect(screen.getByRole("columnheader", { name: "Actor" })).toHaveAttribute("scope", "col");
     expect(screen.getByRole("columnheader", { name: "Summary" })).toHaveAttribute("scope", "col");
     await user.click(screen.getByRole("button", { name: button }));
 
     expect(await screen.findByText(feedback)).toBeInTheDocument();
-    expect(screen.getByText(badge)).toBeInTheDocument();
-    expect(await screen.findByText(auditSummary)).toBeInTheDocument();
+    expect(within(screen.getByRole("status")).getByText(badge)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Saved to your history below.");
+    const trail = await screen.findByRole("table", { name: "Audit trail" });
+    expect(within(trail).getByRole("cell", { name: badge })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve order" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject plan" })).not.toBeInTheDocument();
     expect(mocks.submitApprovalDecision).toHaveBeenCalledTimes(1);
@@ -124,6 +123,87 @@ describe("VEN-27 approval inbox", () => {
       expect.any(AbortSignal),
     );
     expect(mocks.fetchApprovalInbox).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["approved", "Approve order", "Order approved."],
+    ["rejected", "Reject plan", "Plan rejected."],
+  ] as const)("shows the %s decision without claiming it was recorded", async (decision, button, feedback) => {
+    mockSession(SESSION);
+    mocks.fetchApprovalInbox.mockResolvedValue(PENDING);
+    mocks.submitApprovalDecision.mockResolvedValue({
+      approval_id: APPROVAL_ID, status: decision, audit_logged: false,
+    });
+    const user = userEvent.setup();
+    render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
+
+    await user.click(await screen.findByRole("button", { name: button }));
+    const status = await screen.findByText(new RegExp(feedback));
+    expect(status).toHaveTextContent("The audit entry has yet to be confirmed.");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Saved to your history below.");
+    expect(screen.getByRole("link", { name: "Open Restock list" })).toHaveAttribute("href", "/shopping");
+    expect(screen.getByRole("link", { name: "Update stock in Machines" })).toHaveAttribute("href", "/machines");
+  });
+
+  it.each([
+    {
+      language: "en",
+      title: "Audit trail",
+      eventLabels: [
+        "Approved", "Rejected", "Audit file upload", "Audit file upload",
+        "Restock plan created", "Restock plan prepared", "Older request replaced", "Not available",
+      ],
+      ruleLabels: [
+        "Not enough stock in your store room", "Above the automatic approval limit",
+        "Urgent machine repair", "Within the automatic approval limit", "Other check",
+      ],
+    },
+    {
+      language: "ms",
+      title: "Rekod aktiviti",
+      eventLabels: [
+        "Diluluskan", "Ditolak", "Muat naik fail audit", "Muat naik fail audit",
+        "Pelan tambah stok dibuat", "Pelan tambah stok disediakan", "Permintaan lama diganti", "Tiada maklumat",
+      ],
+      ruleLabels: [
+        "Stok di stor tidak cukup", "Lebih had lulus automatik",
+        "Mesin perlu dibaiki segera", "Dalam had lulus automatik", "Semakan lain",
+      ],
+    },
+  ] as const)("labels all known events and gives unknown codes a safe fallback in $language", async ({
+    language, title, eventLabels, ruleLabels,
+  }) => {
+    const events = [
+      ["approval_approved", "owner"],
+      ["approval_rejected", "owner"],
+      ["csv_audit_ingested", "dex_ingest"],
+      ["dex_audit_ingested", "dex_ingest"],
+      ["route_plan_created", "system_auto"],
+      ["route_plan_generated", "system_auto"],
+      ["approval_replaced", "system_auto"],
+      ["future_event_example", "system_auto"],
+    ] as const;
+
+    mockSession(SESSION);
+    mocks.fetchApprovalInbox.mockResolvedValue({
+      ...PENDING,
+      pending: [{
+        ...PENDING.pending[0],
+        matched_rules: [
+          ...PENDING.pending[0].matched_rules, "CRITICAL_HEALTH_REVIEW", "WITHIN_TIER1_AUTO_POLICY",
+          "INTERNAL_RULE_A", "INTERNAL_RULE_B", "INTERNAL_RULE_A",
+        ],
+      }],
+      audit: events.map(([event_type, actor]) => ({ id: event_type, actor, event_type, created_at: CREATED_AT })),
+    } satisfies ApprovalInboxData);
+    render(<LanguageProvider initialLanguage={language}><ApprovalInbox /></LanguageProvider>);
+
+    const trail = await screen.findByRole("table", { name: title });
+    const rows = within(trail).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[2].textContent)).toEqual(eventLabels);
+    const ruleList = screen.getByText(ruleLabels[0]).closest("ul") as HTMLUListElement;
+    expect(within(ruleList).getAllByRole("listitem").map((item) => item.textContent)).toEqual(ruleLabels);
+    expect(screen.queryByText(/INTERNAL_RULE|future_event_example|route_plan_|approval_replaced/)).not.toBeInTheDocument();
   });
 
   it("keeps a rejected API request in the inbox with a bilingual error", async () => {

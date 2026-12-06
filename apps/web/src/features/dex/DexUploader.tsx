@@ -4,6 +4,7 @@ import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
 import { StatusBadge } from "../../components/StatusBadge";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 import { isDemoUser } from "../auth/demoAccount";
 import { useAuth } from "../auth/useAuth";
 import { useLanguage } from "../../i18n/LanguageContext";
@@ -42,9 +43,8 @@ function readAuditFile(file: File): Promise<string> {
 
 /**
  * Uploads one audit at a time and shows what the file says (a preview). The
- * owner can then save their own file to one of their machines. Sample files
- * are offered only on the shared demo account, whose machines match them, and
- * can be saved there; on any other account a sample file stays preview only.
+ * owner can then save their own file to one of their machines. The demo can
+ * preview files and slot matches. Sample files always stay preview only.
  */
 export function DexUploader() {
   const { language, t } = useLanguage();
@@ -87,8 +87,7 @@ export function DexUploader() {
         return;
       }
 
-      // Sample files fit the demo account's sample machines, so only there can they be saved.
-      const sample = !isDemo && (!sourceIsFile || isSampleAudit(content));
+      const sample = !sourceIsFile || isSampleAudit(content);
       const report = await ingestDexFile(filename, content, request.signal);
       if (request.signal.aborted) return;
       uploadCount.current += 1;
@@ -198,14 +197,15 @@ export function DexUploader() {
           data-sample={state.sample ? "true" : undefined}
         >
           <div className="flex flex-wrap items-start gap-2">
-            <p role="status" className="min-w-0 break-words font-semibold">
+            <p role="status" className="min-w-0 wrap-anywhere font-semibold">
               {state.report.machine_name} · {state.report.machine_code}
             </p>
             <StatusBadge tone="neutral" label={state.sample ? dex.samples : dex.preview} />
           </div>
           <AuditDetails report={state.report} />
-          {state.sample && <p className="text-sm text-muted">{dex.sampleNotSaved}</p>}
-          {!state.sample && user && (
+          {isDemo && <DemoViewOnlyNote />}
+          {state.sample && !isDemo && <p className="text-sm text-muted">{dex.sampleNotSaved}</p>}
+          {user && (isDemo || !state.sample) && (
             <SaveAuditToMachine
               key={state.uploadId}
               filename={state.filename}

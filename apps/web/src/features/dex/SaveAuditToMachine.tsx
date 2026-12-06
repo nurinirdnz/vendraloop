@@ -8,7 +8,6 @@ import { formatText } from "../../lib/format";
 import { getSupabaseClient, listOwnerMachines, type MachineWithSlots } from "../../lib/supabase";
 import type { DexIngestResponse } from "../../types/api";
 import { useIsDemoUser } from "../auth/demoAccount";
-import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 type MachinesState =
   | { status: "loading" }
@@ -42,7 +41,7 @@ function findMatchingMachine(machines: MachineWithSlots[], fileMachineCode: stri
  * machines. Before saving it shows which file slots the chosen machine has;
  * after saving it says exactly how many slots were updated, which were not,
  * and how many machine problems were recorded. Never claims a save the server
- * did not confirm.
+ * did not confirm. The demo can check matches with saving disabled.
  */
 export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMachineProps) {
   const { language, t } = useLanguage();
@@ -81,6 +80,7 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
     );
   }
   if (machinesState.machines.length === 0) {
+    if (isDemo) return null;
     return (
       <p className="text-sm text-muted">
         {dex.noMachines}{" "}
@@ -98,7 +98,7 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
 
   /** Sends the previewed file to the server with the owner's sign-in and the chosen machine. */
   async function save(): Promise<void> {
-    if (!chosen || activeSave.current) return;
+    if (isDemo || !chosen || activeSave.current) return;
     const request = new AbortController();
     activeSave.current = request;
     setSaveState({ status: "saving" });
@@ -129,9 +129,13 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
   }
 
   return (
-    <section aria-labelledby={`${selectId}-title`} className="space-y-3 border-t border-border pt-3">
-      <h3 id={`${selectId}-title`} className="font-semibold">{dex.saveTitle}</h3>
-      <p className="max-w-prose text-sm leading-relaxed text-muted">{dex.saveIntro}</p>
+    <section aria-labelledby={isDemo ? undefined : `${selectId}-title`} className="space-y-3 border-t border-border pt-3">
+      {!isDemo && (
+        <>
+          <h3 id={`${selectId}-title`} className="font-semibold">{dex.saveTitle}</h3>
+          <p className="max-w-prose text-sm leading-relaxed text-muted">{dex.saveIntro}</p>
+        </>
+      )}
       <div className="space-y-1">
         <label htmlFor={selectId} className="block text-sm font-semibold">{dex.chooseMachine}</label>
         <select
@@ -151,11 +155,10 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
         <div className="space-y-1 text-sm">
           <p>{formatText(dex.matchCount, { matched: fileCodes.length - missingCodes.length, total: fileCodes.length })}</p>
           {missingCodes.length > 0 && (
-            <p className="text-muted">{formatText(dex.notOnMachine, { codes: missingCodes.join(", ") })}</p>
+            <p className="wrap-anywhere text-muted">{formatText(dex.notOnMachine, { codes: missingCodes.join(", ") })}</p>
           )}
         </div>
       )}
-      {!saved && isDemo && <DemoViewOnlyNote />}
       {!saved && !isDemo && (
         <button
           type="button"

@@ -184,7 +184,9 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
             </p>
             {outcome.response.status === "rejected" && (
               <div className="space-y-2 pt-1">
-                <p className="max-w-prose leading-relaxed text-muted">{copy.rejectedNextStep}</p>
+                {outcome.response.audit_logged && (
+                  <p className="max-w-prose leading-relaxed text-muted">{copy.rejectedNextStep}</p>
+                )}
                 <div className="flex flex-wrap gap-3">
                   <a
                     href="/machines"
@@ -203,7 +205,9 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
             )}
             {outcome.response.status === "approved" && (
               <div className="space-y-2 pt-1">
-                <p className="max-w-prose leading-relaxed text-muted">{copy.approvedNextStep}</p>
+                {outcome.response.audit_logged && (
+                  <p className="max-w-prose leading-relaxed text-muted">{copy.approvedNextStep}</p>
+                )}
                 <div className="flex flex-wrap gap-3">
                   <a
                     href="/shopping"
@@ -256,9 +260,8 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                         <div className="space-y-1 text-sm">
                           <p className="font-medium">{copy.matchedRules}</p>
                           <ul className="list-disc space-y-1 pl-5 text-muted">
-                            {[...new Set(approval.matched_rules)].map((rule) => (
-                              <li key={rule} className="break-words">{ruleLabels.get(rule) ?? rule}</li>
-                            ))}
+                            {[...new Set(approval.matched_rules.map((rule) => ruleLabels.get(rule) ?? copy.otherCheck))]
+                              .map((label) => <li key={label} className="wrap-anywhere">{label}</li>)}
                           </ul>
                         </div>
                       )}
