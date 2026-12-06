@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+﻿import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
@@ -44,6 +44,22 @@ function validateDetails(name: string, location: string, t: TranslationDictionar
   if (!name.trim()) errors.name = t.wizard.nameError;
   if (!location.trim()) errors.location = t.wizard.locationError;
   return errors;
+}
+
+/**
+ * After a failed Next/Save, scrolls to the first wrong field in `form` and puts
+ * the cursor there. Falls back to the error banner. Respects reduced motion.
+ */
+function focusFirstError(form: HTMLFormElement): void {
+  requestAnimationFrame(() => {
+    const field = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const target =
+      field ?? form.closest("section, div")?.querySelector<HTMLElement>('[role="alert"]');
+    if (!target) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    if (field) field.focus({ preventScroll: true });
+  });
 }
 
 interface AddMachineWizardProps {
@@ -101,10 +117,12 @@ export function AddMachineWizard({
 
   const handleNext = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const form = event.currentTarget;
     const errors = validateDetails(name, location, t);
     setDetailErrors(errors);
     if (errors.name || errors.location) {
       setShowFixErrors(true);
+      focusFirstError(form);
       return;
     }
     setShowFixErrors(false);
@@ -114,11 +132,13 @@ export function AddMachineWizard({
   const handleSave = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (isDemo) return;
+    const form = event.currentTarget;
     const errors = validateSlots(slots, t);
     setSlotErrors(errors);
     setSaveError("");
     if (Object.keys(errors).length > 0) {
       setShowFixErrors(true);
+      focusFirstError(form);
       return;
     }
     setShowFixErrors(false);
@@ -256,9 +276,9 @@ export function AddMachineWizard({
             {isDemo ? (
               <DemoViewOnlyNote />
             ) : (
-            <button type="submit" disabled={isSaving} className={primaryButton}>
-              {isSaving ? t.wizard.saving : t.wizard.save}
-            </button>
+              <button type="submit" disabled={isSaving} className={primaryButton}>
+                {isSaving ? t.wizard.saving : t.wizard.save}
+              </button>
             )}
             <button
               type="button"
