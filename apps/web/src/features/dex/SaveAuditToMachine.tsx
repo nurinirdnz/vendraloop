@@ -8,7 +8,6 @@ import { formatText } from "../../lib/format";
 import { getSupabaseClient, listOwnerMachines, type MachineWithSlots } from "../../lib/supabase";
 import type { DexIngestResponse } from "../../types/api";
 import { useIsDemoUser } from "../auth/demoAccount";
-import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 type MachinesState =
   | { status: "loading" }
@@ -81,7 +80,7 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
     );
   }
   if (machinesState.machines.length === 0) {
-    if (isDemo) return <DemoViewOnlyNote />;
+    if (isDemo) return null;
     return (
       <p className="text-sm text-muted">
         {dex.noMachines}{" "}
@@ -160,7 +159,6 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
           )}
         </div>
       )}
-      {!saved && isDemo && <DemoViewOnlyNote />}
       {!saved && !isDemo && (
         <button
           type="button"

@@ -92,7 +92,8 @@ describe("VEN-23 machine audits", () => {
     expect(screen.queryByText("COIL_101_VEND_JAM")).not.toBeInTheDocument();
     expect(screen.getByText("Machine match panel")).toBeInTheDocument();
     expect(screen.getByRole("status").closest("[data-sample]")).toHaveAttribute("data-sample", "true");
-    expect(screen.getByText("Sample files are for preview only. They are not saved to your account.")).toBeInTheDocument();
+    expect(screen.getByText(/Saving is off in the demo account/)).toBeInTheDocument();
+    expect(screen.queryByText("Sample files are for preview only. They are not saved to your account.")).not.toBeInTheDocument();
 
     const cooling = screen.getByRole("button", { name: /try a sample file.*hospital shah alam/i });
     cooling.focus();

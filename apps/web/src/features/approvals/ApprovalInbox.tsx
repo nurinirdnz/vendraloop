@@ -260,7 +260,7 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
                         <div className="space-y-1 text-sm">
                           <p className="font-medium">{copy.matchedRules}</p>
                           <ul className="list-disc space-y-1 pl-5 text-muted">
-                            {[...new Set(approval.matched_rules.map((rule) => ruleLabels.get(rule) ?? t.insights.unavailable))]
+                            {[...new Set(approval.matched_rules.map((rule) => ruleLabels.get(rule) ?? copy.otherCheck))]
                               .map((label) => <li key={label} className="wrap-anywhere">{label}</li>)}
                           </ul>
                         </div>

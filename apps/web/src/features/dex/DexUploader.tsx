@@ -4,6 +4,7 @@ import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
 import { StatusBadge } from "../../components/StatusBadge";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 import { isDemoUser } from "../auth/demoAccount";
 import { useAuth } from "../auth/useAuth";
 import { useLanguage } from "../../i18n/LanguageContext";
@@ -202,7 +203,8 @@ export function DexUploader() {
             <StatusBadge tone="neutral" label={state.sample ? dex.samples : dex.preview} />
           </div>
           <AuditDetails report={state.report} />
-          {state.sample && <p className="text-sm text-muted">{dex.sampleNotSaved}</p>}
+          {isDemo && <DemoViewOnlyNote />}
+          {state.sample && !isDemo && <p className="text-sm text-muted">{dex.sampleNotSaved}</p>}
           {user && (isDemo || !state.sample) && (
             <SaveAuditToMachine
               key={state.uploadId}

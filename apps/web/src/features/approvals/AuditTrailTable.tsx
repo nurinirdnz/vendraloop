@@ -22,6 +22,9 @@ export function AuditTrailTable({ entries, formatDate }: AuditTrailTableProps) {
     ["approval_rejected", copy.rejectedStatus],
     ["csv_audit_ingested", copy.fileImport],
     ["dex_audit_ingested", copy.fileImport],
+    ["route_plan_created", copy.routePlanCreated],
+    ["route_plan_generated", copy.routePlanGenerated],
+    ["approval_replaced", copy.approvalReplaced],
   ]);
 
   return (

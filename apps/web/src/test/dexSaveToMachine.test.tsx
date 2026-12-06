@@ -230,7 +230,8 @@ describe("Save an audit file to my machine", () => {
     expect(screen.getByText("1 of 2 slots in this file match this machine.")).toBeInTheDocument();
     await user.selectOptions(select, "machine-other");
     expect(screen.getByText("0 of 2 slots in this file match this machine.")).toBeInTheDocument();
-    expect(screen.getByText(/Saving is off in the demo account/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Saving is off in the demo account/)).toHaveLength(1);
+    expect(screen.queryByText("Sample files are for preview only. They are not saved to your account.")).not.toBeInTheDocument();
     expect(screen.queryByText("Save this file to your machine")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save to this machine" })).not.toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalledTimes(1);

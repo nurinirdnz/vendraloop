@@ -101,7 +101,7 @@ describe("VEN-27 approval inbox", () => {
     const user = userEvent.setup();
     render(<LanguageProvider><ApprovalInbox /></LanguageProvider>);
 
-    expect(await screen.findByRole("table", { name: "Audit trail" })).toHaveTextContent("Not available");
+    expect(await screen.findByRole("table", { name: "Audit trail" })).toHaveTextContent("Restock plan created");
     expect(screen.getByText("Auto-approved")).toBeInTheDocument();
     expect(screen.getByText("Not enough stock in your store room")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Time" })).toHaveAttribute("scope", "col");
@@ -146,26 +146,64 @@ describe("VEN-27 approval inbox", () => {
   });
 
   it.each([
-    ["en", "Audit trail", "Audit file upload", "Not available", "Not enough stock in your store room"],
-    ["ms", "Rekod aktiviti", "Muat naik fail audit", "Tiada maklumat", "Stok di stor tidak cukup"],
-  ] as const)("localises known labels and hides unknown codes in %s", async (language, title, upload, fallback, stock) => {
+    {
+      language: "en",
+      title: "Audit trail",
+      eventLabels: [
+        "Approved", "Rejected", "Audit file upload", "Audit file upload",
+        "Restock plan created", "Restock plan prepared", "Older request replaced", "Not available",
+      ],
+      ruleLabels: [
+        "Not enough stock in your store room", "Above the automatic approval limit",
+        "Urgent machine repair", "Within the automatic approval limit", "Other check",
+      ],
+    },
+    {
+      language: "ms",
+      title: "Rekod aktiviti",
+      eventLabels: [
+        "Diluluskan", "Ditolak", "Muat naik fail audit", "Muat naik fail audit",
+        "Pelan tambah stok dibuat", "Pelan tambah stok disediakan", "Permintaan lama diganti", "Tiada maklumat",
+      ],
+      ruleLabels: [
+        "Stok di stor tidak cukup", "Lebih had lulus automatik",
+        "Mesin perlu dibaiki segera", "Dalam had lulus automatik", "Semakan lain",
+      ],
+    },
+  ] as const)("labels all known events and gives unknown codes a safe fallback in $language", async ({
+    language, title, eventLabels, ruleLabels,
+  }) => {
+    const events = [
+      ["approval_approved", "owner"],
+      ["approval_rejected", "owner"],
+      ["csv_audit_ingested", "dex_ingest"],
+      ["dex_audit_ingested", "dex_ingest"],
+      ["route_plan_created", "system_auto"],
+      ["route_plan_generated", "system_auto"],
+      ["approval_replaced", "system_auto"],
+      ["future_event_example", "system_auto"],
+    ] as const;
+
     mockSession(SESSION);
     mocks.fetchApprovalInbox.mockResolvedValue({
       ...PENDING,
-      pending: [{ ...PENDING.pending[0], matched_rules: ["WAREHOUSE_SHORTAGE_ORDER", "INTERNAL_RULE_A", "INTERNAL_RULE_B"] }],
-      audit: [
-        { id: "upload", actor: "dex_ingest", event_type: "csv_audit_ingested", created_at: CREATED_AT },
-        { id: "other", actor: "system_auto", event_type: "internal_event", created_at: CREATED_AT },
-      ],
+      pending: [{
+        ...PENDING.pending[0],
+        matched_rules: [
+          ...PENDING.pending[0].matched_rules, "CRITICAL_HEALTH_REVIEW", "WITHIN_TIER1_AUTO_POLICY",
+          "INTERNAL_RULE_A", "INTERNAL_RULE_B", "INTERNAL_RULE_A",
+        ],
+      }],
+      audit: events.map(([event_type, actor]) => ({ id: event_type, actor, event_type, created_at: CREATED_AT })),
     } satisfies ApprovalInboxData);
     render(<LanguageProvider initialLanguage={language}><ApprovalInbox /></LanguageProvider>);
 
     const trail = await screen.findByRole("table", { name: title });
-    expect(within(trail).getAllByRole("cell", { name: upload })).toHaveLength(2);
-    expect(within(trail).getByRole("cell", { name: fallback })).toBeInTheDocument();
-    expect(screen.getAllByText(fallback)).toHaveLength(2);
-    expect(screen.getByText(stock)).toBeInTheDocument();
-    expect(screen.queryByText(/INTERNAL_RULE|internal_event|csv_audit_ingested/)).not.toBeInTheDocument();
+    const rows = within(trail).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[2].textContent)).toEqual(eventLabels);
+    const ruleList = screen.getByText(ruleLabels[0]).closest("ul") as HTMLUListElement;
+    expect(within(ruleList).getAllByRole("listitem").map((item) => item.textContent)).toEqual(ruleLabels);
+    expect(screen.queryByText(/INTERNAL_RULE|future_event_example|route_plan_|approval_replaced/)).not.toBeInTheDocument();
   });
 
   it("keeps a rejected API request in the inbox with a bilingual error", async () => {
