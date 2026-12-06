@@ -25,7 +25,11 @@ from app.decision_engine.cold_start import (
     enforce_monotonic_quantiles,
     estimate_cold_start_quantiles,
 )
-from app.decision_engine.features import build_feature_dataframe, build_temporal_feature_row
+from app.decision_engine.features import (
+    ROLLING_WINDOW_DAYS,
+    build_feature_dataframe,
+    build_temporal_feature_row,
+)
 from app.schemas.decision import InferenceMode, SlotInput
 
 logger = logging.getLogger("vendraloop.decision.predictor")
@@ -108,6 +112,17 @@ class DecisionPredictor:
             )
             return False
 
+    @staticmethod
+    def _recent_daily_mean(slot: SlotInput) -> float:
+        """Average units/day over the slot's last 7 days, the same window as `rolling_mean_7d`.
+
+        Falls back to `observed_daily_sales_mean` (or 0) when no daily series is sent.
+        """
+        if slot.recent_daily_sales:
+            window = [max(0.0, float(val)) for val in slot.recent_daily_sales[-ROLLING_WINDOW_DAYS:]]
+            return sum(window) / len(window)
+        return max(0.0, float(slot.observed_daily_sales_mean or 0.0))
+
     def predict_slots(
         self,
         slots: list[SlotInput],
@@ -120,6 +135,11 @@ class DecisionPredictor:
         for that slot only while keeping `calibrated_quantile_lgbm` active on
         mature slots (reporting `"hybrid"` at the machine level). Applies a
         bounded `1.25x` censoring uplift when `empty_earlier_flag=True`.
+
+        A slot selling more than `model_max_recent_daily_mean` units/day over its
+        last 7 days also uses the starter estimate (built from its own sales):
+        the trained model never learned such busy sales and predicts about 0
+        for them. Such slots are logged as `cold_start_prior`, the method used.
         """
         if not self._artefacts_loaded:
             forecasts = [estimate_cold_start_quantiles(slot) for slot in slots]
@@ -131,6 +151,9 @@ class DecisionPredictor:
 
         for idx, slot in enumerate(slots):
             if slot.history_days < self._settings.cold_start_min_days:
+                results[idx] = estimate_cold_start_quantiles(slot)
+                continue
+            if self._recent_daily_mean(slot) > self._settings.model_max_recent_daily_mean:
                 results[idx] = estimate_cold_start_quantiles(slot)
                 continue
 

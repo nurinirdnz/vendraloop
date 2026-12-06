@@ -1007,7 +1007,10 @@ describe("ShoppingPage (VEN-29)", () => {
     renderWithLanguage(<ShoppingPage />);
 
     expect(await screen.findByRole("heading", { name: "Slow sellers" })).toBeInTheDocument();
-    expect(screen.getByText(/Chips at UiTM FSKM Machine sells less than 1 a day/)).toBeInTheDocument();
+    expect(screen.getByText(/1 item sells less than 1 a day/)).toBeInTheDocument();
+    expect(screen.getByText("Chips")).toBeInTheDocument();
+    expect(screen.getByText("UiTM FSKM Machine")).toBeInTheDocument();
+    expect(screen.getByText("Usually about 0.3 a day")).toBeInTheDocument();
     expect(screen.getAllByText("Nothing to buy right now. All slots have enough stock.")).toHaveLength(1);
   });
 });

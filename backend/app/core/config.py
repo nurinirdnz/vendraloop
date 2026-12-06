@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     model_artifacts_dir: str = "../ml/artifacts"
     model_version: str = "v0.1-cold-start"
     cold_start_min_days: int = Field(default=14, ge=1, le=90)
+    # Busiest last-7-day average (units/day) the trained model is trusted for. Its public
+    # training data was 95% zero-sale days: 5,543 rows averaged 0.5-1.5 a day but only 382
+    # averaged 1.5-2.5 and 11 averaged over 4, so above this it predicts about 0 whatever
+    # the real sales. Busier slots use the starter estimate built from their own sales.
+    model_max_recent_daily_mean: float = Field(default=1.5, gt=0.0)
     default_overage_cost_ratio: float = Field(default=0.15, gt=0.0, lt=1.0)
     tier1_approval_limit_rm: float = Field(default=350.0, ge=0.0)
 

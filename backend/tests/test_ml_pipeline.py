@@ -141,7 +141,8 @@ def test_train_and_predictor_share_identical_feature_columns() -> None:
     """ml/train.py and DecisionPredictor consume the exact same 8 columns in order."""
     assert tuple(TRAIN_FEATURE_COLUMNS) == FEATURE_COLUMNS
 
-    settings = Settings(app_env="test", cold_start_min_days=14)
+    # This test checks the model wiring, so the busy-slot guard is lifted out of the way.
+    settings = Settings(app_env="test", cold_start_min_days=14, model_max_recent_daily_mean=100.0)
     predictor = DecisionPredictor(settings=settings)
     stub_p50 = _RecordingRegressor(3.0)
     stub_p80 = _RecordingRegressor(5.0)
@@ -184,7 +185,8 @@ def test_trained_joblib_artefacts_under_2mb_and_load_cleanly_for_live_inference(
     total_bytes = sum(path.stat().st_size for path in joblib_files)
     assert total_bytes < 2 * 1024 * 1024
 
-    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir))
+    # Checks the real model files load and answer, so the busy-slot guard is lifted out of the way.
+    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir), model_max_recent_daily_mean=100.0)
     predictor = DecisionPredictor(settings=settings)
     assert predictor.load_artefacts() is True
 
@@ -305,7 +307,8 @@ def test_evaluation_api_matches_evaluation_report_json_exactly() -> None:
 
     artifacts_dir = _REPO_ROOT / "ml" / "artifacts"
     disk_report = json.loads((artifacts_dir / "evaluation_report.json").read_text(encoding="utf-8"))
-    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir))
+    # Checks the real model files load and answer, so the busy-slot guard is lifted out of the way.
+    settings = Settings(app_env="test", model_artifacts_dir=str(artifacts_dir), model_max_recent_daily_mean=100.0)
     with TestClient(create_app(settings_override=settings)) as local_client:
         resp = local_client.get("/api/v1/decision/evaluation")
         assert resp.status_code == 200

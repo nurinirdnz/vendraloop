@@ -66,12 +66,13 @@ class DecisionEngineService:
         if inference_mode == "cold_start_prior":
             notice = (
                 "Prepared using conservative starter estimates because this machine has "
-                "limited sales history or no trained model loaded yet."
+                "limited sales history, sells more than the trained model has learned "
+                "from, or no trained model is loaded yet."
             )
         elif inference_mode == "hybrid":
             notice = (
                 "Prepared using calibrated LightGBM forecasts for mature slots and "
-                "starter estimates for newly added slots."
+                "starter estimates for newly added or very busy slots."
             )
         else:
             notice = "Prepared using calibrated LightGBM quantile forecasts."
