@@ -6,7 +6,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
 import { useAuth } from "../features/auth/useAuth";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
-import { MachineList } from "../features/machines/MachineList";
+import { MachineList, machineIdFromHash } from "../features/machines/MachineList";
 import { RepairContactProvider } from "../features/repair/RepairContactContext";
 import { useLanguage } from "../i18n/LanguageContext";
 import { writeStockDraft } from "../features/machines/stockDraft";
@@ -236,6 +236,7 @@ export function MachinesPage() {
             onSlotsChanged={handleSlotsChanged}
             onSlotRemoved={handleSlotRemoved}
             onMachineRemoved={handleMachineRemoved}
+            linkedMachineId={machineIdFromHash(hash)}
           />
         </RepairContactProvider>
       </div>

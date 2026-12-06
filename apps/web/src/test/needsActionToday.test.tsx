@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { groupVisits } from "../features/decision/visitGroups";
 import { NextVisitCard } from "../features/decision/NextVisitCard";
 import type { MachineVisit } from "../features/decision/loadMachinePlans";
 import { actionReasonsToday } from "../features/decision/nextVisit";
@@ -237,6 +238,52 @@ describe("Home 'Needs action today' (VEN-39)", () => {
   });
 });
 
+describe("Home groups: busy machines first", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const visits = (): MachineVisit[] => [
+    { machine: machine("m1", "UiTM Library"), plan: plan("2026-12-04", [decision({ current_stock: 0, recommended_restock_qty: 10, days_to_stockout: 0 })]), issues: [] },
+    { machine: machine("m2", "Section 7 Shop"), plan: plan("2026-12-06", [decision({})]), issues: [] },
+    { machine: machine("m3", "AEON Mall"), plan: plan("2026-12-20", [decision({})]), issues: [] },
+  ];
+
+  it("sorts machines into today, the next 3 days and all good", () => {
+    const groups = groupVisits(visits(), NOW, "2026-12-07");
+    expect(groups.today.map(({ visit }) => visit.machine.id)).toEqual(["m1"]);
+    expect(groups.soon.map((visit) => visit.machine.id)).toEqual(["m2"]);
+    expect(groups.fine.map((visit) => visit.machine.id)).toEqual(["m3"]);
+  });
+
+  it("shows counts, today's plan in full, the next 3 days as short rows and the rest closed", async () => {
+    mocks.loadMachinePlans.mockResolvedValue({ visits: visits(), failedMachines: [] });
+    render(
+      <LanguageProvider>
+        <MemoryRouter>
+          <NextVisitCard />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText("Today: 1")).toBeInTheDocument();
+    expect(screen.getByText("Next 3 days: 1")).toBeInTheDocument();
+    expect(screen.getByText("All good: 1")).toBeInTheDocument();
+    const today = screen.getByRole("region", { name: "Needs action today" });
+    expect(within(today).getByText("UiTM Library")).toBeInTheDocument();
+    const soon = screen.getByRole("region", { name: "Visit in the next 3 days" });
+    expect(within(soon).getByText("Section 7 Shop").closest("details")?.open).toBe(false);
+    const fine = screen.getByText("All good for now (1)").closest("details") as HTMLDetailsElement;
+    expect(fine.open).toBe(false);
+    expect(within(fine).getByText("AEON Mall")).toBeInTheDocument();
+  });
+});
+
 describe("Machines page opened from Home (VEN-39)", () => {
   it("moves focus to the machine named in the link", async () => {
     mocks.listOwnerMachines.mockResolvedValue([
@@ -252,8 +299,9 @@ describe("Machines page opened from Home (VEN-39)", () => {
       </LanguageProvider>,
     );
 
-    await screen.findByText("Section 7 Shop");
+    await screen.findByRole("heading", { name: "Section 7 Shop" });
     const target = document.getElementById("machine-m2");
+    expect(target).toBeVisible();
     expect(target).not.toBeNull();
     expect(document.activeElement).toBe(target);
   });
@@ -272,8 +320,14 @@ describe("Machines page opened from Home (VEN-39)", () => {
       </LanguageProvider>,
     );
 
-    await screen.findByText("Section 7 Shop");
+    await screen.findByRole("heading", { name: "Section 7 Shop" });
     expect(document.activeElement).toBe(document.getElementById("machine-m2"));
+
+    // The linked machine is open; the owner then opens the first machine from its tile.
+    fireEvent.click(screen.getByRole("button", { name: /^UiTM Library/ }));
+    await screen.findByRole("heading", { name: "UiTM Library" });
+    // Opening a tile moves focus to that machine's card on the next frame.
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById("machine-m1")));
 
     const addOnFirst = screen.getByRole("button", { name: "Test add item m1" });
     addOnFirst.focus();

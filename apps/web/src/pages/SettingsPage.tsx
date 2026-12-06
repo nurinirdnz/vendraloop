@@ -1,3 +1,5 @@
+import { Info } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Card } from "../components/Card";
 import { StatusBadge } from "../components/StatusBadge";
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
@@ -91,6 +93,22 @@ export function SettingsPage() {
           </div>
         </dl>
       </Card>
+        </div>
+
+        <div data-reveal="">
+          <Card>
+            <h2 className="text-lg font-bold leading-tight tracking-tight text-ink">
+              {t.howItWorks.title}
+            </h2>
+            <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">{t.howItWorks.subtitle}</p>
+            <Link
+              to="/how-it-works"
+              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t.howItWorks.fromInsights}
+            </Link>
+          </Card>
         </div>
 
         <div data-reveal="">

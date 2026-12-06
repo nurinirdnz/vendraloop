@@ -58,3 +58,69 @@ def test_refresh_only_moves_dates_for_the_calling_demo_account() -> None:
     assert "current_stock" not in sql and "status =" not in sql
     assert "GRANT EXECUTE ON FUNCTION public.refresh_demo_data() TO authenticated" in sql
     assert "REVOKE ALL ON FUNCTION public.refresh_demo_data() FROM PUBLIC, anon" in sql
+
+
+ADDED_DATES = MIGRATION.with_name("202612060003_demo_machine_added_dates.sql")
+
+
+def test_demo_machines_are_added_before_their_first_sale_and_only_demo_rows_change() -> None:
+    sql = ADDED_DATES.read_text(encoding="utf-8")
+    # One day before the first sale, and never moved later than it already is.
+    assert "SET created_at = first_sale.sold_at - INTERVAL '1 day'" in sql
+    assert "AND m.created_at > first_sale.sold_at - INTERVAL '1 day'" in sql
+    # Both the machines and the sales it reads are limited to demo accounts.
+    one_time = sql.split("CREATE OR REPLACE FUNCTION", 1)[0]
+    assert one_time.count("IN (SELECT owner_id FROM demo_readonly.accounts)") == 3
+    # The view-only guard is off for this transaction only, then on again.
+    assert "set_config('vendraloop.allow_demo_changes', 'on', TRUE)" in one_time
+    assert "set_config('vendraloop.allow_demo_changes', 'off', TRUE)" in one_time
+    assert "current_stock" not in sql and "status =" not in sql and "DROP " not in sql
+
+
+def test_refresh_now_moves_the_added_date_with_every_other_date() -> None:
+    sql = ADDED_DATES.read_text(encoding="utf-8")
+    function = sql.split("CREATE OR REPLACE FUNCTION public.refresh_demo_data()", 1)[1]
+    assert "SET created_at = created_at + v_shift, stock_checked_at = stock_checked_at + v_shift" in function
+    updates = re.findall(r"UPDATE public\.\w+[\s\S]*?;", function)
+    assert updates and all("WHERE owner_id = v_owner" in update for update in updates)
+    # Same tables as the first version, nothing dropped.
+    first = REFRESH.read_text(encoding="utf-8")
+    assert set(re.findall(r"UPDATE public\.(\w+)", function)) == set(re.findall(r"UPDATE public\.(\w+)", first))
+    assert "GRANT EXECUTE ON FUNCTION public.refresh_demo_data() TO authenticated" in function
+    assert "REVOKE ALL ON FUNCTION public.refresh_demo_data() FROM PUBLIC, anon" in function
+
+
+KEEP_GUESSES = MIGRATION.with_name("202612060004_demo_refresh_keeps_new_guesses.sql")
+
+
+def test_refresh_moves_only_guesses_made_before_the_last_refresh() -> None:
+    sql = KEEP_GUESSES.read_text(encoding="utf-8")
+    function = sql.split("CREATE OR REPLACE FUNCTION public.refresh_demo_data()", 1)[1]
+    guesses = re.search(r"UPDATE public\.prediction_logs[\s\S]*?;", function)
+    assert guesses and "WHERE owner_id = v_owner AND created_at <= v_as_of" in guesses.group(0)
+    # Everything else is the same as the previous version of the function.
+    previous = ADDED_DATES.read_text(encoding="utf-8").split("CREATE OR REPLACE FUNCTION public.refresh_demo_data()", 1)[1]
+    strip = lambda text: re.sub(r"\s+|--[^\n]*", "", re.sub(r"UPDATE public\.prediction_logs[\s\S]*?;", "", text))
+    assert strip(function) == strip(previous)
+    # One function only: no table, row or permission change beyond re-stating the grants.
+    one_time = sql.split("CREATE OR REPLACE FUNCTION", 1)[0]
+    assert "UPDATE" not in one_time and "DROP " not in sql and "ALTER " not in sql
+
+
+FUTURE_GUESSES = MIGRATION.with_name("202612060005_demo_fix_future_guesses.sql")
+
+
+def test_future_dated_demo_guesses_move_back_to_the_last_refresh_and_nothing_else_changes() -> None:
+    sql = FUTURE_GUESSES.read_text(encoding="utf-8")
+    code = re.sub(r"--[^\n]*", "", sql)
+    updates = re.findall(r"UPDATE\s+[\w.]+", code)
+    # One update, of saved guesses only, and only their date.
+    assert updates == ["UPDATE public.prediction_logs"]
+    assert re.search(r"SET created_at = p\.created_at - future\.shift\s+FROM", code)
+    # Only demo accounts, only guesses dated after now, newest lands on the last refresh.
+    assert "JOIN demo_readonly.accounts a ON a.owner_id = l.owner_id" in code
+    assert code.count("created_at > NOW()") == 2
+    assert "max(l.created_at) - a.data_as_of AS shift" in code
+    # No schema, permission or guard change; no bypass of the view-only guard.
+    for banned in ("DROP ", "ALTER ", "DELETE ", "INSERT ", "GRANT ", "REVOKE ", "CREATE ", "set_config"):
+        assert banned not in code
