@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { CheckCircle2, Copy, Printer, QrCode, RefreshCw } from "lucide-react";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
@@ -39,7 +39,7 @@ export function ReportQrCard({ machineId, machineName, machineCode }: ReportQrCa
   const copy = t.reportQr;
   const isDemo = useIsDemoUser();
   const panelId = useId();
-  const stickerRef = useRef<HTMLDivElement>(null);
+  const [sticker, setSticker] = useState<HTMLDivElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -79,7 +79,6 @@ export function ReportQrCard({ machineId, machineName, machineCode }: ReportQrCa
 
   // Marks this sticker so the print styles show only it, then opens the print dialog.
   const handlePrint = (): void => {
-    const sticker = stickerRef.current;
     if (!sticker) return;
     sticker.dataset.printSticker = PRINT_ACTIVE;
     window.addEventListener("afterprint", () => delete sticker.dataset.printSticker, { once: true });
@@ -127,7 +126,7 @@ export function ReportQrCard({ machineId, machineName, machineCode }: ReportQrCa
             <>
               <Suspense fallback={<LoadingState message={copy.loading} />}>
                 <ReportSticker
-                  stickerRef={stickerRef}
+                  stickerRef={setSticker}
                   link={link}
                   qrLabel={formatText(copy.qrAlt, { machine: machineName })}
                   machineName={machineName}
@@ -143,7 +142,12 @@ export function ReportQrCard({ machineId, machineName, machineCode }: ReportQrCa
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={handlePrint} className={PRIMARY_BUTTON}>
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  disabled={!sticker}
+                  className={PRIMARY_BUTTON}
+                >
                   <Printer className="h-4 w-4" aria-hidden="true" />
                   {copy.print}
                 </button>

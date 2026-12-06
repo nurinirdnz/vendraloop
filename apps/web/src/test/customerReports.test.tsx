@@ -452,21 +452,52 @@ describe("QR sticker for customers (owner)", () => {
     );
   });
 
-  it("prints only the sticker", async () => {
+  it("marks only the selected sticker during print and clears it after each print", async () => {
     answerToken();
-    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     const user = userEvent.setup();
-    renderCard();
+    renderWithLanguage(
+      <>
+        <section aria-label="Library machine">
+          <ReportQrCard machineId={MACHINE_ID} machineName="UiTM Library" machineCode="VM-01" />
+        </section>
+        <section aria-label="Hall machine">
+          <ReportQrCard machineId="machine-2" machineName="Main Hall" machineCode="VM-02" />
+        </section>
+      </>,
+    );
 
-    await user.click(screen.getByRole("button", { name: "Show QR sticker" }));
-    await user.click(await screen.findByRole("button", { name: "Print sticker" }));
+    const library = within(screen.getByRole("region", { name: "Library machine" }));
+    const hall = within(screen.getByRole("region", { name: "Hall machine" }));
+    const libraryLabel = "UiTM Library · VM-01";
+    const hallLabel = "Main Hall · VM-02";
+    await user.click(library.getByRole("button", { name: "Show QR sticker" }));
+    await user.click(hall.getByRole("button", { name: "Show QR sticker" }));
+    await library.findByText(libraryLabel);
+    await hall.findByText(hallLabel);
+    const printTargets: string[][] = [];
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      printTargets.push(Array.from(
+        document.querySelectorAll('[data-print-sticker="active"]'),
+        (sticker) => sticker.textContent ?? "",
+      ));
+    });
 
-    expect(print).toHaveBeenCalledTimes(1);
-    const sticker = screen.getByText("Problem with this machine?").parentElement as HTMLElement;
-    expect(sticker).toHaveAttribute("data-print-sticker", "active");
-    window.dispatchEvent(new Event("afterprint"));
-    expect(sticker).not.toHaveAttribute("data-print-sticker");
-    print.mockRestore();
+    try {
+      const printHall = hall.getByRole("button", { name: "Print sticker" });
+      expect(printHall).toBeEnabled();
+      await user.click(printHall);
+      expect(printTargets).toEqual([[expect.stringContaining(hallLabel)]]);
+      window.dispatchEvent(new Event("afterprint"));
+      expect(document.querySelector('[data-print-sticker="active"]')).toBeNull();
+
+      await user.click(library.getByRole("button", { name: "Print sticker" }));
+      expect(printTargets[1]).toEqual([expect.stringContaining(libraryLabel)]);
+      expect(print).toHaveBeenCalledTimes(2);
+      window.dispatchEvent(new Event("afterprint"));
+      expect(document.querySelector('[data-print-sticker="active"]')).toBeNull();
+    } finally {
+      print.mockRestore();
+    }
   });
 
   it("makes a new QR only after the owner confirms, and shows the new link", async () => {
