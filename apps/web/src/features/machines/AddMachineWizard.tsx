@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+﻿import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
@@ -131,11 +131,8 @@ export function AddMachineWizard({
 
   const handleSave = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-<<<<<<< HEAD
-    const form = event.currentTarget;
-=======
     if (isDemo) return;
->>>>>>> origin/main
+    const form = event.currentTarget;
     const errors = validateSlots(slots, t);
     setSlotErrors(errors);
     setSaveError("");
@@ -279,9 +276,9 @@ export function AddMachineWizard({
             {isDemo ? (
               <DemoViewOnlyNote />
             ) : (
-            <button type="submit" disabled={isSaving} className={primaryButton}>
-              {isSaving ? t.wizard.saving : t.wizard.save}
-            </button>
+              <button type="submit" disabled={isSaving} className={primaryButton}>
+                {isSaving ? t.wizard.saving : t.wizard.save}
+              </button>
             )}
             <button
               type="button"
