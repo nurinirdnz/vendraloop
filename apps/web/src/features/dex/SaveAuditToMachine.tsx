@@ -7,7 +7,6 @@ import { ApiClientError, saveDexFileToMachine } from "../../lib/api";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient, listOwnerMachines, type MachineWithSlots } from "../../lib/supabase";
 import type { DexIngestResponse } from "../../types/api";
-import { useIsDemoUser } from "../auth/demoAccount";
 
 type MachinesState =
   | { status: "loading" }
@@ -20,6 +19,8 @@ type SaveState =
   | { status: "error"; message: string };
 
 interface SaveAuditToMachineProps {
+  ownerId: string;
+  isDemo: boolean;
   filename: string;
   /** The exact file text that was previewed; the same text is saved. */
   content: string;
@@ -45,9 +46,8 @@ function findMatchingMachine(machines: MachineWithSlots[], fileMachineCode: stri
  * and how many machine problems were recorded. Never claims a save the server
  * did not confirm. The demo can check matches with saving disabled.
  */
-export function SaveAuditToMachine({ filename, content, report, onSaved }: SaveAuditToMachineProps) {
+export function SaveAuditToMachine({ ownerId, isDemo, filename, content, report, onSaved }: SaveAuditToMachineProps) {
   const { language, t } = useLanguage();
-  const isDemo = useIsDemoUser();
   const dex = t.dex;
   const selectId = useId();
   const [machinesState, setMachinesState] = useState<MachinesState>({ status: "loading" });
@@ -108,7 +108,7 @@ export function SaveAuditToMachine({ filename, content, report, onSaved }: SaveA
       const { data } = (await getSupabaseClient()?.auth.getSession()) ?? { data: { session: null } };
       const token = data.session?.access_token;
       if (request.signal.aborted) return;
-      if (!token) {
+      if (!token || data.session?.user.id !== ownerId) {
         setSaveState({ status: "error", message: dex.signInAgain });
         return;
       }

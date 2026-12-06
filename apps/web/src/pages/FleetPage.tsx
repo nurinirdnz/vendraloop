@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { LogIn } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { LoadingState } from "../components/LoadingState";
@@ -33,7 +33,7 @@ export function FleetPage() {
       );
     }
     return (
-      <>
+      <Fragment key={user.id}>
         <OwnerFleetPanel refreshKey={auditRevision} />
         <div className="min-w-0 space-y-5" data-reveal-group="">
           <section id="fleet-audit" aria-label={fleet.auditHeading} data-reveal="">
@@ -43,7 +43,7 @@ export function FleetPage() {
             <ApprovalInbox refreshKey={auditRevision} />
           </section>
         </div>
-      </>
+      </Fragment>
     );
   };
 

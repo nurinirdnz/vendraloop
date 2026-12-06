@@ -208,6 +208,8 @@ export function DexUploader({ onSaved }: { onSaved?: () => void }) {
           {user && (isDemo || !state.sample) && (
             <SaveAuditToMachine
               key={state.uploadId}
+              ownerId={user.id}
+              isDemo={isDemo}
               filename={state.filename}
               content={state.content}
               report={state.report}
