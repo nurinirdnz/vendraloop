@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
@@ -64,5 +64,63 @@ describe("Add machine wizard slots", () => {
     });
     fireEvent.click(addSlot);
     expect(slotCodes()[4]).toBe("105");
+  });
+});
+
+describe("Add machine wizard validation focus", () => {
+  it("focuses the first invalid field on step 1 and respects reduced motion", async () => {
+    const scrollMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollMock;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    render(
+      <LanguageProvider initialLanguage="en">
+        <AddMachineWizard ownerId="owner-1" existingMachineCount={0} onSaved={() => undefined} />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const nameInput = screen.getByLabelText("Machine name");
+    await waitFor(() => {
+      expect(nameInput).toHaveAttribute("aria-invalid", "true");
+      expect(document.activeElement).toBe(nameInput);
+    });
+    expect(scrollMock).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+  });
+
+  it("focuses the first invalid field on step 2 when a later slot has an error", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    openSlotsStep();
+
+    // Fill slot 1 completely so slot 2 is the first slot with a missing product name.
+    const productInputs = screen.getAllByLabelText("Product name");
+    const stockInputs = screen.getAllByLabelText("Stock now (units)");
+    const buyInputs = screen.getAllByLabelText("Buy price (RM)");
+    const sellInputs = screen.getAllByLabelText("Sell price (RM)");
+
+    fireEvent.change(productInputs[0], { target: { value: "100PLUS 325ml" } });
+    fireEvent.change(stockInputs[0], { target: { value: "10" } });
+    fireEvent.change(buyInputs[0], { target: { value: "1.30" } });
+    fireEvent.change(sellInputs[0], { target: { value: "2.50" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save machine" }));
+
+    await waitFor(() => {
+      expect(productInputs[1]).toHaveAttribute("aria-invalid", "true");
+      expect(document.activeElement).toBe(productInputs[1]);
+    });
   });
 });
