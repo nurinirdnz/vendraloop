@@ -18,6 +18,8 @@ import {
   type SlotDraft,
   type SlotErrors,
 } from "./slotForm";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 /** Fewest starter slots in the wizard (slots). */
 const MIN_SLOTS = 3;
@@ -65,6 +67,7 @@ export function AddMachineWizard({
   onCancel,
 }: AddMachineWizardProps) {
   const { t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const baseId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const hasMounted = useRef(false);
@@ -110,6 +113,7 @@ export function AddMachineWizard({
 
   const handleSave = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
+    if (isDemo) return;
     const errors = validateSlots(slots, t);
     setSlotErrors(errors);
     setSaveError("");
@@ -249,9 +253,13 @@ export function AddMachineWizard({
           </div>
 
           <div className="flex flex-wrap gap-3 border-t border-border pt-4">
+            {isDemo ? (
+              <DemoViewOnlyNote />
+            ) : (
             <button type="submit" disabled={isSaving} className={primaryButton}>
               {isSaving ? t.wizard.saving : t.wizard.save}
             </button>
+            )}
             <button
               type="button"
               onClick={() => {

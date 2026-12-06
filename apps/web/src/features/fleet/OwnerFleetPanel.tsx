@@ -11,6 +11,7 @@ import { listOwnerMachines, setMachineLocation, type MachineWithSlots } from "..
 import { LocationPicker } from "../machines/LocationPicker";
 import type { PinnedMachine } from "./OwnerMachinesMap";
 import { OwnerRoutePlanner } from "./OwnerRoutePlanner";
+import { useIsDemoUser } from "../auth/demoAccount";
 
 const OwnerMachinesMap = lazy(() =>
   import("./OwnerMachinesMap").then((module) => ({ default: module.OwnerMachinesMap })),
@@ -41,6 +42,7 @@ function pinOf(machine: MachineWithSlots): LatLng | null {
  */
 export function OwnerFleetPanel() {
   const { t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const fleet = t.fleet;
   const baseId = useId();
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
@@ -137,7 +139,8 @@ export function OwnerFleetPanel() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge tone={pin ? "success" : "warning"} label={pin ? fleet.ownOnMap : fleet.ownNotOnMap} />
-                        {!editing && (
+                        {/* The shared demo is view only: pins cannot be moved. */}
+                        {!editing && !isDemo && (
                           <button type="button" onClick={() => startEditing(machine)} className={SECONDARY_BUTTON}>
                             <MapPin className="h-4 w-4" aria-hidden="true" />
                             {pin ? fleet.ownChangeLocation : fleet.ownSetLocation}

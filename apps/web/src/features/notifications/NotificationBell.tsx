@@ -7,6 +7,7 @@ import { formatText } from "../../lib/format";
 import { markAllNotificationsRead, markNotificationRead, type NotificationRow } from "../../lib/notifications";
 import { NotificationItem } from "./NotificationItem";
 import { useNotifications } from "./NotificationsContext";
+import { useIsDemoUser } from "../auth/demoAccount";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
@@ -20,6 +21,8 @@ const MAX_BADGE_COUNT = 9;
  */
 export function NotificationBell() {
   const { language, t } = useLanguage();
+  // The shared demo is view only: opening an alert does not mark it read.
+  const isDemo = useIsDemoUser();
   const { unreadCount, latest, hasError, refresh } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
   const [actionError, setActionError] = useState(false);
@@ -56,7 +59,7 @@ export function NotificationBell() {
 
   const openAlert = (notification: NotificationRow) => {
     setIsOpen(false);
-    if (notification.is_read) return;
+    if (notification.is_read || isDemo) return;
     markNotificationRead(notification.id).then(refresh, () => setActionError(true));
   };
 
@@ -102,7 +105,7 @@ export function NotificationBell() {
         >
           <div className="flex items-center justify-between gap-2 px-1 pb-2">
             <h2 className="text-base font-bold leading-tight tracking-tight text-ink">{t.notifications.panelTitle}</h2>
-            {count > 0 && (
+            {count > 0 && !isDemo && (
               <button
                 type="button"
                 onClick={markAll}

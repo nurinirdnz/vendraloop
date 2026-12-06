@@ -12,6 +12,7 @@ import {
 import { formatText } from "../../lib/format";
 import type { HealthIssueRow } from "../../lib/supabase";
 import { displayPhone } from "../repair/repairMessage";
+import { useIsDemoUser } from "../auth/demoAccount";
 
 const SMALL_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
@@ -30,6 +31,7 @@ interface CustomerReportsProps {
  */
 export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProps) {
   const { language, t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const copy = t.customerReports;
   const [reports, setReports] = useState<CustomerReportRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -186,6 +188,8 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
                     </a>
                   </div>
                 )}
+                {/* The shared demo is view only: no status changes. */}
+                {!isDemo && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {report.status === "pending" && (
                     <button
@@ -219,6 +223,7 @@ export function CustomerReports({ machineId, onIssueAdded }: CustomerReportsProp
                     {copy.markDone}
                   </button>
                 </div>
+                )}
               </li>
             );
           })}

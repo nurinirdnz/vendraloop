@@ -21,6 +21,8 @@ import {
   type SlotRow,
   type SlotStockChange,
 } from "../../lib/supabase";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 import { getSlotStatus, type SlotStatus } from "./slotStatus";
 import { loadStockDraft, serializeStockDraft, writeStockDraft } from "./stockDraft";
 
@@ -131,6 +133,8 @@ export function SlotGrid({
   changeItem,
 }: SlotGridProps) {
   const { t } = useLanguage();
+  // The shared demo is view only: counts can be tried on screen, never saved.
+  const isDemo = useIsDemoUser();
   // `saved` mirrors what is in the database; `draft` is what the owner is editing.
   const [savedSlots, setSavedSlots] = useState<SlotRow[]>(slots);
   // Unsaved counts kept on the phone from last time (tab switch, refresh, phone lock).
@@ -476,7 +480,9 @@ export function SlotGrid({
             {confirmedOnly ? t.grid.confirmed : t.grid.saved}
           </p>
         )}
+        {isDemo && <DemoViewOnlyNote />}
         <div className="flex flex-wrap items-center gap-3">
+          {!isDemo && (
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -485,7 +491,8 @@ export function SlotGrid({
           >
             {isSaving ? t.grid.saving : t.grid.save}
           </button>
-          {changes.length === 0 && !isSaving && !showSaved && (
+          )}
+          {!isDemo && changes.length === 0 && !isSaving && !showSaved && (
             <button
               type="button"
               onClick={() => void handleSave()}

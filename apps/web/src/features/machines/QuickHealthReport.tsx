@@ -20,6 +20,8 @@ import {
   type HealthIssueRow,
   type HealthIssueType,
 } from "../../lib/supabase";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 const QUICK_ISSUES: { type: HealthIssueType; icon: LucideIcon }[] = [
   { type: "cooling", icon: Thermometer },
@@ -46,6 +48,7 @@ interface QuickHealthReportProps {
  */
 export function QuickHealthReport({ ownerId, machineId, machine }: QuickHealthReportProps) {
   const { language, t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const [issues, setIssues] = useState<HealthIssueRow[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -110,6 +113,11 @@ export function QuickHealthReport({ ownerId, machineId, machine }: QuickHealthRe
       </h3>
       <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{t.issues.hint}</p>
 
+      {isDemo ? (
+        <div className="mt-3">
+          <DemoViewOnlyNote />
+        </div>
+      ) : (
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {QUICK_ISSUES.map(({ type, icon: Icon }) => {
           const isOpen = issues.some((issue) => issue.issue_type === type);
@@ -134,6 +142,7 @@ export function QuickHealthReport({ ownerId, machineId, machine }: QuickHealthRe
           );
         })}
       </div>
+      )}
 
       <div className="mt-3 space-y-3">
         {notice && (
@@ -181,6 +190,7 @@ export function QuickHealthReport({ ownerId, machineId, machine }: QuickHealthRe
                       </span>
                     </span>
                   </span>
+                  {!isDemo && (
                   <button
                     type="button"
                     onClick={() => void handleResolve(issue)}
@@ -192,6 +202,7 @@ export function QuickHealthReport({ ownerId, machineId, machine }: QuickHealthRe
                   >
                     {t.issues.markFixed}
                   </button>
+                  )}
                 </li>
               ))}
             </ul>

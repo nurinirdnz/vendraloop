@@ -22,6 +22,8 @@ import {
 } from "../../lib/shopping";
 import { parseBudgetText, useSavedBudget } from "./useSavedBudget";
 import { useShoppingTicks } from "./useShoppingTicks";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 type CopyStatus = "idle" | "copied" | "failed";
 
@@ -52,7 +54,9 @@ export function ShoppingListView({ list, riskRm, ownerId }: ShoppingListViewProp
   const copy = t.shopping;
   const { ticks, toggle } = useShoppingTicks();
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
-  const { budgetText, setBudgetText, saveStatus } = useSavedBudget(ownerId);
+  // The shared demo is view only: a budget can be tried here but is not kept.
+  const isDemo = useIsDemoUser();
+  const { budgetText, setBudgetText, saveStatus } = useSavedBudget(ownerId, !isDemo);
 
   const budgetValue = parseBudgetText(budgetText);
   const isBudgetInvalid = budgetValue === "invalid";
@@ -225,6 +229,11 @@ export function ShoppingListView({ list, riskRm, ownerId }: ShoppingListViewProp
             >
               {isBudgetInvalid ? copy.budgetInvalid : copy.budgetHint}
             </p>
+            {isDemo && (
+              <div className="mt-1">
+                <DemoViewOnlyNote />
+              </div>
+            )}
             <p aria-live="polite" className="mt-1 min-h-5 text-xs">
               {saveStatus === "saved" && (
                 <span className="inline-flex items-center gap-1 text-success">

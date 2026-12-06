@@ -7,6 +7,8 @@ import { ApiClientError, saveDexFileToMachine } from "../../lib/api";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient, listOwnerMachines, type MachineWithSlots } from "../../lib/supabase";
 import type { DexIngestResponse } from "../../types/api";
+import { useIsDemoUser } from "../auth/demoAccount";
+import { DemoViewOnlyNote } from "../auth/DemoViewOnlyNote";
 
 type MachinesState =
   | { status: "loading" }
@@ -44,6 +46,7 @@ function findMatchingMachine(machines: MachineWithSlots[], fileMachineCode: stri
  */
 export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMachineProps) {
   const { language, t } = useLanguage();
+  const isDemo = useIsDemoUser();
   const dex = t.dex;
   const selectId = useId();
   const [machinesState, setMachinesState] = useState<MachinesState>({ status: "loading" });
@@ -152,7 +155,8 @@ export function SaveAuditToMachine({ filename, content, report }: SaveAuditToMac
           )}
         </div>
       )}
-      {!saved && (
+      {!saved && isDemo && <DemoViewOnlyNote />}
+      {!saved && !isDemo && (
         <button
           type="button"
           onClick={() => void save()}

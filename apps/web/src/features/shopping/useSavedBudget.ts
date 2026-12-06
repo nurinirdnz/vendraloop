@@ -48,8 +48,10 @@ function writeLocal(key: string, text: string): void {
  *   amounts stay on screen with a warning and are not saved.
  * - If loading or saving fails, the phone copy keeps the box working and the
  *   status says it is saved on this phone only.
+ * - `saveChanges = false` (the view-only demo account): the budget can be
+ *   typed and used on screen, but nothing is saved to the account or the phone.
  */
-export function useSavedBudget(ownerId: string): {
+export function useSavedBudget(ownerId: string, saveChanges = true): {
   budgetText: string;
   setBudgetText: (value: string) => void;
   saveStatus: BudgetSaveStatus;
@@ -81,7 +83,7 @@ export function useSavedBudget(ownerId: string): {
 
   useEffect(() => {
     const budget = parseBudgetText(budgetText);
-    if (!hasTyped.current || budget === "invalid" || budgetText === accountText.current) return;
+    if (!saveChanges || !hasTyped.current || budget === "invalid" || budgetText === accountText.current) return;
     const timer = window.setTimeout(() => {
       saveRestockBudget(ownerId, budget)
         .then(() => {
@@ -91,13 +93,13 @@ export function useSavedBudget(ownerId: string): {
         .catch(() => setSaveStatus("failed"));
     }, BUDGET_SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [budgetText, ownerId]);
+  }, [budgetText, ownerId, saveChanges]);
 
   const setBudgetText = (value: string): void => {
     hasTyped.current = true;
     setSaveStatus("idle");
     setText(value);
-    writeLocal(storageKey, value);
+    if (saveChanges) writeLocal(storageKey, value);
   };
 
   return { budgetText, setBudgetText, saveStatus };

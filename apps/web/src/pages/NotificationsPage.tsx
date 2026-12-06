@@ -44,8 +44,10 @@ export function NotificationsPage() {
   const { unreadCount, version, refresh } = useNotifications();
   // Only offer the phone alert choices when this device and app can actually use them.
   const support = getPushSupport();
+  // The shared demo is view only: alerts can be read but not marked or removed.
+  const isDemo = isDemoUser(user);
   const canChoosePhoneAlerts =
-    !isDemoUser(user) &&
+    !isDemo &&
     support !== "unsupported" &&
     support !== "not_configured";
   const [filter, setFilter] = useState<NotificationFilter>(
@@ -138,7 +140,7 @@ export function NotificationsPage() {
             {t.notifications.pageIntro}
           </p>
         </div>
-        {(unreadCount ?? 0) > 0 && (
+        {(unreadCount ?? 0) > 0 && !isDemo && (
           <button
             type="button"
             onClick={() => run(null, markAllNotificationsRead)}
@@ -271,14 +273,18 @@ export function NotificationsPage() {
                   t={t}
                   isBusy={busyId === notification.id}
                   onOpen={(item) => {
-                    if (!item.is_read)
+                    if (!item.is_read && !isDemo)
                       run(item.id, () => markNotificationRead(item.id));
                   }}
-                  onMarkRead={(item) =>
-                    run(item.id, () => markNotificationRead(item.id))
+                  onMarkRead={
+                    isDemo
+                      ? undefined
+                      : (item) => run(item.id, () => markNotificationRead(item.id))
                   }
-                  onDismiss={(item) =>
-                    run(item.id, () => dismissNotification(item.id))
+                  onDismiss={
+                    isDemo
+                      ? undefined
+                      : (item) => run(item.id, () => dismissNotification(item.id))
                   }
                 />
               </li>
