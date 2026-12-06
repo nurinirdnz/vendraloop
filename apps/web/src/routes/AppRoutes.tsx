@@ -6,6 +6,7 @@ import { useLanguage } from "../i18n/LanguageContext";
 import { REPORT_PAGE_PATH } from "../lib/customerReports";
 import { CustomerReportPage } from "../pages/CustomerReportPage";
 import { HomePage } from "../pages/HomePage";
+import { HowItWorksPage } from "../pages/HowItWorksPage";
 import { LoginPage } from "../pages/LoginPage";
 import { MachinesPage } from "../pages/MachinesPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
@@ -57,6 +58,7 @@ export function AppRoutes() {
             </PageLoader>
           }
         />
+        <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />

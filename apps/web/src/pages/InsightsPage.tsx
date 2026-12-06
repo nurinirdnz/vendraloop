@@ -1,20 +1,16 @@
-import { lazy, Suspense } from "react";
-import { ChevronDown, LogIn } from "lucide-react";
+import { Info, LogIn } from "lucide-react";
+import { Link } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
 import { LoadingState } from "../components/LoadingState";
 import { useAuth } from "../features/auth/useAuth";
-import { BenchmarkScoreboard } from "../features/insights/BenchmarkScoreboard";
-import { ModelMonitoringPanel } from "../features/insights/ModelMonitoringPanel";
+import { OwnerInsights } from "../features/insights/OwnerInsights";
 import { useLanguage } from "../i18n/LanguageContext";
 
-const ForecastComparisonChart = lazy(() => import("../features/insights/ForecastComparisonChart").then(
-  (module) => ({ default: module.ForecastComparisonChart }),
-));
-
 /**
- * Insights, business first: the daily sales chart, then the restocking and
- * fleet comparison, and last the forecast accuracy panel inside a closed
- * "More details" section (technical checks stay out of the owner's way).
+ * Insights: only the owner's own saved data (this week vs last, daily sales,
+ * what needs attention, best and slow sellers, sales per machine). Sample,
+ * simulated and public test data live on "How VendraLoop works", linked at
+ * the bottom, so they are never mixed with the owner's numbers.
  * Signed-in owners only (the demo account included); guests get a sign-in card.
  */
 export function InsightsPage() {
@@ -44,32 +40,17 @@ export function InsightsPage() {
       ) : (
       <div className="space-y-5" data-reveal-group="">
         <div data-reveal="load">
-          <Suspense fallback={<LoadingState message={t.insights.loadingForecast} />}>
-            <ForecastComparisonChart />
-          </Suspense>
+          <OwnerInsights />
         </div>
-        <div data-reveal="">
-          <BenchmarkScoreboard />
-        </div>
-        <details data-reveal="" className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="block text-base font-bold leading-tight tracking-tight text-ink">
-                {t.insights.advancedTitle}
-              </span>
-              <span className="mt-1 block max-w-prose text-sm leading-relaxed text-muted">
-                {t.insights.advancedHint}
-              </span>
-            </span>
-            <ChevronDown
-              className="h-5 w-5 shrink-0 text-muted"
-              aria-hidden="true"
-            />
-          </summary>
-          <div className="pt-4">
-            <ModelMonitoringPanel />
-          </div>
-        </details>
+        <p data-reveal="" className="text-sm">
+          <Link
+            to="/how-it-works"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t.howItWorks.fromInsights}
+          </Link>
+        </p>
       </div>
       )}
     </div>

@@ -22,6 +22,7 @@ import { AuroraBanner } from "../components/AuroraBanner";
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
 import { useAuth } from "../features/auth/useAuth";
 import { NextVisitCard } from "../features/decision/NextVisitCard";
+import { FeatureGuide } from "../features/guide/FeatureGuide";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
 
@@ -97,9 +98,17 @@ export function HomePage() {
   return <GuestHome />;
 }
 
-/** Guest Home: the machine welcome with Sign in / Create account. The demo account is offered on the Sign in page. */
+/**
+ * Guest Home: the machine welcome with Sign in / Create account, then a guide
+ * to the six tools. The demo account is offered on the Sign in page.
+ */
 function GuestHome() {
-  return <GuestMachineHero />;
+  return (
+    <div className="space-y-8">
+      <GuestMachineHero />
+      <FeatureGuide />
+    </div>
+  );
 }
 
 /** Selection codes printed on the keypad, one per "how it works" step. */

@@ -565,7 +565,9 @@ describe("QuickHealthReport (VEN-20)", () => {
 
     expect(mocks.reportHealthIssue).toHaveBeenCalledWith("owner-1", "machine-1", "cooling");
     expect(await screen.findByText("Warm fridge reported.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^warm fridge/i })).toBeDisabled();
+    // On the list now ("You reported"), so it is no longer offered as a new report.
+    expect(screen.getByText(/^You reported · /)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^warm fridge/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Mark Warm fridge as fixed" }));
     expect(mocks.resolveHealthIssue).toHaveBeenCalledWith("issue-1");
@@ -869,7 +871,10 @@ describe("NextVisitCard (VEN-26)", () => {
     expect(await screen.findByRole("heading", { name: "How it works" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try a demo" })).not.toBeInTheDocument();
     expect(screen.queryByText("Test a restock estimate")).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Next visit" })).not.toBeInTheDocument();
+    // The signed-in Next visit card (a level-2 heading) is not shown; the guide's
+    // "Next visit" tool card (level 3) only explains it.
+    expect(screen.queryByRole("heading", { level: 2, name: "Next visit" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "What VendraLoop does for you" })).toBeInTheDocument();
   });
 });
 

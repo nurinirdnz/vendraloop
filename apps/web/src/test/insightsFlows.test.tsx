@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DecisionMonitoring } from "../features/insights/insightsApi";
+import { buildOwnerInsights, type OwnerInsights } from "../features/insights/ownerReport";
 import { LanguageProvider, type LanguageCode } from "../i18n/LanguageContext";
+import { HowItWorksPage } from "../pages/HowItWorksPage";
 import { InsightsPage } from "../pages/InsightsPage";
 import type { EvaluationReportResponse, FleetBenchmarkResponse, ForecastSeriesResponse } from "../types/api";
 
@@ -12,6 +14,37 @@ const auth = vi.hoisted(() => ({ user: { id: "owner-test" } as { id: string } | 
 vi.mock("../features/auth/useAuth", () => ({
   useAuth: () => ({ isConfigured: true, isLoading: false, user: auth.user }),
 }));
+
+/** The owner's own report: the real calculation, fed from fixed rows instead of Supabase. */
+const owner = vi.hoisted(() => ({
+  load: (): Promise<unknown> => Promise.reject(new Error("owner report not set")),
+}));
+vi.mock("../features/insights/ownerReport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/insights/ownerReport")>()),
+  loadOwnerInsights: () => owner.load(),
+}));
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** One machine with two products: sales over two weeks, one item sold out, one urgent repair. */
+function sampleOwnerReport(withSales = true): OwnerInsights {
+  const now = new Date();
+  const slot = { machine_id: "m1", category: "chilled_beverage" as const, capacity: 10, wholesale_cost_rm: 1, retail_price_rm: 3, empty_earlier_flag: false };
+  const machines = [{
+    id: "m1", machine_code: "VM-01", name: "Library", location_name: "", district: "", status: "active",
+    created_at: now.toISOString(), stock_checked_at: now.toISOString(),
+    slots: [
+      { ...slot, id: "s1", selection_code: "A1", sku_code: "A1", product_name: "Mineral water", current_stock: 0 },
+      { ...slot, id: "s2", selection_code: "A2", sku_code: "A2", product_name: "Potato chips", current_stock: 6 },
+    ],
+  }];
+  const sale = (slotId: string, units: number, daysAgo: number) => ({
+    machine_id: "m1", slot_id: slotId, units_sold: units, revenue_rm: units * 3,
+    sold_at: new Date(now.getTime() - daysAgo * DAY_MS).toISOString(),
+  });
+  const sales = withSales ? [sale("s1", 4, 1), sale("s2", 2, 2), sale("s1", 5, 9)] : [];
+  return buildOwnerInsights(machines, sales, [{ machineId: "m1", kind: "issue", issueType: "coil_jam", urgent: true }], now);
+}
 
 const EVALUATION: EvaluationReportResponse = {
   status: "ready",
@@ -66,10 +99,12 @@ const BENCHMARK: FleetBenchmarkResponse = {
 };
 
 /** Renders the real page and API client with deterministic Vite-compatible responses. */
-function openInsights({ language = "en", trained = true, benchmarkFails = false }: {
+function openInsights({ language = "en", trained = true, benchmarkFails = false, page = "insights" }: {
   language?: LanguageCode;
   trained?: boolean;
   benchmarkFails?: boolean;
+  /** Insights (owner data) or How VendraLoop works (sample, simulated and public test data). */
+  page?: "insights" | "how";
 } = {}) {
   let benchmarkRequested = false;
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -95,7 +130,11 @@ function openInsights({ language = "en", trained = true, benchmarkFails = false 
     }
   });
 
-  render(<LanguageProvider initialLanguage={language}><InsightsPage /></LanguageProvider>);
+  render(
+    <MemoryRouter>
+      <LanguageProvider initialLanguage={language}>{page === "how" ? <HowItWorksPage /> : <InsightsPage />}</LanguageProvider>
+    </MemoryRouter>,
+  );
   return fetch;
 }
 
@@ -120,9 +159,11 @@ describe("VEN-28 insights", () => {
   beforeAll(async () => {
     // Load the real chart module before assertions time the dashboard's API responses.
     await import("../features/insights/ForecastComparisonChart");
+    await import("../features/insights/DailySalesChart");
   });
 
   beforeEach(() => {
+    owner.load = () => Promise.resolve(sampleOwnerReport());
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(288);
     vi.stubGlobal("ResizeObserver", class {
@@ -136,8 +177,54 @@ describe("VEN-28 insights", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders all live responses with separate holdout and simulation labels", async () => {
+  it("shows only the owner's own report on Insights, with a link to How VendraLoop works", async () => {
     const fetch = openInsights();
+    expect(await screen.findByText("Sales, last 7 days")).toBeInTheDocument();
+    // 6 items x RM 3 this week; 5 items the week before (RM 15), so 20% more.
+    expect(screen.getByText("Sales, last 7 days").nextElementSibling).toHaveTextContent("RM 18.00");
+    expect(screen.getByText("20% more than the week before")).toBeInTheDocument();
+    // Profit: RM 18 minus 6 items x RM 1 buy price.
+    expect(screen.getByText("Estimated profit, last 7 days").nextElementSibling).toHaveTextContent("RM 12.00");
+    expect(screen.getByText(/Library · VM-01/)).toBeInTheDocument();
+    expect(screen.getByText("Urgent")).toBeInTheDocument();
+    expect(screen.getByText("Sold-out items: 1. Machines affected: 1.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Make the shopping list" })).toHaveAttribute("href", "/shopping");
+    expect(within(screen.getByRole("list", { name: "Best sellers" })).getByText("Mineral water")).toBeInTheDocument();
+    // Fewer than 4 products: no slow-seller list rather than a misleading one.
+    expect(screen.queryByText("Slow sellers")).not.toBeInTheDocument();
+
+    // No sample, simulated or public test data on Insights, and no calls for it.
+    expect(screen.queryByText(/Simulated demo sales/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Fleet strategy scoreboard" })).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "How are the estimates worked out?" })).toHaveAttribute("href", "/how-it-works");
+  });
+
+  it("explains an empty report in BM and still lists what needs attention", async () => {
+    owner.load = () => Promise.resolve(sampleOwnerReport(false));
+    openInsights({ language: "ms" });
+    expect(await screen.findByText("Belum ada jualan disimpan")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pergi ke Mesin" })).toHaveAttribute("href", "/machines");
+    expect(screen.getByText("Perlu perhatian anda")).toBeInTheDocument();
+    expect(screen.queryByText("RM 0.00")).not.toBeInTheDocument();
+  });
+
+  it("shows a friendly error and retries the owner report", async () => {
+    let calls = 0;
+    owner.load = () => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(new Error("network")) : Promise.resolve(sampleOwnerReport());
+    };
+    openInsights();
+    expect(await screen.findByText("Your sales could not be loaded. Please try again.")).toBeInTheDocument();
+    const user = userEvent.setup();
+    const retry = screen.getAllByRole("button", { name: "Try again" })[0];
+    await user.click(retry);
+    expect(await screen.findByText("Sales, last 7 days")).toBeInTheDocument();
+  });
+
+  it("How VendraLoop works: renders every source with its own label", async () => {
+    const fetch = openInsights({ page: "how" });
     const forecast = await screen.findByText(/Simulated demo sales/);
     expect(forecast.closest("section")).toHaveAttribute("data-sample", "true");
     expect(forecast.closest("section")?.querySelector("svg.recharts-surface")).not.toBeNull();
@@ -156,10 +243,24 @@ describe("VEN-28 insights", () => {
     expect(within(benchmark).getByRole("columnheader", { name: "Strategy" })).toHaveAttribute("scope", "col");
     expect(within(benchmark).getByText("85%")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(4);
+    // Every part says where its data comes from, and that none of it is the owner's.
+    expect(screen.getByText(/Nothing on this page comes from your machines/)).toBeInTheDocument();
+    for (const tag of ["Sample data", "Simulated test", "Public test data"]) {
+      expect(screen.getByText(tag)).toBeInTheDocument();
+    }
   });
 
-  it("keeps benchmark errors isolated and retries only that source", async () => {
-    const fetch = openInsights({ benchmarkFails: true });
+  it("How VendraLoop works opens for guests too", async () => {
+    auth.user = null;
+    openInsights({ page: "how" });
+    expect(await screen.findByRole("heading", { level: 1, name: "How VendraLoop works" })).toBeInTheDocument();
+    expect(screen.queryByText("Sign in to see your insights")).not.toBeInTheDocument();
+    expect(await screen.findByText(/Simulated demo sales/)).toBeInTheDocument();
+    auth.user = { id: "owner-test" };
+  });
+
+  it("How VendraLoop works: keeps benchmark errors isolated and retries only that source", async () => {
+    const fetch = openInsights({ benchmarkFails: true, page: "how" });
     expect(await screen.findByRole("alert")).toHaveTextContent(/data source is currently unavailable/i);
     expect(await screen.findByText("fixture-model")).toBeInTheDocument();
     expect(await screen.findByText("30.5%")).toBeInTheDocument();
@@ -171,8 +272,8 @@ describe("VEN-28 insights", () => {
     expect(fetch).toHaveBeenCalledTimes(5);
   });
 
-  it("localises provenance and suppresses evaluation numbers when the report is not trained", async () => {
-    openInsights({ language: "ms", trained: false });
+  it("How VendraLoop works: localises sources and hides test numbers when the report is not ready", async () => {
+    openInsights({ language: "ms", trained: false, page: "how" });
     expect(await screen.findByText(/Laporan penilaian belum diterbitkan/)).toBeInTheDocument();
     expect(screen.queryByText("WAPE")).not.toBeInTheDocument();
     expect(screen.queryByText(/123\.45/)).not.toBeInTheDocument();
@@ -209,7 +310,7 @@ describe("VEN-28 insights", () => {
       throw new Error(`Unexpected insights request ${path}`);
     });
 
-    render(<LanguageProvider initialLanguage="en"><InsightsPage /></LanguageProvider>);
+    render(<MemoryRouter><LanguageProvider initialLanguage="en"><HowItWorksPage /></LanguageProvider></MemoryRouter>);
 
     expect(await screen.findByText("VendraLoop (smart buffer)")).toBeInTheDocument();
     expect(screen.getAllByText("Same as last week").length).toBeGreaterThanOrEqual(2);

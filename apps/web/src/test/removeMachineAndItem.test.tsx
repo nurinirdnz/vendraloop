@@ -136,7 +136,10 @@ describe("Remove an item or a machine", () => {
     const user = userEvent.setup();
     renderPage();
 
-    const card = (await screen.findByRole("heading", { name: "UiTM Library" })).closest("li");
+    // With two machines, the card opens from its tile in the grid.
+    await user.click(await screen.findByRole("button", { name: /^UiTM Library/ }));
+    await screen.findByRole("heading", { name: "UiTM Library" });
+    const card = document.getElementById("machine-machine-1");
     if (!card) throw new Error("machine card not found");
     await user.click(within(card).getByRole("button", { name: "Remove this machine" }));
     await user.click(within(card).getByRole("button", { name: "Yes, remove machine" }));
