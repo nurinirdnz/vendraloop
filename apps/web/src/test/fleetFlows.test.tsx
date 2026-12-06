@@ -13,9 +13,9 @@ const auth = vi.hoisted(() => ({ user: { id: "owner-test", email: "owner@test.my
 vi.mock("../features/auth/useAuth", () => ({
   useAuth: () => ({ isConfigured: true, isLoading: false, user: auth.user }),
 }));
-// The "save to my machine" part has its own tests (dexSaveToMachine.test.tsx).
+// Machine matching and save permissions are exercised in dexSaveToMachine.test.tsx.
 vi.mock("../features/dex/SaveAuditToMachine", () => ({
-  SaveAuditToMachine: () => <p>Save to my machine</p>,
+  SaveAuditToMachine: () => <p>Machine match panel</p>,
 }));
 
 const COOLING_AUDIT: DexIngestResponse = {
@@ -74,7 +74,7 @@ describe("VEN-23 machine audits", () => {
     vi.unstubAllEnvs();
   });
 
-  it("offers both sample files on the demo account and lets them be saved to its matching machines", async () => {
+  it("previews both sample files on the demo account and offers machine matching", async () => {
     useDemoAccount();
     const uploadBodies: { filename: string; raw_content: string; persist: boolean }[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
@@ -88,13 +88,17 @@ describe("VEN-23 machine audits", () => {
     const stockout = screen.getByRole("button", { name: /try a sample file.*uitm fskm/i });
     expect(stockout).toHaveAttribute("data-sample", "true");
     await user.click(stockout);
-    expect(await screen.findByText("COIL_101_VEND_JAM")).toBeInTheDocument();
-    expect(screen.getByText("Save to my machine")).toBeInTheDocument();
+    expect(await screen.findByText("Jammed slot")).toBeInTheDocument();
+    expect(screen.queryByText("COIL_101_VEND_JAM")).not.toBeInTheDocument();
+    expect(screen.getByText("Machine match panel")).toBeInTheDocument();
+    expect(screen.getByRole("status").closest("[data-sample]")).toHaveAttribute("data-sample", "true");
+    expect(screen.getByText("Sample files are for preview only. They are not saved to your account.")).toBeInTheDocument();
 
     const cooling = screen.getByRole("button", { name: /try a sample file.*hospital shah alam/i });
     cooling.focus();
     await user.keyboard("{Enter}");
-    expect(await screen.findByText("COMPRESSOR_TEMP_DRIFT")).toBeInTheDocument();
+    expect(await screen.findByText("Warm fridge")).toBeInTheDocument();
+    expect(screen.queryByText("COMPRESSOR_TEMP_DRIFT")).not.toBeInTheDocument();
     expect(screen.getByText(/stock: 9 · price:/i)).toHaveTextContent(/3\.50/);
     expect(screen.getAllByText("1x RELAY-C12").length).toBeGreaterThan(0);
     expect(uploadBodies).toEqual(SAMPLE_AUDITS.map((file) => ({
@@ -115,16 +119,42 @@ describe("VEN-23 machine audits", () => {
 
     const windowsSample = SAMPLE_AUDITS[0].content.replace(/\r?\n/g, "\r\n");
     fireEvent.drop(dropZone, { dataTransfer: { files: [new File([windowsSample], "audit.txt")] } });
-    expect(await screen.findByText("COIL_101_VEND_JAM")).toBeInTheDocument();
+    expect(await screen.findByText("Jammed slot")).toBeInTheDocument();
     expect(screen.getByText("Sample files are for preview only. They are not saved to your account.")).toBeInTheDocument();
-    expect(screen.queryByText("Save to my machine")).not.toBeInTheDocument();
+    expect(screen.queryByText("Machine match panel")).not.toBeInTheDocument();
 
     const contents = "machine_id,sku_code,sale_date,units_sold,revenue_rm\nVM-04,SKU-ICED-COFFEE,2026-11-24,6,27.00\n";
     const user = userEvent.setup();
     await user.upload(screen.getByLabelText("Choose a file"), new File([contents], "audit.csv", { type: "text/csv" }));
     expect(await screen.findByText("Audit preview")).toBeInTheDocument();
-    expect(screen.getByText("Save to my machine")).toBeInTheDocument();
+    expect(screen.getByText("Machine match panel")).toBeInTheDocument();
+    expect(screen.getByRole("status").closest("[data-sample]")).toBeNull();
     expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).raw_content).toBe(contents);
+  });
+
+  it.each([
+    ["en", "Choose a file", "Warm fridge", "Other problem", "File notices"],
+    ["ms", "Pilih fail", "Peti tidak sejuk", "Masalah lain", "Nota fail"],
+  ] as const)("keeps slot and part references alongside plain alerts in %s", async (language, input, cooling, fallback, notices) => {
+    const fault = COOLING_AUDIT.detected_faults[0];
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      ...COOLING_AUDIT,
+      detected_faults: [
+        { ...fault, event_code: "RULE_COOLING_DRIFT", summary_en: "Internal diagnostic", summary_ms: "Internal diagnostic" },
+        { ...fault, event_code: "FUTURE_INTERNAL_FAULT", recommended_spare_part: null },
+      ],
+      warnings: ["Line 2: PA2 segment appeared before any PA1 slot definition.", "Row 5: skipped row with missing sku_code."],
+    }));
+    renderUploader(language);
+    const user = userEvent.setup();
+    await user.upload(screen.getByLabelText(input), new File(["audit"], "audit.dex"));
+
+    expect(await screen.findByText(cooling)).toBeInTheDocument();
+    expect(screen.getByText(fallback)).toBeInTheDocument();
+    expect(screen.getByText("102")).toBeInTheDocument();
+    expect(screen.getByText("1x RELAY-C12")).toBeInTheDocument();
+    expect(screen.getByText(`${notices} (2)`)).toBeInTheDocument();
+    expect(screen.queryByText(/PA2|sku_code|SKU-SPARKLING|FUTURE_INTERNAL_FAULT|Internal diagnostic/)).not.toBeInTheDocument();
   });
 
   it("rejects oversized files and shows a Bahasa Melayu message for rejected or unavailable parsing", async () => {

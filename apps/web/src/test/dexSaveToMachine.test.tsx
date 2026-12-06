@@ -70,14 +70,16 @@ function machine(id: string, name: string, code: string, slotCodes: string[]): M
 const OTHER = machine("machine-other", "Office machine", "VM-02", ["A1"]);
 const MINE = machine("machine-mine", "Library machine", "VM-01", ["101"]);
 
-function signIn(): void {
+/** Sets up the same auth events for an ordinary owner and the shared demo. */
+function signIn(email = "owner@test.my"): void {
+  const session = { ...SESSION, user: { ...SESSION.user, email } };
   mocks.getSupabaseClient.mockReturnValue({
     auth: {
-      onAuthStateChange: (callback: (event: string, value: typeof SESSION) => void) => {
-        callback("INITIAL_SESSION", SESSION);
+      onAuthStateChange: (callback: (event: string, value: typeof session) => void) => {
+        callback("INITIAL_SESSION", session);
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
-      getSession: vi.fn().mockResolvedValue({ data: { session: SESSION }, error: null }),
+      getSession: vi.fn().mockResolvedValue({ data: { session }, error: null }),
     },
   });
 }
@@ -111,6 +113,7 @@ describe("Save an audit file to my machine", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("picks the matching machine, shows which slots match, and reports exactly what was saved", async () => {
@@ -207,6 +210,31 @@ describe("Save an audit file to my machine", () => {
     expect(screen.queryByLabelText("Which machine is this file for?")).not.toBeInTheDocument();
     expect(mocks.listOwnerMachines).not.toHaveBeenCalled();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["sample", "uploaded"] as const)("allows the demo to review a %s file without saving it", async (source) => {
+    vi.stubEnv("VITE_DEMO_EMAIL", "demo@vendraloop.test");
+    vi.stubEnv("VITE_DEMO_PASSWORD", "demo-password");
+    signIn("demo@vendraloop.test");
+    const fetchSpy = mockApi(PREVIEW);
+    const user = userEvent.setup();
+    renderUploader();
+    if (source === "sample") {
+      await user.click(screen.getByRole("button", { name: /try a sample file.*uitm fskm/i }));
+    } else {
+      await uploadOwnFile(user);
+    }
+
+    const select = await screen.findByLabelText("Which machine is this file for?");
+    expect(select).toHaveValue("machine-mine");
+    expect(screen.getByText("1 of 2 slots in this file match this machine.")).toBeInTheDocument();
+    await user.selectOptions(select, "machine-other");
+    expect(screen.getByText("0 of 2 slots in this file match this machine.")).toBeInTheDocument();
+    expect(screen.getByText(/Saving is off in the demo account/)).toBeInTheDocument();
+    expect(screen.queryByText("Save this file to your machine")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save to this machine" })).not.toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toMatchObject({ persist: false });
   });
 
   it("points an owner with no machines to Machines", async () => {
