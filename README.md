@@ -121,6 +121,13 @@ Developed for **ILMUcode: Jom Bina Hackathon 2026** (organized by YTL AI Labs).
 
 > **Data Honesty Note:** Demo routes, sample `.DEX` files, and the 20-machine Shah Alam fleet preview are clearly marked as **simulated demo data**. Offline forecasting accuracy is measured on real public vending sales from Central New Jersey (Singh, 2022) and kept strictly separate from live Malaysian owner usage.
 
+### Fleet and Insights integration QA
+
+- A confirmed machine-file save reloads Fleet stock, Today's route and the approval inbox. The upload confirmation reports the file and any confirmed stock changes. Approval history and repair alerts come from fresh reads. Demo file previews remain view-only.
+- Benchmark strategy labels are available in English and Bahasa Melayu. Unknown strategies use a general label, and model monitoring shows the release number when available. Simulation and metric-source labels remain visible.
+- The final focused Fleet and Insights test run passed 21 tests. Local Chromium checks covered both languages at 375, 768, 1024 and 1440 px, including long names, horizontal overflow, section order, keyboard focus on route links and reduced motion at 768 px. A synthetic file preview and one simulated save exercised the frontend refresh flow. The screenshots and checks use fixtures and serve as internal QA evidence. A live owner session and real Supabase persistence were outside that verification.
+- Nurin authorised the frontend polish. This work proceeded without a Jira ticket, so team review should use the branch and commit history for traceability.
+
 ---
 
 ## 📚 References (APA 7th Edition)
