@@ -290,6 +290,15 @@ describe("VEN-28 insights", () => {
     for (const tag of ["Sample data", "Simulated test", "Public test data"]) {
       expect(screen.getByText(tag)).toBeInTheDocument();
     }
+    const topics = screen.getByRole("navigation", { name: "On this page" });
+    expect(within(topics).getByRole("link", { name: "Trip planning" }))
+      .toHaveAttribute("href", "#how-trips");
+    const route = within(screen.getByRole("region", { name: "One trip for refills and repairs" }));
+    const example = route.getByRole("group", { name: "Fleet map and trips example" });
+    expect(example).toHaveAttribute("data-sample", "true");
+    await userEvent.setup().click(within(example).getByRole("button", { name: "Show stop 2" }));
+    expect(within(example).getByRole("status")).toHaveTextContent("Check the cooling");
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("How VendraLoop works opens for guests too", async () => {

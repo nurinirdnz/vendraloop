@@ -1159,7 +1159,7 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
     expect(screen.getByText("Untung dijangka")).toBeInTheDocument();
   });
 
-  it("shows guests the welcome banner in EN and BM, with no sample estimate", async () => {
+  it("shows guests the bilingual welcome and labels guide examples without loading a forecast", async () => {
     const user = userEvent.setup();
     renderAppAt("/");
 
@@ -1168,9 +1168,13 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
     expect(
       screen.getByRole("heading", { name: "Plan each machine visit with clear numbers" }),
     ).toBeInTheDocument();
-    // No demo account set up in this test: no "Try a demo" and no sample numbers.
+    // With no demo account configured, only the guide shows illustrative data.
     expect(screen.queryByRole("button", { name: "Try a demo" })).not.toBeInTheDocument();
-    expect(document.querySelector("[data-sample=\"true\"]")).toBeNull();
+    const guide = screen.getByRole("region", { name: "What VendraLoop does for you" });
+    const samples = Array.from(document.querySelectorAll('[data-sample="true"]'));
+    expect(samples).toHaveLength(6);
+    expect(samples.every((sample) => guide.contains(sample))).toBe(true);
+    expect(mocks.fetchDecisionRecommendation).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
     expect(screen.getByRole("heading", { name: "Rancang lawatan mesin dengan mudah" })).toBeInTheDocument();
