@@ -178,7 +178,7 @@ export function SaveAuditToMachine({ ownerId, isDemo, filename, content, report,
         {saved && (
           <div role="status" className="space-y-2 text-sm">
             <StatusBadge tone="success" label={dex.savedBadge} />
-            <p>
+            <p className="wrap-anywhere">
               {saved.response.slots_updated == null
                 ? dex.savedNoCount
                 : saved.response.slots_updated === 0
