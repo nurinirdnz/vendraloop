@@ -1,12 +1,10 @@
 # Legal consent and privacy review
 
-The bilingual Terms of Use and Privacy Policy are public at `/terms-of-use` and `/privacy-policy`. Both language versions display version 2.0 and mark the proposed effective date of 7 December 2026 as a draft. The approved public name is **VendraLoop — Team 6bytestech (UiTM)**. VendraLoop is a university hackathon project. The UiTM reference identifies the team's affiliation. The team contact is [6bytestech@gmail.com](mailto:6bytestech@gmail.com). Nurin, the team lead, must give final confirmation of the responsible data controller and effective date before production deployment. The public name, contact email and proposed effective date are maintained together in [the legal document module](../apps/web/src/features/legal/documents.ts).
-
-Nurin approved the local implementation and the details displayed in the drafts. Syafiqah and Nurisha approved the shared authentication and translation changes and the database and server-side acceptance changes respectively, as confirmed by the requester.
+The bilingual Terms of Use and Privacy Policy are public at `/terms-of-use` and `/privacy-policy`. The data controller is **Team 6bytestech, a university hackathon project** (**Pasukan 6bytestech, sebuah projek hackathon universiti**). Privacy enquiries go to the monitored inbox at [6bytestech@gmail.com](mailto:6bytestech@gmail.com). Both language versions display version 2.0 as a draft with the effective date pending production release. The bilingual controller name, contact email and effective date are maintained together in [the legal document module](../apps/web/src/features/legal/documents.ts).
 
 ## Branch and Jira traceability
 
-The approved local work uses the existing `feat/legal-consent-and-privacy` branch and preserves its original eleven commits. The branch name and commit subjects are descriptive and lack the `VEN-XX` prefix required by [AGENTS.md](../AGENTS.md). No Jira key was assigned for this work. Use the branch and commit hashes for review, and link an assigned Jira issue in the PR when one is available.
+The existing `feat/legal-consent-and-privacy` branch and its descriptive commit subjects lack the `VEN-XX` prefix required by [AGENTS.md](../AGENTS.md). No Jira issue is assigned. Track this work by the PR and commit hashes, and link a Jira issue if one is assigned.
 
 ## Malaysian legal references
 
@@ -53,17 +51,38 @@ The documents describe VendraLoop's own functions. Payment processing, cashless 
 
 1. Registration sends the checked acknowledgement and current versions to Supabase Auth. The account insert trigger validates those versions and creates the receipt in the same transaction. If email confirmation is enabled, the receipt exists before confirmation when the account insert succeeds. Updating Auth metadata cannot rewrite it.
 2. The signed-in UI loads the receipt before mounting account screens. A native dialog offers public document links, a privacy request link and sign-out. Acceptance writes an idempotent receipt for the authenticated caller. Restrictive database policies apply to direct owner data access and coexist with owner isolation. The guarded push RPC and the FastAPI authorization check cover privileged call paths that would otherwise bypass row policies. The API fails closed if legal status cannot be verified. Public QR reporting, recovery and sample-account access keep their existing scope.
-3. Obtain Nurin's final confirmation of the responsible data controller, effective date and English and Bahasa Melayu documents. Confirm approved subprocessors and regions, transfer safeguards, retention and deletion practices, request handling, incident response and registration or DPO obligations with appropriate Malaysian legal review.
-4. Rehearse the transition and rollback plan in disposable Supabase with synthetic accounts. Apply the four branch migrations in order after the preceding migrations are present.
+
+## Hosted staging verification
+
+Rehearse the release and recovery in a disposable hosted Supabase project with matching web and API builds and synthetic accounts. Check the production date formatting in both languages, Supabase Auth signup and email confirmation, password recovery, an existing owner without a receipt, a returning owner with a current receipt, PostgREST owner isolation and the shared read-only demo. Verify that dashboard **Add user** is rejected after the signup trigger is installed. Use [the application's registration flow for test accounts](../supabase/README.md#creating-test-owner-accounts).
+
+Confirm subprocessors and regions, transfer safeguards, retention and deletion practices, request handling, incident response and any applicable registration or DPO obligations before production release.
+
+## Production release
+
+**Keep the PR unmerged during judging.** Schedule the release after judging and coordinate the database, Render and Vercel changes in one release window.
+
+1. Confirm the actual production release date. Set `LEGAL_EFFECTIVE_DATE` in [`documents.ts`](../apps/web/src/features/legal/documents.ts) to that date using `YYYY-MM-DD`. A null value shows the pending-release draft. A date shows the effective date in each language on both documents. Check both before releasing.
+2. Verify the production migration history, then apply all four required migrations in numerical order.
    1. [`202612070001_legal_acceptance.sql`](../supabase/migrations/202612070001_legal_acceptance.sql) adds the receipt table, signup validation and legal-status functions.
    2. [`202612070002_legal_owner_access.sql`](../supabase/migrations/202612070002_legal_owner_access.sql) adds the database acceptance gate and covers the privileged push path.
    3. [`202612070003_training_preference_history.sql`](../supabase/migrations/202612070003_training_preference_history.sql) records changes to the optional training preference.
-   4. [`202612070004_activate_revised_legal_documents.sql`](../supabase/migrations/202612070004_activate_revised_legal_documents.sql) activates Terms 2.0 and Privacy 2.0 while preserving earlier receipts.
-5. Test Supabase Auth signup and email confirmation, password recovery, owner re-acceptance, returning owners, PostgREST access and shared read-only demo access in staging. Review administrator-created accounts because the signup trigger applies to Auth inserts as well.
-6. After production approval, use a coordinated release window for the migrations and compatible API and web builds. Keep ordinary signups and owner traffic paused during any version mismatch. Verify the public documents and exercise signup, required re-acceptance and demo access through the approved release smoke tests before reopening traffic.
+   4. [`202612070004_activate_revised_legal_documents.sql`](../supabase/migrations/202612070004_activate_revised_legal_documents.sql) is required because the frontend sends Terms 2.0 and Privacy 2.0. It activates both versions and preserves earlier receipts.
+3. Merge the approved PR immediately after all four migrations succeed.
+4. Confirm the compatible Render backend and Vercel frontend deploy successfully from the merged release.
+5. Verify existing-owner sign-in and legal acceptance. Reopen the account and confirm the receipt persists.
+6. Verify that the shared demo opens and remains read-only.
+7. Register a new test account, complete email confirmation and verify the current receipt.
+
+The updated database may temporarily be incompatible with the old application during the release window. The old registration form lacks the required acknowledgement, and the old owner view cannot clear the new database gate. Keep ordinary signups and owner traffic paused until the matching builds pass the smoke tests.
+
+### Recovery
+
+- **Migration failure.** Stop before merging. Check which migrations committed and inspect the error. Correct and resume from the failed migration after testing the repair in staging. If recovery requires rollback, use the rehearsed database and application rollback plan and preserve existing receipts.
+- **Deployment or smoke-test failure.** Keep the release window open and ordinary owner traffic paused. Check Render and Vercel deployment logs, verify the deployed commit and legal version pair, then redeploy the matching builds. If rollback is needed, restore a compatible database and application pair using the staging-tested plan. Retain receipt history and keep consent enforcement in place when reopening traffic.
 
 ## Local verification
 
-The frontend regressions cover the sign-in copy in both languages, draft labels, registration acknowledgement and errors, and a direct Machines link waiting for a confirmed receipt. They also cover the existing-user dialog and the shared read-only demo.
+The frontend regressions cover bilingual sign-in copy, controller and contact details, pending and configured release dates, registration acknowledgement and errors, and a direct Machines link waiting for a confirmed receipt. They also cover the existing-user dialog and shared read-only demo.
 
-Backend tests exercise authenticated requests with mocked Supabase transport. The [SQL assertions](../supabase/tests/legal_acceptance.sql) passed with all 20 migrations in disposable PostgreSQL via PGlite. The harness supplies Supabase's database roles and Auth identity function. The assertions roll back their fixtures and version changes. Chromium verified the four viewport widths from 375 to 1440 px against a synthetic local Auth and legal status service. Hosted Supabase, email delivery and production records were outside this verification.
+Backend tests exercise authenticated requests with mocked Supabase transport. The [SQL assertions](../supabase/tests/legal_acceptance.sql) passed with all 20 migrations in disposable PostgreSQL via PGlite. The harness supplies Supabase's database roles and Auth identity function. It confirmed that a version 2.0 signup is rejected before migration 0004 and succeeds after activation. The assertions also cover an Auth insert without acknowledgement metadata and roll back their fixtures and version changes. Chromium verified the four viewport widths from 375 to 1440 px against a synthetic local Auth and legal status service. Hosted Supabase, email delivery and production records were outside this verification.
