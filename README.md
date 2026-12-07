@@ -242,7 +242,7 @@ These are planned next steps, not finished features.
 | Name | Role | LinkedIn |
 |---|---|---|
 | **Nurin Irdina Safiah Arif Sarjana** | Team Lead — AI/ML & Decision Systems | [nurinirdinaz](https://www.linkedin.com/in/nurinirdinaz) |
-| **Nurisha Adilla Binti Mohd Kamarul** | Backend Systems & Operations Optimization Lead | — |
+| **Nurisha Adilla Binti Mohd Kamarul** | Backend Systems & Operations Optimization Lead | [nurisha-adilla](https://www.linkedin.com/in/nurisha-adilla-9a8930446) |
 | **Syafiqah Wahidah Binti Khairolnizam** | Core Mobile Frontend & Auth Lead | [syafiqahwahidah](https://www.linkedin.com/in/syafiqahwahidah) |
 | **Siti Nasyitah Binti Mohd Rohizat** | Fleet Map, Insights UI, QA & Demo Video Lead | — |
 
