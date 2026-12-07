@@ -5,8 +5,8 @@ import { AppFooter } from "../../components/AppFooter";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import {
+  LEGAL_EFFECTIVE_DATE,
   PRIVACY_VERSION,
-  PROPOSED_EFFECTIVE_DATE,
   TERMS_VERSION,
   legalDocuments,
   type LegalDocument,
@@ -22,10 +22,12 @@ export function LegalDocumentPage({ document }: { document: LegalDocument }) {
   const requestedLanguage = searchParams.get("lang");
   const isTerms = document === "terms";
   const switchLabel = language === "en" ? t.language.switchToMs : t.language.switchToEn;
-  const effectiveDate = new Intl.DateTimeFormat(language === "ms" ? "ms-MY" : "en-MY", {
-    dateStyle: "long",
-    timeZone: "UTC",
-  }).format(new Date(PROPOSED_EFFECTIVE_DATE));
+  const effectiveDate = LEGAL_EFFECTIVE_DATE === null
+    ? null
+    : new Intl.DateTimeFormat(language === "ms" ? "ms-MY" : "en-MY", {
+        dateStyle: "long",
+        timeZone: "UTC",
+      }).format(new Date(LEGAL_EFFECTIVE_DATE));
 
   useEffect(() => {
     if (requestedLanguage === "en" || requestedLanguage === "ms") setLanguage(requestedLanguage);
@@ -56,7 +58,9 @@ export function LegalDocumentPage({ document }: { document: LegalDocument }) {
           <p className="text-sm text-muted">
             {formatText(t.legal.version, { version: isTerms ? TERMS_VERSION : PRIVACY_VERSION })}
             {" · "}
-            {formatText(t.legal.effectiveDate, { date: effectiveDate })}
+            {effectiveDate === null
+              ? t.legal.effectiveDatePending
+              : formatText(t.legal.effectiveDate, { date: effectiveDate })}
           </p>
           {legalDocuments[language][document].map((section) => (
             <section key={section.title} className="space-y-2">

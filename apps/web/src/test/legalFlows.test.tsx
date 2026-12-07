@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import {
   LEGAL_EMAIL,
-  LEGAL_OPERATOR_NAME,
   PRIVACY_PATH,
   PRIVACY_VERSION,
   TERMS_PATH,
@@ -18,10 +17,19 @@ import { TrainingPreferences } from "../features/legal/TrainingPreferences";
 import type { LegalStatus } from "../features/legal/legalApi";
 import { LanguageProvider } from "../i18n/LanguageContext";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), signOut: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  signOut: vi.fn(),
+  effectiveDate: null as string | null,
+}));
 
 vi.mock("../lib/supabase", () => ({
   getSupabaseClient: () => ({ rpc: mocks.rpc, auth: { signOut: mocks.signOut } }),
+}));
+
+vi.mock("../features/legal/documents", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../features/legal/documents")>(),
+  get LEGAL_EFFECTIVE_DATE() { return mocks.effectiveDate; },
 }));
 
 const CURRENT: LegalStatus = {
@@ -41,6 +49,7 @@ function renderLegal(ui: ReactElement): void {
 beforeEach(() => {
   mocks.rpc.mockReset().mockResolvedValue({ data: CURRENT, error: null });
   mocks.signOut.mockReset().mockResolvedValue({ error: null });
+  mocks.effectiveDate = null;
 });
 
 describe("current legal acceptance", () => {
@@ -129,8 +138,9 @@ describe("optional training and public copy", () => {
     const user = userEvent.setup();
     renderLegal(<LegalDocumentPage document="privacy" />);
     expect(screen.getByRole("heading", { name: "Privacy Policy" })).toBeInTheDocument();
-    expect(screen.getByText(/Draft · Proposed effective date: 7 December 2026/)).toBeInTheDocument();
-    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} is the public name`, { exact: false })).toHaveTextContent(LEGAL_EMAIL);
+    expect(screen.getByText(/Draft · Effective date pending production release/)).toBeInTheDocument();
+    const controller = screen.getByText(/The data controller for VendraLoop is Team 6bytestech, a university hackathon project\./);
+    expect(controller).toHaveTextContent(`our monitored inbox at ${LEGAL_EMAIL}`);
     expect(screen.getByRole("heading", { name: "Customer reports from QR stickers" })).toBeInTheDocument();
     const footer = screen.getByRole("contentinfo");
     expect(within(footer).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", PRIVACY_PATH);
@@ -139,8 +149,10 @@ describe("optional training and public copy", () => {
 
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
     expect(screen.getByRole("heading", { name: "Dasar Privasi" })).toBeInTheDocument();
-    expect(screen.getByText(/Draf · Cadangan tarikh kuat kuasa: 7 Disember 2026/)).toBeInTheDocument();
-    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} ialah nama awam`, { exact: false })).toHaveTextContent(LEGAL_EMAIL);
+    expect(screen.getByText(/Draf · Tarikh kuat kuasa menunggu pelancaran rasmi/)).toBeInTheDocument();
+    const bmController = screen.getByText(/Pengawal data VendraLoop ialah Pasukan 6bytestech, sebuah projek hackathon universiti\./);
+    expect(bmController).toHaveTextContent(`E-mel ${LEGAL_EMAIL}`);
+    expect(bmController).toHaveTextContent("Peti masuk ini dipantau.");
     expect(within(footer).getByText(/Hak Cipta © 2026 VendraLoop/)).toBeInTheDocument();
     expect(within(footer).getByRole("link", { name: "Terma Penggunaan" })).toHaveAttribute("href", TERMS_PATH);
     expect(document.documentElement.lang).toBe("ms");
@@ -157,12 +169,24 @@ describe("optional training and public copy", () => {
       </LanguageProvider>,
     );
     expect(await screen.findByRole("heading", { name: "Terma Penggunaan", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/Draf · Cadangan tarikh kuat kuasa: 7 Disember 2026/)).toBeInTheDocument();
-    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} menyediakan fungsi`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(/Draf · Tarikh kuat kuasa menunggu pelancaran rasmi/)).toBeInTheDocument();
+    expect(screen.getByText(/VendraLoop disediakan oleh Pasukan 6bytestech, sebuah projek hackathon universiti\./)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByRole("heading", { name: "Terms of Use", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/Draft · Proposed effective date: 7 December 2026/)).toBeInTheDocument();
-    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} provides these tools`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(/Draft · Effective date pending production release/)).toBeInTheDocument();
+    expect(screen.getByText(/VendraLoop is provided by Team 6bytestech, a university hackathon project\./)).toBeInTheDocument();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each(["terms", "privacy"] as const)("formats a configured %s release date in both languages", async (document) => {
+    const user = userEvent.setup();
+    mocks.effectiveDate = "2030-01-13"; // Synthetic release date for this test.
+    renderLegal(<LegalDocumentPage document={document} />);
+
+    expect(screen.getByText(/Effective date: 13 January 2030/)).toBeInTheDocument();
+    expect(screen.queryByText(/Draft ·/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    expect(screen.getByText(/Tarikh kuat kuasa: 13 Januari 2030/)).toBeInTheDocument();
+    expect(screen.queryByText(/Draf ·/)).not.toBeInTheDocument();
   });
 });

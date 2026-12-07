@@ -1,8 +1,13 @@
 import type { LanguageCode } from "../../i18n/LanguageContext";
 
-export const LEGAL_OPERATOR_NAME = "VendraLoop — Team 6bytestech (UiTM)";
+const LEGAL_CONTROLLER: Record<LanguageCode, string> = {
+  en: "Team 6bytestech, a university hackathon project",
+  ms: "Pasukan 6bytestech, sebuah projek hackathon universiti",
+};
+
 export const LEGAL_EMAIL = "6bytestech@gmail.com";
-export const PROPOSED_EFFECTIVE_DATE = "2026-12-07";
+// Set the confirmed production release date as YYYY-MM-DD when publishing.
+export const LEGAL_EFFECTIVE_DATE: string | null = null;
 
 export const TERMS_PATH = "/terms-of-use";
 export const PRIVACY_PATH = "/privacy-policy";
@@ -24,7 +29,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     terms: [
       {
         title: "Who provides the service",
-        body: `${LEGAL_OPERATOR_NAME} provides these tools for vending machine owners and authorised operators as a university hackathon project. The app supports stock counts, machine audit imports, repair tracking, visit and restock planning, customer reports and internal approval decisions.`,
+        body: `VendraLoop is provided by ${LEGAL_CONTROLLER.en}. The app supports stock counts, machine audit imports, repair tracking, visit and restock planning, customer reports and internal approval decisions.`,
       },
       {
         title: "Accounts and authorised use",
@@ -62,7 +67,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     privacy: [
       {
         title: "Who handles your information",
-        body: `${LEGAL_OPERATOR_NAME} is the public name of this university hackathon project. The data controller’s identity is awaiting final confirmation. Contact ${LEGAL_EMAIL} to ask about your personal information, make a request or raise a concern.`,
+        body: `The data controller for VendraLoop is ${LEGAL_CONTROLLER.en}. Contact our monitored inbox at ${LEGAL_EMAIL} to ask about your personal information, make a request or raise a concern.`,
       },
       {
         title: "Accounts, records and their sources",
@@ -118,7 +123,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     terms: [
       {
         title: "Penyedia perkhidmatan",
-        body: `${LEGAL_OPERATOR_NAME} menyediakan fungsi ini untuk pemilik mesin layan diri dan pengendali yang diberi kuasa sebagai projek hackathon universiti. Aplikasi ini merangkumi kiraan stok, import audit mesin, rekod pembaikan, perancangan lawatan dan pembelian stok, laporan pelanggan serta keputusan kelulusan dalaman.`,
+        body: `VendraLoop disediakan oleh ${LEGAL_CONTROLLER.ms}. Aplikasi ini merangkumi kiraan stok, import audit mesin, rekod pembaikan, perancangan lawatan dan pembelian stok, laporan pelanggan serta keputusan kelulusan dalaman.`,
       },
       {
         title: "Akaun dan penggunaan yang dibenarkan",
@@ -156,7 +161,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     privacy: [
       {
         title: "Pihak yang mengendalikan maklumat anda",
-        body: `${LEGAL_OPERATOR_NAME} ialah nama awam projek hackathon universiti ini. Identiti pengawal data masih menunggu pengesahan akhir. E-mel ${LEGAL_EMAIL} untuk bertanya tentang maklumat peribadi anda, mengemukakan permintaan atau membuat aduan.`,
+        body: `Pengawal data VendraLoop ialah ${LEGAL_CONTROLLER.ms}. E-mel ${LEGAL_EMAIL} untuk bertanya tentang maklumat peribadi anda, mengemukakan permintaan atau membuat aduan. Peti masuk ini dipantau.`,
       },
       {
         title: "Akaun, rekod dan sumbernya",
