@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import {
@@ -50,14 +50,19 @@ describe("current legal acceptance", () => {
       .mockResolvedValueOnce({ data: RECEIPT, error: null });
 
     renderLegal(<LegalAccess><h2>Owner screen</h2></LegalAccess>);
-    const modal = await screen.findByRole("dialog", { name: "Review the terms and privacy policy" });
-    const go = await within(modal).findByRole("button", { name: "Accept and continue" });
+    const modal = await screen.findByRole("dialog", { name: "Updated Terms of Use and Privacy Policy" });
+    const go = await within(modal).findByRole("button", { name: "Agree and continue" });
+    expect(within(modal).getByRole("heading")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(modal).toHaveAttribute("open");
     expect(go).toBeDisabled();
     expect(screen.queryByText("Owner screen")).not.toBeInTheDocument();
     expect(within(modal).getByRole("link", { name: "Terms of Use" }))
       .toHaveAttribute("href", TERMS_PATH);
     expect(within(modal).getByRole("link", { name: "Privacy Policy" }))
       .toHaveAttribute("target", "_blank");
+    expect(within(modal).getByRole("link", { name: "Make a privacy request" }))
+      .toHaveAttribute("href", "mailto:6bytestech@gmail.com");
 
     await user.click(within(modal).getByRole("checkbox", { name: /agree to the terms/i }));
     await user.click(go);
@@ -75,7 +80,7 @@ describe("current legal acceptance", () => {
     mocks.rpc.mockResolvedValue({ data: { ...CURRENT, terms_version: "future" }, error: null });
     renderLegal(<LegalAccess><h2>Owner screen</h2></LegalAccess>);
     expect(await screen.findByRole("alert")).toHaveTextContent("The legal documents have changed");
-    expect(screen.queryByRole("button", { name: "Accept and continue" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Agree and continue" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
@@ -122,6 +127,8 @@ describe("optional training and public copy", () => {
     const user = userEvent.setup();
     renderLegal(<LegalDocumentPage document="privacy" />);
     expect(screen.getByRole("heading", { name: "Privacy Policy" })).toBeInTheDocument();
+    expect(screen.getByText(/Proposed effective date: 7 December 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Customer reports from QR stickers" })).toBeInTheDocument();
     const footer = screen.getByRole("contentinfo");
     expect(within(footer).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", PRIVACY_PATH);
     expect(within(footer).getByRole("link", { name: "6bytestech@gmail.com" }))
@@ -132,6 +139,22 @@ describe("optional training and public copy", () => {
     expect(within(footer).getByText(/Hak Cipta © 2026 VendraLoop/)).toBeInTheDocument();
     expect(within(footer).getByRole("link", { name: "Terma Penggunaan" })).toHaveAttribute("href", TERMS_PATH);
     expect(document.documentElement.lang).toBe("ms");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("opens a public Terms link in the language supplied by the review form", async () => {
+    const user = userEvent.setup();
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={[`${TERMS_PATH}?lang=ms`]}>
+          <Routes><Route path={TERMS_PATH} element={<LegalDocumentPage document="terms" />} /></Routes>
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Terma Penggunaan", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/Cadangan tarikh kuat kuasa: 7 Disember 2026/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("heading", { name: "Terms of Use", level: 1 })).toBeInTheDocument();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

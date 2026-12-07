@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthForm } from "../features/auth/AuthForm";
+import { PRIVACY_VERSION, TERMS_VERSION, TRAINING_VERSION } from "../features/legal/documents";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
 import { NextVisitCard } from "../features/decision/NextVisitCard";
 import {
@@ -91,7 +92,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.rpc.mockResolvedValue({
     data: {
-      terms_version: "1.0", privacy_version: "1.0", training_version: "1.0",
+      terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, training_version: TRAINING_VERSION,
       accepted_at: "2026-12-07T00:00:00Z", is_demo: false, training_allowed: false,
     },
     error: null,
@@ -156,10 +157,29 @@ describe("AuthForm (VEN-16)", () => {
 
     expect(mocks.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({
       options: expect.objectContaining({
-        data: { legal_acceptance: { accepted: true, terms_version: "1.0", privacy_version: "1.0" } },
+        data: { legal_acceptance: { accepted: true, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION } },
       }),
     }));
     expect(await screen.findByText(/we sent a confirmation link to new@example.com/i)).toBeInTheDocument();
+  });
+
+  it("leaves registration in the form when Supabase refuses to create an account", async () => {
+    mocks.auth.signUp.mockResolvedValue({
+      data: { session: null, user: null },
+      error: { code: "unexpected_failure", message: "Database error saving new user" },
+    });
+    const user = userEvent.setup();
+    renderWithLanguage(<AuthForm initialMode="signUp" />);
+
+    await user.type(screen.getByLabelText("Email"), "new@example.com");
+    await user.type(screen.getByLabelText("Password"), "secret123");
+    await user.click(screen.getByRole("checkbox", { name: /agree to the terms/i }));
+    await user.click(submitButton("Create account"));
+
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText(/we sent a confirmation link/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("new@example.com");
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
 

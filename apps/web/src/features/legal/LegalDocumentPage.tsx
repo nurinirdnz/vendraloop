@@ -1,10 +1,12 @@
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { AppLogo } from "../../components/AppLogo";
 import { AppFooter } from "../../components/AppFooter";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import {
   PRIVACY_VERSION,
+  PROPOSED_EFFECTIVE_DATE,
   TERMS_VERSION,
   legalDocuments,
   type LegalDocument,
@@ -16,8 +18,18 @@ const LINK =
 /** Public legal document with an independent header so a blocked owner can review it. */
 export function LegalDocumentPage({ document }: { document: LegalDocument }) {
   const { language, setLanguage, t } = useLanguage();
+  const [searchParams] = useSearchParams();
+  const requestedLanguage = searchParams.get("lang");
   const isTerms = document === "terms";
   const switchLabel = language === "en" ? t.language.switchToMs : t.language.switchToEn;
+  const effectiveDate = new Intl.DateTimeFormat(language === "ms" ? "ms-MY" : "en-MY", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(PROPOSED_EFFECTIVE_DATE));
+
+  useEffect(() => {
+    if (requestedLanguage === "en" || requestedLanguage === "ms") setLanguage(requestedLanguage);
+  }, [requestedLanguage, setLanguage]);
 
   return (
     <div className="min-h-screen text-ink">
@@ -43,6 +55,8 @@ export function LegalDocumentPage({ document }: { document: LegalDocument }) {
           </h1>
           <p className="text-sm text-muted">
             {formatText(t.legal.version, { version: isTerms ? TERMS_VERSION : PRIVACY_VERSION })}
+            {" · "}
+            {formatText(t.legal.effectiveDate, { date: effectiveDate })}
           </p>
           {legalDocuments[language][document].map((section) => (
             <section key={section.title} className="space-y-2">

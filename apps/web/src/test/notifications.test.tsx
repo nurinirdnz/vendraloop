@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationSettings } from "../features/notifications/NotificationSettings";
+import { PRIVACY_VERSION, TERMS_VERSION, TRAINING_VERSION } from "../features/legal/documents";
 import { LanguageProvider, useLanguage } from "../i18n/LanguageContext";
 import { getReportLinkOrigin, PRODUCTION_APP_URL } from "../lib/customerReports";
 import type { NotificationRow } from "../lib/notifications";
@@ -171,7 +172,7 @@ beforeEach(() => {
   mocks.query.mockReset().mockImplementation(answer);
   mocks.rpc.mockReset().mockImplementation((name: string) => Promise.resolve({
     data: name === "get_legal_status" ? {
-      terms_version: "1.0", privacy_version: "1.0", training_version: "1.0",
+      terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, training_version: TRAINING_VERSION,
       accepted_at: "2026-12-07T00:00:00Z", is_demo: false, training_allowed: false,
     } : null,
     error: null,

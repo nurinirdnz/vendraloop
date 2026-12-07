@@ -10,6 +10,7 @@ import {
   type LegalStatus,
 } from "./legalApi";
 import { LegalLinks } from "./LegalLinks";
+import { LEGAL_EMAIL } from "./documents";
 
 type LoadState =
   | { phase: "loading" | "error" }
@@ -80,6 +81,7 @@ interface AcceptanceDialogProps {
 function AcceptanceDialog({ canAccept, loading, error, onRetry, onAccepted }: AcceptanceDialogProps) {
   const { language, setLanguage, t } = useLanguage();
   const id = useId();
+  const descriptionId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [checked, setChecked] = useState(false);
@@ -135,6 +137,7 @@ function AcceptanceDialog({ canAccept, loading, error, onRetry, onAccepted }: Ac
     <dialog
       ref={dialog}
       aria-labelledby={id}
+      aria-describedby={descriptionId}
       onKeyDown={(event) => {
         if (event.key === "Escape") event.preventDefault();
       }}
@@ -142,8 +145,11 @@ function AcceptanceDialog({ canAccept, loading, error, onRetry, onAccepted }: Ac
     >
       <div className="space-y-4">
         <h1 ref={heading} tabIndex={-1} id={id} className="text-xl font-extrabold leading-tight">{t.legal.reviewTitle}</h1>
-        <p className="text-sm leading-relaxed text-muted">{t.legal.reviewHelp}</p>
+        <p id={descriptionId} className="text-sm leading-relaxed text-muted">{t.legal.reviewHelp}</p>
         <LegalLinks />
+        <a href={`mailto:${LEGAL_EMAIL}`} className="inline-block rounded-sm text-sm text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          {t.legal.privacyRequests}
+        </a>
         {loading && <LoadingState message={t.legal.checking} />}
         {error && <ErrorBanner message={error} retryLabel={t.legal.retry} onRetry={onRetry} />}
         {message && <ErrorBanner message={message} />}
