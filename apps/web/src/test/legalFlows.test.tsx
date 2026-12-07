@@ -1,0 +1,137 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import {
+  PRIVACY_PATH,
+  PRIVACY_VERSION,
+  TERMS_PATH,
+  TERMS_VERSION,
+  TRAINING_VERSION,
+} from "../features/legal/documents";
+import { LegalAccess } from "../features/legal/LegalAccess";
+import { LegalDocumentPage } from "../features/legal/LegalDocumentPage";
+import { TrainingPreferences } from "../features/legal/TrainingPreferences";
+import type { LegalStatus } from "../features/legal/legalApi";
+import { LanguageProvider } from "../i18n/LanguageContext";
+
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), signOut: vi.fn() }));
+
+vi.mock("../lib/supabase", () => ({
+  getSupabaseClient: () => ({ rpc: mocks.rpc, auth: { signOut: mocks.signOut } }),
+}));
+
+const CURRENT: LegalStatus = {
+  terms_version: TERMS_VERSION,
+  privacy_version: PRIVACY_VERSION,
+  training_version: TRAINING_VERSION,
+  accepted_at: null,
+  is_demo: false,
+  training_allowed: false,
+};
+const RECEIPT = { ...CURRENT, accepted_at: "2026-12-07T08:12:00Z" };
+
+function renderLegal(ui: ReactElement): void {
+  render(<LanguageProvider><MemoryRouter>{ui}</MemoryRouter></LanguageProvider>);
+}
+
+beforeEach(() => {
+  mocks.rpc.mockReset().mockResolvedValue({ data: CURRENT, error: null });
+  mocks.signOut.mockReset().mockResolvedValue({ error: null });
+});
+
+describe("current legal acceptance", () => {
+  it("keeps account screens unmounted until Supabase confirms the displayed version", async () => {
+    const user = userEvent.setup();
+    mocks.rpc
+      .mockResolvedValueOnce({ data: CURRENT, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "offline" } })
+      .mockResolvedValueOnce({ data: RECEIPT, error: null });
+
+    renderLegal(<LegalAccess><h2>Owner screen</h2></LegalAccess>);
+    const modal = await screen.findByRole("dialog", { name: "Review the terms and privacy policy" });
+    const go = await within(modal).findByRole("button", { name: "Accept and continue" });
+    expect(go).toBeDisabled();
+    expect(screen.queryByText("Owner screen")).not.toBeInTheDocument();
+    expect(within(modal).getByRole("link", { name: "Terms of Use" }))
+      .toHaveAttribute("href", TERMS_PATH);
+    expect(within(modal).getByRole("link", { name: "Privacy Policy" }))
+      .toHaveAttribute("target", "_blank");
+
+    await user.click(within(modal).getByRole("checkbox", { name: /agree to the terms/i }));
+    await user.click(go);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your acceptance could not be saved");
+    expect(screen.queryByText("Owner screen")).not.toBeInTheDocument();
+    await user.click(go);
+    expect(await screen.findByRole("heading", { name: "Owner screen" })).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenLastCalledWith("accept_legal_documents", {
+      p_terms_version: TERMS_VERSION, p_privacy_version: PRIVACY_VERSION,
+    });
+  });
+
+  it("allows sign out with no acceptance and blocks stale documents", async () => {
+    const user = userEvent.setup();
+    mocks.rpc.mockResolvedValue({ data: { ...CURRENT, terms_version: "future" }, error: null });
+    renderLegal(<LegalAccess><h2>Owner screen</h2></LegalAccess>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The legal documents have changed");
+    expect(screen.queryByRole("button", { name: "Accept and continue" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the shared sample view usable without granting training consent", async () => {
+    mocks.rpc.mockResolvedValue({ data: { ...CURRENT, is_demo: true }, error: null });
+    renderLegal(<LegalAccess><h2>Sample view</h2><TrainingPreferences /></LegalAccess>);
+    expect(await screen.findByRole("heading", { name: "Sample view" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+});
+
+describe("optional training and public copy", () => {
+  it("lets an accepted owner decline, opt in and withdraw without blocking the service", async () => {
+    const user = userEvent.setup();
+    mocks.rpc
+      .mockResolvedValueOnce({ data: RECEIPT, error: null })
+      .mockResolvedValueOnce({ data: { ...RECEIPT, training_allowed: true }, error: null })
+      .mockResolvedValueOnce({ data: RECEIPT, error: null });
+    renderLegal(<LegalAccess><h2>Owner screen</h2><TrainingPreferences /></LegalAccess>);
+
+    expect(await screen.findByRole("heading", { name: "Owner screen" })).toBeInTheDocument();
+    const choice = screen.getByRole("checkbox", { name: /allow my stock and sales/i });
+    const save = screen.getByRole("button", { name: "Save training choice" });
+    expect(choice).not.toBeChecked();
+    expect(save).toBeDisabled();
+    await user.click(choice);
+    await user.click(save);
+    expect(await screen.findByRole("status")).toHaveTextContent("Training choice saved");
+    await user.click(choice);
+    await user.click(save);
+    expect(await screen.findByRole("status")).toHaveTextContent("Training choice saved");
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, "set_model_training_preference", {
+      p_version: TRAINING_VERSION, p_allowed: true,
+    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(3, "set_model_training_preference", {
+      p_version: TRAINING_VERSION, p_allowed: false,
+    });
+    expect(screen.getByRole("heading", { name: "Owner screen" })).toBeInTheDocument();
+  });
+
+  it("renders the privacy policy and a single bilingual footer without a session", async () => {
+    const user = userEvent.setup();
+    renderLegal(<LegalDocumentPage document="privacy" />);
+    expect(screen.getByRole("heading", { name: "Privacy Policy" })).toBeInTheDocument();
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", PRIVACY_PATH);
+    expect(within(footer).getByRole("link", { name: "6bytestech@gmail.com" }))
+      .toHaveAttribute("href", "mailto:6bytestech@gmail.com");
+
+    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    expect(screen.getByRole("heading", { name: "Dasar Privasi" })).toBeInTheDocument();
+    expect(within(footer).getByText(/Hak Cipta © 2026 VendraLoop/)).toBeInTheDocument();
+    expect(within(footer).getByRole("link", { name: "Terma Penggunaan" })).toHaveAttribute("href", TERMS_PATH);
+    expect(document.documentElement.lang).toBe("ms");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
