@@ -65,6 +65,8 @@ describe("owner report", () => {
       sale("m1", "s1", 4, 12, 1),
       sale("m1", "s1", 2, 6, 3),
       sale("m1", "s1", 5, 15, 9),
+      // Saved before last week began, so last week is a full week of history.
+      sale("m1", "s1", 1, 3, 16),
     ], [], NOW);
 
     expect(report.hasSales).toBe(true);
@@ -76,6 +78,46 @@ describe("owner report", () => {
     // RM 18 sales minus 6 items x RM 1 buy price.
     expect(report.thisWeekProfitRm).toBe(12);
     expect(report.dailyAverageRm).toBe(11);
+  });
+
+  it("compares full days only: today stays out of both weeks, and last week reaches 14 days back", () => {
+    const machines = [machine("m1", [slot("s1", "m1", "Iced coffee")])];
+    const report = buildOwnerInsights(machines, [
+      // Today is not over: in the daily chart, not in this week's total.
+      sale("m1", "s1", 1, 3, 0),
+      // Yesterday and 7 days ago: the newest and oldest days of this week.
+      sale("m1", "s1", 2, 6, 1),
+      sale("m1", "s1", 2, 6, 7),
+      // 8 and 14 days ago: the newest and oldest days of last week.
+      sale("m1", "s1", 3, 9, 8),
+      sale("m1", "s1", 1, 3, 14),
+      // History reaches back before last week, so the two weeks can be compared.
+      sale("m1", "s1", 1, 3, 15),
+    ], [], NOW);
+
+    expect(report.thisWeek).toEqual({ revenueRm: 12, items: 4 });
+    expect(report.lastWeek).toEqual({ revenueRm: 12, items: 4 });
+    expect(report.changeVsLastWeek).toBe(0);
+    // Profit follows this week: RM 12 minus 4 items x RM 1.
+    expect(report.thisWeekProfitRm).toBe(8);
+    // Today's sale still shows in the 14-day chart.
+    expect(report.days.at(-1)).toMatchObject({ date: dayKey(NOW), items: 1, revenueRm: 3 });
+    // The day 14 days back is before the chart, so it is not in the chart or the 14-day lists.
+    expect(report.days.reduce((total, day) => total + day.items, 0)).toBe(8);
+    expect(report.bestSellers[0]).toMatchObject({ productName: "Iced coffee", items: 8 });
+    expect(report.byMachine[0]).toMatchObject({ machineId: "m1", items: 8 });
+  });
+
+  it("does not compare when the sales history starts part-way through last week", () => {
+    const machines = [machine("m1", [slot("s1", "m1", "Iced coffee")])];
+    // The first sale ever saved was 10 days ago: last week has only 4 days of history.
+    const report = buildOwnerInsights(machines, [
+      sale("m1", "s1", 2, 6, 1),
+      sale("m1", "s1", 1, 3, 10),
+    ], [], NOW);
+    expect(report.lastWeek).toEqual({ revenueRm: 3, items: 1 });
+    expect(report.changeVsLastWeek).toBeNull();
+    expect(report.thisWeek).toEqual({ revenueRm: 6, items: 2 });
   });
 
   it("shows no change and no profit when the numbers are missing, never zero", () => {

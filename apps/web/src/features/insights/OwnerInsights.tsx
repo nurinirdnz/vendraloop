@@ -176,7 +176,7 @@ function NeedsAttention({ report }: { report: OwnerAttention }) {
 /**
  * The owner's own report, built from their saved sales, stock and problems
  * (the demo account sees its sample the same way): headline numbers for the
- * last 7 days, daily sales for 14 days, best and slow sellers, sales per
+ * last 7 full days (up to yesterday), daily sales for 14 days, best and slow sellers, sales per
  * machine, and what needs attention. Every number is real saved data or a
  * clearly named estimate; missing numbers say "Not available".
  *
@@ -253,6 +253,7 @@ export function OwnerInsights({ footer }: { footer?: ReactNode }) {
             tone={report.soldOutNow.items > 0 ? "warning" : undefined}
           />
         </div>
+        <p className="mt-3 max-w-prose text-xs leading-relaxed text-muted">{copy.weekHint}</p>
       </Card>
 
       <NeedsAttention report={report} />

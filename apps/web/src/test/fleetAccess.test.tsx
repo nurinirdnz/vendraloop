@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getSupabaseClient: vi.fn(),
   fetchApprovalInbox: vi.fn(),
   listOwnerMachines: vi.fn(),
+  planMachines: vi.fn(),
   issues: [] as { machine_id: string; issue_type: string; severity: string }[],
   reports: [] as { machine_id: string; category: string }[],
 }));
@@ -19,6 +20,7 @@ vi.mock("../lib/supabase", async (importOriginal) => ({
   listOwnerMachines: mocks.listOwnerMachines,
 }));
 vi.mock("../features/approvals/approvalData", () => ({ fetchApprovalInbox: mocks.fetchApprovalInbox }));
+vi.mock("../features/decision/loadMachinePlans", () => ({ planMachines: mocks.planMachines }));
 vi.mock("../features/fleet/OwnerMachinesMap", () => ({ OwnerMachinesMap: () => <div aria-label="Own machines map" /> }));
 
 const SESSION = { user: { id: "owner-test", email: "owner@test.my" }, access_token: "test-token" };
@@ -108,6 +110,8 @@ describe("Fleet page access and today's route", () => {
     mocks.issues = [];
     mocks.reports = [];
     mocks.fetchApprovalInbox.mockResolvedValue({ pending: [], autoApproved: [], audit: [] });
+    // By default the restock plan is unavailable, so the route fills Low/Empty slots to full.
+    mocks.planMachines.mockRejectedValue(new Error("plan server offline"));
     mocks.listOwnerMachines.mockResolvedValue([
       machine("m-full", "VM-01", "Library", 3.0697, 101.5037, [slot("A1", "Milo", 9)]),
       machine("m-low", "VM-02", "Hostel", 3.0651, 101.5034, [slot("A1", "Milo", 2), slot("A2", "Water", 8)]),
@@ -154,6 +158,7 @@ describe("Fleet page access and today's route", () => {
     expect(stops[0]).toHaveTextContent("Fix: Warm fridge");
     expect(stops[1]).toHaveTextContent("Hostel · VM-02");
     expect(stops[1]).toHaveTextContent("Bring: Milo × 8");
+    expect(stops[1]).toHaveTextContent("could not load, so this fills each low or empty slot to full");
     expect(stops[1]).not.toHaveTextContent("Water");
     expect(within(stops[1]).getByRole("link", { name: /Open in Waze/ })).toHaveAttribute("href", expect.stringContaining("waze.com"));
     expect(within(route).getByText(/^2 stops · about [\d.]+ km between machines$/)).toBeInTheDocument();
@@ -168,6 +173,33 @@ describe("Fleet page access and today's route", () => {
     expect(screen.queryByText("Simulated sample files")).not.toBeInTheDocument();
     await waitFor(() => expect(mocks.fetchApprovalInbox).toHaveBeenCalled());
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("brings the same amounts as the Restock list when the restock plan loads", async () => {
+    signIn();
+    const decision = (sku: string, qty: number) => ({ sku_code: sku, recommended_restock_qty: qty });
+    mocks.planMachines.mockImplementation(async (ownerId: string, machines: { id: string }[]) => {
+      expect(ownerId).toBe("owner-test");
+      // Planned from the machines already on screen (no second machine list read).
+      expect(machines.map((machine) => machine.id)).toContain("m-low");
+      return {
+        failedMachines: [],
+        visits: [
+          { machine: { id: "m-low" }, plan: { slot_decisions: [decision("SKU-A1", 3), decision("SKU-A2", 1)] }, issues: [] },
+          { machine: { id: "m-full" }, plan: { slot_decisions: [decision("SKU-A1", 0)] }, issues: [] },
+        ],
+      };
+    });
+    renderFleet();
+
+    const route = (await screen.findByRole("heading", { name: "Today's route" })).parentElement as HTMLElement;
+    const stops = await within(route).findAllByRole("listitem");
+    const hostel = stops.find((stop) => stop.textContent?.includes("Hostel · VM-02"));
+    // The plan's amounts (Milo 3, Water 1), not "fill to full" (Milo 8).
+    expect(hostel).toHaveTextContent("Bring: Milo × 3, Water × 1");
+    expect(hostel).not.toHaveTextContent("fills each low or empty slot to full");
+    expect(within(route).getByText(/Amounts to bring are the same as your Restock list\./)).toBeInTheDocument();
+    expect(mocks.listOwnerMachines).toHaveBeenCalledTimes(1);
   });
 
   it("says so when no machine needs a visit, in Bahasa Melayu", async () => {
