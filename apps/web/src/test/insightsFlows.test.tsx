@@ -211,6 +211,8 @@ describe("VEN-28 insights", () => {
     owner.load = () => pending;
     openInsights();
     expect(screen.getByText("Loading your sales…").closest("[data-reveal]")).toBeNull();
+    // The bottom link waits for the report, so it cannot fade in under the loading placeholder first.
+    expect(screen.queryByRole("link", { name: "How are the estimates worked out?" })).not.toBeInTheDocument();
 
     const report = sampleOwnerReport();
     const longName = "VeryLongProductName".repeat(6);
@@ -226,6 +228,9 @@ describe("VEN-28 insights", () => {
     expect(attention).toHaveAttribute("data-reveal", "");
     expect(attention?.nextElementSibling).toBe(sales);
     expect(sales).toHaveAttribute("data-reveal", "");
+    const howLink = screen.getByRole("link", { name: "How are the estimates worked out?" }).closest("[data-reveal]");
+    expect(howLink?.parentElement).toBe(overview?.parentElement);
+    expect(howLink?.nextElementSibling).toBeNull();
     expect(screen.getByText(longName)).toHaveClass("wrap-anywhere");
   });
 

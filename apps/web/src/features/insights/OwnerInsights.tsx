@@ -179,8 +179,12 @@ function NeedsAttention({ report }: { report: OwnerAttention }) {
  * last 7 days, daily sales for 14 days, best and slow sellers, sales per
  * machine, and what needs attention. Every number is real saved data or a
  * clearly named estimate; missing numbers say "Not available".
+ *
+ * `footer` (such as a link to more detail) is shown only once loading has
+ * finished, after the report, so it never fades in under the loading
+ * placeholder and then jumps down when the report arrives.
  */
-export function OwnerInsights() {
+export function OwnerInsights({ footer }: { footer?: ReactNode }) {
   const { t } = useLanguage();
   const copy = t.ownerReport;
   const format = useFormats();
@@ -188,13 +192,19 @@ export function OwnerInsights() {
 
   if (result.status === "loading") return <LoadingState message={copy.loading} />;
   if (result.status === "error") {
-    return <ErrorBanner message={copy.error} retryLabel={t.errors.retry} onRetry={result.retry} />;
+    return (
+      <div className="min-w-0 space-y-5">
+        <ErrorBanner message={copy.error} retryLabel={t.errors.retry} onRetry={result.retry} />
+        {footer}
+      </div>
+    );
   }
   if (result.data.status === "salesUnavailable") {
     return (
       <div className="min-w-0 space-y-5" data-reveal-group="">
         <NeedsAttention report={result.data.report} />
         <ErrorBanner message={copy.error} retryLabel={t.errors.retry} onRetry={result.retry} />
+        {footer}
       </div>
     );
   }
@@ -213,6 +223,7 @@ export function OwnerInsights() {
           />
         </div>
         <NeedsAttention report={report} />
+        {footer}
       </div>
     );
   }
@@ -324,6 +335,7 @@ export function OwnerInsights() {
           )}
         </Card>
       )}
+      {footer}
     </div>
   );
 }
