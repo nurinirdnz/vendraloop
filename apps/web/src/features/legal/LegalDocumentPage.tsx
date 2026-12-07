@@ -1,12 +1,10 @@
 import { Link } from "react-router-dom";
 import { AppLogo } from "../../components/AppLogo";
+import { AppFooter } from "../../components/AppFooter";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { formatText } from "../../lib/format";
 import {
-  LEGAL_EMAIL,
-  PRIVACY_PATH,
   PRIVACY_VERSION,
-  TERMS_PATH,
   TERMS_VERSION,
   legalDocuments,
   type LegalDocument,
@@ -52,15 +50,9 @@ export function LegalDocumentPage({ document }: { document: LegalDocument }) {
               <p className="max-w-prose text-sm leading-relaxed text-muted">{section.body}</p>
             </section>
           ))}
-          <p className="break-words text-sm">
-            {t.legal.contact}{" "}
-            <a href={`mailto:${LEGAL_EMAIL}`} className={`text-primary ${LINK}`}>{LEGAL_EMAIL}</a>
-          </p>
-          <Link to={isTerms ? PRIVACY_PATH : TERMS_PATH} className={`text-sm text-primary ${LINK}`}>
-            {isTerms ? t.legal.privacy : t.legal.terms}
-          </Link>
         </article>
       </main>
+      <div className="pb-7"><AppFooter /></div>
     </div>
   );
 }

@@ -963,7 +963,6 @@ export const en = {
     tooMany: "This machine has had many reports in the last hour. Please try again later.",
     sendError: "We couldn't send your report. Check your internet connection and try again.",
     honeypotLabel: "Leave this empty",
-    footer: "VendraLoop helps vending machine owners in Malaysia look after their machines.",
   },
   customerReports: {
     title: "From customers",
@@ -1102,16 +1101,16 @@ export const en = {
     trainingError: "Your training choice could not be saved. Please try again.",
     reviewTitle: "Review the terms and privacy policy",
     reviewHelp: "Read the current documents before continuing to your account. You can sign out without accepting.",
-    checking: "Checking that VendraLoop is working...",
+    checking: "Checking your acceptance…",
     checkError: "We couldn't check your acceptance. Please try again.",
     reloadError: "The legal documents have changed. Reload this page to see the current version.",
     acceptError: "Your acceptance could not be saved. Please try again.",
     signOutError: "We couldn't sign you out. Please try again.",
     retry: "Try again",
     accept: "Accept and continue",
-    saving: "Saving your machine...",
+    saving: "Saving…",
     signOut: "Sign out",
-    signingOut: "Signing out...",
+    signingOut: "Signing out…",
     opensNewTab: "These documents open in a new tab.",
     acknowledgement: "I agree to the Terms of Use and acknowledge the Privacy Policy.",
     acceptanceRequired: "Agree to the terms and acknowledge the privacy policy to create an account.",
@@ -1121,7 +1120,7 @@ export const en = {
     contact: "Contact us:",
   },
   footer: {
-    note: "VendraLoop — stock and restock helper for vending machines in Malaysia.",
+    copyright: "Copyright © 2026 VendraLoop",
   },
 } as const;
 

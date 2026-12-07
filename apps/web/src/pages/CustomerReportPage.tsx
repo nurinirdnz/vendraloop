@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AppLogo } from "../components/AppLogo";
+import { AppFooter } from "../components/AppFooter";
 import { Card } from "../components/Card";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
@@ -123,9 +124,7 @@ export function CustomerReportPage() {
           />
         )}
       </main>
-      <footer className="mx-auto w-full max-w-xl px-4 pb-8 text-xs leading-relaxed text-muted">
-        {copy.footer}
-      </footer>
+      <div className="pb-8"><AppFooter /></div>
     </div>
   );
 }

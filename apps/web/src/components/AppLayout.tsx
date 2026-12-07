@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AppLogo } from "./AppLogo";
+import { AppFooter } from "./AppFooter";
 import { DemoAccountNotice } from "../features/auth/DemoAccountNotice";
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { NotificationsProvider, useNotifications } from "../features/notifications/NotificationsContext";
@@ -44,7 +45,12 @@ export function AppLayout() {
 
   // Password recovery is allowed before acceptance, without loading owner navigation or alerts.
   if (pathname === "/reset-password") {
-    return <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8"><Outlet /></main>;
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
+        <main><Outlet /></main>
+        <AppFooter />
+      </div>
+    );
   }
   if (isLoading) {
     return <main className="mx-auto max-w-xl p-4"><LoadingState message={t.auth.checking} /></main>;
@@ -175,14 +181,12 @@ function AppShell() {
           </div>
         </nav>
 
-        <div className="min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-10 lg:pb-10 lg:pt-8">
+        <div className="min-w-0 flex-1 px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pt-6 lg:px-10 lg:pb-10 lg:pt-8">
           <main className="mx-auto max-w-7xl">
             <DemoAccountNotice />
             <Outlet />
           </main>
-          <footer className="mx-auto mt-10 hidden max-w-7xl border-t border-border pt-4 text-xs text-muted lg:block">
-            {t.footer.note}
-          </footer>
+          <AppFooter />
         </div>
       </div>
 
