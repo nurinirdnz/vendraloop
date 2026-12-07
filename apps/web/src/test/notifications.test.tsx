@@ -169,7 +169,13 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-key");
   mocks.session = { user: { id: OWNER_ID, email: "owner@test" }, access_token: "x.e30.y" };
   mocks.query.mockReset().mockImplementation(answer);
-  mocks.rpc.mockReset().mockResolvedValue({ data: null, error: null });
+  mocks.rpc.mockReset().mockImplementation((name: string) => Promise.resolve({
+    data: name === "get_legal_status" ? {
+      terms_version: "1.0", privacy_version: "1.0", training_version: "1.0",
+      accepted_at: "2026-12-07T00:00:00Z", is_demo: false, training_allowed: false,
+    } : null,
+    error: null,
+  }));
   mocks.removeChannel.mockReset();
   mocks.realtimeHandler = null;
   mocks.statusHandler = null;
@@ -245,7 +251,7 @@ describe("Alerts bell", () => {
     rows = [alert()];
     renderApp("/settings");
 
-    const menu = screen.getByRole("navigation", { name: "Primary navigation" });
+    const menu = await screen.findByRole("navigation", { name: "Primary navigation" });
     const link = await within(menu).findByRole("link", { name: "Alerts 3 new" });
     expect(link).toHaveAttribute("href", "/notifications");
   });
@@ -270,6 +276,11 @@ describe("Alerts bell", () => {
 });
 
 describe("Alerts page", () => {
+  async function alertsMain() {
+    await screen.findByRole("heading", { name: "Alerts", level: 1 });
+    return screen.getByRole("main");
+  }
+
   it("offers the phone alert choices only when this device and app can use them", async () => {
     const view = renderApp("/notifications");
     await screen.findByRole("heading", { name: "Alerts", level: 1 });
@@ -302,7 +313,7 @@ describe("Alerts page", () => {
     rows = [alert(), alert({ id: "n2", type: "approval", severity: "high", title_en: "Waiting for your OK: RM 420.00", title_ms: "Menunggu kelulusan anda: RM 420.00", is_read: true, resolved_at: new Date().toISOString(), action_url: "/fleet#approval-inbox" })];
     renderApp();
 
-    const main = await screen.findByRole("main");
+    const main = await alertsMain();
     expect(await within(main).findByRole("heading", { name: "Sold out: Milo Can" })).toBeInTheDocument();
     const [first, second] = within(main).getAllByRole("article");
     expect(within(first).getByText("Urgent")).toBeInTheDocument();
@@ -329,7 +340,7 @@ describe("Alerts page", () => {
     ];
     renderApp();
 
-    const main = within(await screen.findByRole("main"));
+    const main = within(await alertsMain());
     expect(await main.findByRole("heading", { name: "New customer report" })).toBeInTheDocument();
     expect(main.getByRole("heading", { name: "Customer paid but got nothing" })).toBeInTheDocument();
     expect(main.getByRole("heading", { name: "Approval required" })).toBeInTheDocument();
@@ -345,7 +356,7 @@ describe("Alerts page", () => {
     unread = 1;
     rows = [alert(), alert({ id: "n2", is_read: true, title_en: "Running low: Teh" })];
     renderApp();
-    const main = await screen.findByRole("main");
+    const main = await alertsMain();
     await within(main).findByRole("heading", { name: "Running low: Teh" });
 
     await user.click(within(main).getByRole("button", { name: "New" }));
@@ -366,7 +377,7 @@ describe("Alerts page", () => {
     const user = userEvent.setup();
     rows = Array.from({ length: 25 }, (_, index) => alert({ id: `n${index}`, title_en: `Alert ${index}`, is_read: true }));
     renderApp();
-    const main = await screen.findByRole("main");
+    const main = await alertsMain();
     await within(main).findByRole("heading", { name: "Alert 0" });
     expect(within(main).queryByRole("heading", { name: "Alert 20" })).not.toBeInTheDocument();
 
@@ -379,7 +390,7 @@ describe("Alerts page", () => {
     const user = userEvent.setup();
     failList = true;
     renderApp();
-    const main = await screen.findByRole("main");
+    const main = await alertsMain();
     expect(await within(main).findByText(/couldn't load your alerts/)).toBeInTheDocument();
 
     failList = false;

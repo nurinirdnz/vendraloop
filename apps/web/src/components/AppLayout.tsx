@@ -17,11 +17,13 @@ import { DemoAccountNotice } from "../features/auth/DemoAccountNotice";
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { NotificationsProvider, useNotifications } from "../features/notifications/NotificationsContext";
 import { useAuth } from "../features/auth/useAuth";
+import { LegalAccess } from "../features/legal/LegalAccess";
 import { useLanguage } from "../i18n/LanguageContext";
 import { wakeServer } from "../lib/api";
 import { cn } from "../lib/cn";
 import { formatText } from "../lib/format";
 import { useRevealOnRoute } from "../lib/useReveal";
+import { LoadingState } from "./LoadingState";
 
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -36,6 +38,24 @@ const FOCUS_RING =
  *   and the page content centred in the remaining space (capped for reading).
  */
 export function AppLayout() {
+  const { t } = useLanguage();
+  const { pathname } = useLocation();
+  const { isLoading, user } = useAuth();
+
+  // Password recovery is allowed before acceptance, without loading owner navigation or alerts.
+  if (pathname === "/reset-password") {
+    return <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8"><Outlet /></main>;
+  }
+  if (isLoading) {
+    return <main className="mx-auto max-w-xl p-4"><LoadingState message={t.auth.checking} /></main>;
+  }
+  if (!user) return <AppShell />;
+
+  return <LegalAccess key={user.id}><AppShell /></LegalAccess>;
+}
+
+/** Renders the responsive navigation after the owner gate has finished. */
+function AppShell() {
   const { language, setLanguage, t } = useLanguage();
   const location = useLocation();
   const { isConfigured, isLoading: isAuthLoading, user } = useAuth();
