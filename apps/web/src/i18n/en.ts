@@ -1093,6 +1093,12 @@ export const en = {
     loading: "Loading alert settings...",
     loadError: "We couldn't load your alert settings.",
   },
+  legal: {
+    terms: "Terms of Use",
+    privacy: "Privacy Policy",
+    version: "Version {version}",
+    contact: "Contact us:",
+  },
   footer: {
     note: "VendraLoop — stock and restock helper for vending machines in Malaysia.",
   },

@@ -1094,6 +1094,12 @@ export const ms: TranslationDictionary = {
     loading: "Memuatkan tetapan makluman...",
     loadError: "Kami tidak dapat memuatkan tetapan makluman anda.",
   },
+  legal: {
+    terms: "Terma Penggunaan",
+    privacy: "Dasar Privasi",
+    version: "Versi {version}",
+    contact: "Hubungi kami:",
+  },
   footer: {
     note: "VendraLoop — urus mesin vending anda di Malaysia.",
   },

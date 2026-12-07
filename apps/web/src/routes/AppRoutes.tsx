@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AppLayout } from "../components/AppLayout";
 import { LoadingState } from "../components/LoadingState";
+import { LegalDocumentPage } from "../features/legal/LegalDocumentPage";
+import { PRIVACY_PATH, TERMS_PATH } from "../features/legal/documents";
 import { useLanguage } from "../i18n/LanguageContext";
 import { REPORT_PAGE_PATH } from "../lib/customerReports";
 import { CustomerReportPage } from "../pages/CustomerReportPage";
@@ -52,6 +54,8 @@ export function AppRoutes() {
   usePreloadHeavyPages();
   return (
     <Routes>
+      <Route path={TERMS_PATH} element={<LegalDocumentPage document="terms" />} />
+      <Route path={PRIVACY_PATH} element={<LegalDocumentPage document="privacy" />} />
       {/* Customers open this from a machine's QR sticker: no owner menus around it. */}
       <Route path={`${REPORT_PAGE_PATH}/:token`} element={<CustomerReportPage />} />
       <Route element={<AppLayout />}>
