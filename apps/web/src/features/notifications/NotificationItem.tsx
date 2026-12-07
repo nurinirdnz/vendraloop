@@ -40,6 +40,22 @@ export function notificationTypeLabel(type: NotificationType, t: TranslationDict
   return labels[type];
 }
 
+/** Updates legacy alert titles for display while preserving their stored cost and meaning. */
+function notificationTitle(notification: NotificationRow, language: LanguageCode, t: TranslationDictionary): string {
+  const title = language === "ms" ? notification.title_ms : notification.title_en;
+  if (notification.type === "approval") {
+    const legacy = /^(?:Waiting for your OK|Menunggu kelulusan anda)(?:: (RM .+))?$/.exec(title);
+    if (legacy) {
+      return legacy[1] ? formatText(t.notifications.approvalWithCost, { cost: legacy[1] }) : t.notifications.typeApproval;
+    }
+  }
+  if (notification.type === "customer_report" &&
+    (title === "New customer message" || title === "Mesej baharu daripada pelanggan")) {
+    return t.notifications.newCustomerReport;
+  }
+  return title;
+}
+
 /** Urgency word, in the current language. */
 export function notificationSeverityLabel(severity: NotificationSeverity, t: TranslationDictionary): string {
   const labels: Record<NotificationSeverity, string> = {
@@ -108,7 +124,7 @@ export function NotificationItem({
   const TypeIcon = TYPE_ICONS[notification.type];
   const severity = SEVERITY_STYLE[notification.severity];
   const SeverityIcon = severity.icon;
-  const title = language === "ms" ? notification.title_ms : notification.title_en;
+  const title = notificationTitle(notification, language, t);
   const body = language === "ms" ? notification.body_ms : notification.body_en;
   const target = notification.action_url ?? "/notifications";
   const isUnread = !notification.is_read;

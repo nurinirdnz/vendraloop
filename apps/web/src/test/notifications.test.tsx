@@ -308,15 +308,36 @@ describe("Alerts page", () => {
     expect(within(first).getByText("Urgent")).toBeInTheDocument();
     expect(within(first).getByText("New")).toBeInTheDocument();
     expect(within(second).getByText("Fixed")).toBeInTheDocument();
+    expect(within(second).getByRole("link", { name: "Approval required: RM 420.00" })).toHaveAttribute("href", "/fleet#approval-inbox");
     expect(within(first).getByText("5 minutes ago")).toBeInTheDocument();
     const openLinks = within(main).getAllByRole("link", { name: "Open" });
     expect(openLinks.map((link) => link.getAttribute("href"))).toEqual(["/machines#machine-m1", "/fleet#approval-inbox"]);
 
     await user.click(screen.getByRole("button", { name: "to-bm" }));
     expect(await within(main).findByRole("heading", { name: "Habis dijual: Milo Can" })).toBeInTheDocument();
-    const [firstMs] = within(main).getAllByRole("article");
+    const [firstMs, secondMs] = within(main).getAllByRole("article");
     expect(within(firstMs).getByText("Segera")).toBeInTheDocument();
     expect(within(firstMs).getByText("5 minit lalu")).toBeInTheDocument();
+    expect(within(secondMs).getByRole("link", { name: "Kelulusan diperlukan: RM 420.00" })).toHaveAttribute("href", "/fleet#approval-inbox");
+  });
+
+  it("updates generic stored report and approval titles without replacing specific report details", async () => {
+    rows = [
+      alert({ id: "generic", type: "customer_report", severity: "info", title_en: "New customer message", title_ms: "Mesej baharu daripada pelanggan" }),
+      alert({ id: "payment", type: "customer_report", title_en: "Customer paid but got nothing", title_ms: "Pelanggan sudah bayar tetapi tidak dapat barang" }),
+      alert({ id: "approval", type: "approval", title_en: "Waiting for your OK", title_ms: "Menunggu kelulusan anda", action_url: "/fleet#approval-inbox" }),
+    ];
+    renderApp();
+
+    const main = within(await screen.findByRole("main"));
+    expect(await main.findByRole("heading", { name: "New customer report" })).toBeInTheDocument();
+    expect(main.getByRole("heading", { name: "Customer paid but got nothing" })).toBeInTheDocument();
+    expect(main.getByRole("heading", { name: "Approval required" })).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "to-bm" }));
+    expect(main.getByRole("heading", { name: "Laporan baharu daripada pelanggan" })).toBeInTheDocument();
+    expect(main.getByRole("heading", { name: "Pelanggan sudah bayar tetapi tidak dapat barang" })).toBeInTheDocument();
+    expect(main.getByRole("heading", { name: "Kelulusan diperlukan" })).toBeInTheDocument();
   });
 
   it("filters to new alerts, marks one read and removes one", async () => {
