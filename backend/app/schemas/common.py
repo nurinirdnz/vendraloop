@@ -1,12 +1,13 @@
-"""Common health, readiness, and error envelope schemas."""
+"""Common health and readiness response schemas.
+
+The error envelope is built in `app.core.errors`.
+"""
 
 from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
-
-ErrorDetailValue = str | int | float | bool | None
+from pydantic import BaseModel
 
 
 class HealthResponse(BaseModel):
@@ -33,19 +34,3 @@ class ReadinessResponse(BaseModel):
     service: str
     version: str
     checks: dict[str, ComponentCheck]
-
-
-class ErrorBody(BaseModel):
-    """Structured user-safe error payload returned on failed API requests."""
-
-    code: str
-    message: str
-    message_ms: str
-    request_id: str
-    details: list[dict[str, ErrorDetailValue]] = Field(default_factory=list)
-
-
-class ErrorResponse(BaseModel):
-    """Top-level error response envelope."""
-
-    error: ErrorBody
