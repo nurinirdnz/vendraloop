@@ -50,7 +50,7 @@ export function ApprovalInbox({ refreshKey = 0 }: { refreshKey?: number }) {
   const [result, setResult] = useState<LoadResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [decisionResult, setDecisionResult] = useState<DecisionResult | null>(null);
-  // Opened from a "Waiting for your OK" alert (/fleet#approval-inbox): scroll here once loaded.
+  // Opened from an "Approval required" alert (/fleet#approval-inbox): scroll here once loaded.
   useScrollToHash("approval-inbox", result !== null);
   const activeDecision = useRef<AbortController | null>(null);
 

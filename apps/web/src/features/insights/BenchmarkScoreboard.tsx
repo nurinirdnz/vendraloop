@@ -3,6 +3,7 @@ import { Card } from "../../components/Card";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { LoadingState } from "../../components/LoadingState";
 import { useLanguage } from "../../i18n/LanguageContext";
+import type { BenchmarkPolicyRow } from "../../types/api";
 import { makeMetricFormatters } from "./formatMetrics";
 import { fetchFleetBenchmark } from "./insightsApi";
 import { MetricList } from "./MetricList";
@@ -16,16 +17,11 @@ export function BenchmarkScoreboard() {
   const benchmark = useInsightData(fetchFleetBenchmark);
   const result = benchmark.status === "ready" ? benchmark.data : null;
   const format = makeMetricFormatters(language, copy.unavailable);
-  const strategyLabels = new Map([
+  const strategyLabels = new Map<BenchmarkPolicyRow["policy_key"], string>([
     ["fixed_3day", copy.benchmarkFixedSchedule],
     ["basic_30pct", copy.benchmarkLowStockAlerts],
     ["separate_refill_repair", copy.benchmarkSeparateTrips],
     ["vendraloop_combined", copy.benchmarkCombinedTrips],
-    // Older replies included the display name without the stable key.
-    ["Fixed 3-Day Schedule", copy.benchmarkFixedSchedule],
-    ["Basic 30% Alerts", copy.benchmarkLowStockAlerts],
-    ["Separate Refill & Repair", copy.benchmarkSeparateTrips],
-    ["VendraLoop Combined Plan", copy.benchmarkCombinedTrips],
   ]);
 
   return (
@@ -49,24 +45,21 @@ export function BenchmarkScoreboard() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {result.policies.map((row) => {
-              const key = "policy_key" in row && typeof row.policy_key === "string" ? row.policy_key : row.policy_name;
-              return (
-                <tr key={key}>
-                  <th scope="row" className="break-words px-2 py-3 align-top font-semibold">{strategyLabels.get(key) ?? copy.otherMethod}</th>
-                  <td className="min-w-0 px-2 py-3 align-top">
-                    <MetricList readings={[
-                      [copy.visits, format.number(row.visits)],
-                      [copy.distance, format.number(row.total_distance_km)],
-                      [copy.missedSales, format.money(row.missed_sales_rm)],
-                      [copy.repairs, format.number(row.emergency_repairs)],
-                      [copy.totalCost, format.money(row.total_cost_rm)],
-                      [copy.automated, format.ratio(row.automated_tasks_pct / 100)],
-                    ]} />
-                  </td>
-                </tr>
-              );
-            })}
+            {result.policies.map((row) => (
+              <tr key={row.policy_key}>
+                <th scope="row" className="break-words px-2 py-3 align-top font-semibold">{strategyLabels.get(row.policy_key) ?? copy.otherMethod}</th>
+                <td className="min-w-0 px-2 py-3 align-top">
+                  <MetricList readings={[
+                    [copy.visits, format.number(row.visits)],
+                    [copy.distance, format.number(row.total_distance_km)],
+                    [copy.missedSales, format.money(row.missed_sales_rm)],
+                    [copy.repairs, format.number(row.emergency_repairs)],
+                    [copy.totalCost, format.money(row.total_cost_rm)],
+                    [copy.automated, format.ratio(row.automated_tasks_pct / 100)],
+                  ]} />
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       )}

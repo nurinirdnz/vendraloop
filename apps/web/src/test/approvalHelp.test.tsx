@@ -65,12 +65,13 @@ describe("Approval inbox explains itself (#5)", () => {
     );
 
     expect(
-      screen.getByText(/Bigger trips wait here for your OK: plans over RM\s?350\.00/),
+      screen.getByText(/Plans over RM\s?350\.00, depot stock orders and urgent repairs require approval/),
     ).toBeInTheDocument();
     const approve = await screen.findByRole("button", { name: "Approve order" });
+    expect(screen.getByText("Approval required")).toBeInTheDocument();
     const reject = screen.getByRole("button", { name: "Reject plan" });
     expect(approve).toHaveAccessibleDescription(
-      "Approve order: marks this trip as OK to go and saves it in your history. It does not buy or pay for anything.",
+      "Approving this trip saves your decision in the activity record. You still place and pay for any orders yourself.",
     );
     expect(reject).toHaveAccessibleDescription(
       "Reject plan: cancels this trip and saves it in your history. Nothing is bought.",
@@ -115,6 +116,10 @@ describe("Approval inbox explains itself (#5)", () => {
     expect(reject).toHaveAccessibleDescription(
       "Tolak pelan: batalkan perjalanan ini dan simpan dalam rekod anda. Tiada apa-apa yang dibeli.",
     );
-    expect(screen.getByText(/Pelan yang lebih kecil diluluskan dengan sendirinya\./)).toBeInTheDocument();
+    expect(screen.getByText("Kelulusan diperlukan")).toBeInTheDocument();
+    expect(screen.getByText(/Pelan rutin yang memenuhi syarat diluluskan secara automatik\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Luluskan pesanan" })).toHaveAccessibleDescription(
+      "Apabila anda meluluskan perjalanan ini, keputusan disimpan dalam rekod aktiviti. Anda masih perlu membuat pesanan dan bayaran sendiri.",
+    );
   });
 });

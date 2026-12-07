@@ -246,6 +246,7 @@ export interface ApprovalDecisionResponse {
 
 /** Simulated operational outcome for one policy in the 4-way Shah Alam benchmark. */
 export interface BenchmarkPolicyRow {
+  policy_key: "fixed_3day" | "basic_30pct" | "separate_refill_repair" | "vendraloop_combined";
   policy_name: string;
   visits: number;
   total_distance_km: number;

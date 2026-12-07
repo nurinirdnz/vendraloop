@@ -130,13 +130,18 @@ describe("Save an audit file to my machine", () => {
     expect(screen.getByText("1 of 2 slots in this file match this machine.")).toBeInTheDocument();
     expect(screen.getByText("Not on this machine: 102")).toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/The preview shows problems found in the file\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View recorded problems in Machines" })).toHaveAttribute("href", "/machines");
 
     await user.click(screen.getByRole("button", { name: "Save to this machine" }));
 
-    expect(await screen.findByText(`Stock updated for 1 slot on ${longName}.`)).toHaveClass("wrap-anywhere");
+    const stockResult = await screen.findByText(`Stock updated for 1 slot on ${longName}.`);
+    expect(stockResult).toHaveClass("wrap-anywhere");
+    expect(stockResult.closest('[role="status"]')).not.toHaveTextContent(/problems? recorded/i);
     expect(screen.getByText("Not updated, because this machine does not have them: 102")).toBeInTheDocument();
     expect(screen.getByText("Warm fridge")).toBeInTheDocument();
     expect(screen.queryByText("1 machine problem recorded.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View recorded problems in Machines" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See it in Machines" })).toHaveAttribute("href", "/machines");
 
     const [, init] = fetchSpy.mock.calls[1];
@@ -252,7 +257,7 @@ describe("Save an audit file to my machine", () => {
     expect(screen.getByRole("link", { name: "Go to Machines" })).toHaveAttribute("href", "/machines");
   });
 
-  it("works in Bahasa Melayu", async () => {
+  it("explains detected problems and confirms only the stock result in Bahasa Melayu", async () => {
     signIn();
     mockApi({ ...PREVIEW, persisted: true, slots_updated: 1, unmatched_slot_codes: [] });
     const user = userEvent.setup();
@@ -260,7 +265,12 @@ describe("Save an audit file to my machine", () => {
 
     await uploadOwnFile(user, "Pilih fail");
     await waitFor(() => expect(screen.getByLabelText("Fail ini untuk mesin yang mana?")).toBeInTheDocument());
+    expect(screen.getByText(/Pratonton menunjukkan masalah yang dikesan dalam fail\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Lihat masalah yang direkodkan di Mesin" })).toHaveAttribute("href", "/machines");
     await user.click(screen.getByRole("button", { name: "Simpan ke mesin ini" }));
-    expect(await screen.findByText("Stok dikemas kini untuk 1 slot pada Library machine.")).toBeInTheDocument();
+    const stockResult = await screen.findByText("Stok dikemas kini untuk 1 slot pada Library machine.");
+    expect(stockResult.closest('[role="status"]')).not.toHaveTextContent(/masalah.*direkodkan/i);
+    expect(screen.getByText("Peti tidak sejuk")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Lihat di Mesin" })).toHaveAttribute("href", "/machines");
   });
 });

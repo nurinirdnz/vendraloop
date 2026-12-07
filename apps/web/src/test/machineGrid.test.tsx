@@ -115,7 +115,7 @@ describe("Machines page tile grid", () => {
     // The machine with an empty item comes first in the grid.
     expect(within(grid).getAllByRole("button")[0]).toBe(library);
     expect(library).toHaveAttribute("aria-expanded", "false");
-    expect(within(grid).getByRole("button", { name: /^Section 7 Shop/ })).toHaveTextContent("Stock OK");
+    expect(within(grid).getByRole("button", { name: /^Section 7 Shop/ })).toHaveTextContent("Stock sufficient");
 
     expect(screen.getByText("Tap a machine to see its stock, problems and QR sticker.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "UiTM Library" })).not.toBeInTheDocument();
@@ -175,7 +175,7 @@ describe("Machines page tile grid", () => {
     const library = within(grid).getByRole("button", { name: /^UiTM Library/ });
     expect(library).toHaveTextContent("2 barang");
     expect(library).toHaveTextContent("Habis: 1");
-    expect(within(grid).getByRole("button", { name: /^Section 7 Shop/ })).toHaveTextContent("Stok cukup");
+    expect(within(grid).getByRole("button", { name: /^Section 7 Shop/ })).toHaveTextContent("Stok mencukupi");
 
     await user.click(library);
     expect(await screen.findByRole("tab", { name: "Stok" })).toBeInTheDocument();
