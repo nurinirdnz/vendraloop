@@ -262,7 +262,7 @@ export const en = {
     allMachines: "All machines",
     tileEmpty: "Empty: {count}",
     tileLow: "Low: {count}",
-    tileOk: "Stock OK",
+    tileOk: "Stock sufficient",
     tileNoItems: "No items yet",
     tileItems: "{count} items",
     tileItemsOne: "1 item",

@@ -264,7 +264,7 @@ export const ms: TranslationDictionary = {
     allMachines: "Semua mesin",
     tileEmpty: "Habis: {count}",
     tileLow: "Sedikit: {count}",
-    tileOk: "Stok cukup",
+    tileOk: "Stok mencukupi",
     tileNoItems: "Belum ada barang",
     tileItems: "{count} barang",
     tileItemsOne: "1 barang",
