@@ -1,5 +1,7 @@
 import type { TranslationDictionary } from "./en";
 
+const ACCOUNT_ACCESS_NOTE = "Rekod perniagaan anda dilindungi melalui kawalan akses pada peringkat akaun.";
+
 /**
  * Everyday Bahasa Melayu copy (the way Malaysian apps talk: short, friendly,
  * common words like "stok", "untung", "tidak dapat"), aligned 1-to-1 with every English key.
@@ -221,7 +223,7 @@ export const ms: TranslationDictionary = {
       "Log masuk belum disediakan untuk salinan VendraLoop ini. Anda masih boleh cuba semakan isi stok contoh di Utama.",
     statusConfigured: "Sedia",
     statusUnconfigured: "Mod percubaan",
-    intro: "Log masuk untuk simpan mesin dan kiraan stok anda. Hanya anda boleh lihat data anda.",
+    intro: `Log masuk untuk simpan mesin dan kiraan stok anda. ${ACCOUNT_ACCESS_NOTE}`,
     modeLabel: "Log masuk atau daftar",
     signInTab: "Log masuk",
     signUpTab: "Daftar akaun",
@@ -756,7 +758,7 @@ export const ms: TranslationDictionary = {
   },
   login: {
     title: "Log masuk VendraLoop",
-    intro: "Simpan mesin dan kiraan stok anda di satu tempat. Hanya anda boleh lihat data anda.",
+    intro: `Simpan mesin dan kiraan stok anda di satu tempat. ${ACCOUNT_ACCESS_NOTE}`,
   },
   dex: {
     title: "Muat naik fail audit mesin",
@@ -1118,7 +1120,7 @@ export const ms: TranslationDictionary = {
     terms: "Terma Penggunaan",
     privacy: "Dasar Privasi",
     version: "Versi {version}",
-    effectiveDate: "Cadangan tarikh kuat kuasa: {date}",
+    effectiveDate: "Draf · Cadangan tarikh kuat kuasa: {date}",
     privacyRequests: "Buat permintaan privasi",
     customerNotice: "Pemilik menerima laporan anda serta sebarang nota yang disertakan. Nombor telefon anda adalah pilihan dan dikongsi hanya dengan kebenaran anda untuk tindakan susulan.",
     contact: "Hubungi kami:",

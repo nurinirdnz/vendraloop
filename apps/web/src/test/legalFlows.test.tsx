@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import {
+  LEGAL_EMAIL,
+  LEGAL_OPERATOR_NAME,
   PRIVACY_PATH,
   PRIVACY_VERSION,
   TERMS_PATH,
@@ -62,7 +64,7 @@ describe("current legal acceptance", () => {
     expect(within(modal).getByRole("link", { name: "Privacy Policy" }))
       .toHaveAttribute("target", "_blank");
     expect(within(modal).getByRole("link", { name: "Make a privacy request" }))
-      .toHaveAttribute("href", "mailto:6bytestech@gmail.com");
+      .toHaveAttribute("href", `mailto:${LEGAL_EMAIL}`);
 
     await user.click(within(modal).getByRole("checkbox", { name: /agree to the terms/i }));
     await user.click(go);
@@ -127,15 +129,18 @@ describe("optional training and public copy", () => {
     const user = userEvent.setup();
     renderLegal(<LegalDocumentPage document="privacy" />);
     expect(screen.getByRole("heading", { name: "Privacy Policy" })).toBeInTheDocument();
-    expect(screen.getByText(/Proposed effective date: 7 December 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Draft · Proposed effective date: 7 December 2026/)).toBeInTheDocument();
+    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} is the public name`, { exact: false })).toHaveTextContent(LEGAL_EMAIL);
     expect(screen.getByRole("heading", { name: "Customer reports from QR stickers" })).toBeInTheDocument();
     const footer = screen.getByRole("contentinfo");
     expect(within(footer).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", PRIVACY_PATH);
-    expect(within(footer).getByRole("link", { name: "6bytestech@gmail.com" }))
-      .toHaveAttribute("href", "mailto:6bytestech@gmail.com");
+    expect(within(footer).getByRole("link", { name: LEGAL_EMAIL }))
+      .toHaveAttribute("href", `mailto:${LEGAL_EMAIL}`);
 
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
     expect(screen.getByRole("heading", { name: "Dasar Privasi" })).toBeInTheDocument();
+    expect(screen.getByText(/Draf · Cadangan tarikh kuat kuasa: 7 Disember 2026/)).toBeInTheDocument();
+    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} ialah nama awam`, { exact: false })).toHaveTextContent(LEGAL_EMAIL);
     expect(within(footer).getByText(/Hak Cipta © 2026 VendraLoop/)).toBeInTheDocument();
     expect(within(footer).getByRole("link", { name: "Terma Penggunaan" })).toHaveAttribute("href", TERMS_PATH);
     expect(document.documentElement.lang).toBe("ms");
@@ -152,9 +157,12 @@ describe("optional training and public copy", () => {
       </LanguageProvider>,
     );
     expect(await screen.findByRole("heading", { name: "Terma Penggunaan", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/Cadangan tarikh kuat kuasa: 7 Disember 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Draf · Cadangan tarikh kuat kuasa: 7 Disember 2026/)).toBeInTheDocument();
+    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} menyediakan fungsi`, { exact: false })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByRole("heading", { name: "Terms of Use", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/Draft · Proposed effective date: 7 December 2026/)).toBeInTheDocument();
+    expect(screen.getByText(`${LEGAL_OPERATOR_NAME} provides these tools`, { exact: false })).toBeInTheDocument();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

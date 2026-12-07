@@ -1,3 +1,5 @@
+const ACCOUNT_ACCESS_NOTE = "Your business records are protected by account-level access controls.";
+
 /** English user-facing copy written in plain, jargon-free language for vending owners. */
 export const en = {
   appName: "VendraLoop",
@@ -219,7 +221,7 @@ export const en = {
       "Sign-in is not set up on this copy of VendraLoop yet. You can still try the sample restock check on Home.",
     statusConfigured: "Ready",
     statusUnconfigured: "Trial mode",
-    intro: "Sign in to save your machines and stock counts. Only you can see your data.",
+    intro: `Sign in to save your machines and stock counts. ${ACCOUNT_ACCESS_NOTE}`,
     modeLabel: "Sign in or create an account",
     signInTab: "Sign in",
     signUpTab: "Create account",
@@ -755,7 +757,7 @@ export const en = {
   },
   login: {
     title: "Sign in to VendraLoop",
-    intro: "Save your machines and stock counts in one place. Only you can see your data.",
+    intro: `Save your machines and stock counts in one place. ${ACCOUNT_ACCESS_NOTE}`,
   },
   dex: {
     title: "Upload a machine audit file",
@@ -1117,7 +1119,7 @@ export const en = {
     terms: "Terms of Use",
     privacy: "Privacy Policy",
     version: "Version {version}",
-    effectiveDate: "Proposed effective date: {date}",
+    effectiveDate: "Draft · Proposed effective date: {date}",
     privacyRequests: "Make a privacy request",
     customerNotice: "The owner receives your report and any note you include. Your phone number is optional and shared only with your permission for follow-up.",
     contact: "Contact us:",

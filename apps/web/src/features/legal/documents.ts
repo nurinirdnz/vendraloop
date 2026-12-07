@@ -1,9 +1,11 @@
 import type { LanguageCode } from "../../i18n/LanguageContext";
 
+export const LEGAL_OPERATOR_NAME = "VendraLoop — Team 6bytestech (UiTM)";
 export const LEGAL_EMAIL = "6bytestech@gmail.com";
+export const PROPOSED_EFFECTIVE_DATE = "2026-12-07";
+
 export const TERMS_PATH = "/terms-of-use";
 export const PRIVACY_PATH = "/privacy-policy";
-export const PROPOSED_EFFECTIVE_DATE = "2026-12-07";
 
 // Keep these identifiers in sync with the active release in Supabase.
 export const TERMS_VERSION = "2.0";
@@ -22,7 +24,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     terms: [
       {
         title: "Who provides the service",
-        body: "VendraLoop — Team 6bytestech (UiTM) provides these tools for vending machine owners and authorised operators. VendraLoop is currently a university hackathon project. It supports stock counts, machine audit imports, repair tracking, visit and restock planning, customer reports and internal approval decisions.",
+        body: `${LEGAL_OPERATOR_NAME} provides these tools for vending machine owners and authorised operators as a university hackathon project. The app supports stock counts, machine audit imports, repair tracking, visit and restock planning, customer reports and internal approval decisions.`,
       },
       {
         title: "Accounts and authorised use",
@@ -34,7 +36,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
       },
       {
         title: "Your records and commercial information",
-        body: "You retain the rights you have in the stock, sales, costs and other business records you submit. You allow us and our providers to process them to run, protect and support your account, subject to the Privacy Policy. We limit access to non-public business records to people and providers who need it for those purposes or where disclosure is required by law. Optional shared model training requires a separate choice.",
+        body: "You retain the rights you have in the stock, sales, costs and other business records you submit. You allow us and our providers to process them to run, protect and support your account, subject to the Privacy Policy. The app limits access to private records through sign-in and database access controls.",
       },
       {
         title: "Recommendations and costs",
@@ -60,7 +62,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     privacy: [
       {
         title: "Who handles your information",
-        body: "VendraLoop — Team 6bytestech (UiTM) is the project operator name used in this draft. Contact 6bytestech@gmail.com to ask about your personal information, make a request or raise a concern.",
+        body: `${LEGAL_OPERATOR_NAME} is the public name of this university hackathon project. The data controller’s identity is awaiting final confirmation. Contact ${LEGAL_EMAIL} to ask about your personal information, make a request or raise a concern.`,
       },
       {
         title: "Accounts, records and their sources",
@@ -72,7 +74,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
       },
       {
         title: "What you can choose to provide",
-        body: "Email and sign-in credentials are required for a private owner account. Without them you can still use public pages and any available shared sample account. Machine and stock details are needed for recommendations about those machines. Exact location is optional. Omitting it may limit mapping and directions. Phone alerts and future shared model training are optional.",
+        body: "Email and sign-in credentials are required for a private owner account. Without them you can still use public pages and any available shared sample account. Machine and stock details are needed for recommendations about those machines. Exact location is optional. Omitting it may limit mapping and directions. Phone alerts and the training preference in Settings are optional.",
       },
       {
         title: "Customer reports from QR stickers",
@@ -83,8 +85,8 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
         body: "Audit files are sent to the application server for parsing. When you save an import, we keep a summary and may update stock or add machine issues. We use recent sales, stock, capacity and cost information to estimate demand and provide recommendations for your account. We may record prediction details to check how forecasting works. Summary figures derived from forecasting activity are used to monitor the service.",
       },
       {
-        title: "Optional shared model training",
-        body: "The current model was trained offline on a public historical vending sales dataset. Ordinary use does not retrain it. You may separately allow future use of your stock and sales records to improve shared forecasting models. The choice is off by default. You can withdraw it in Settings or contact us for help. Turning it off stops future eligibility for that use and leaves your account and forecasts available. The project currently has no owner-data training export or retraining job.",
+        title: "Forecast model and training preference",
+        body: "The current model was trained offline on a public historical vending sales dataset. Owner stock and sales records support forecasts for the owner’s account. The app does not export those records for training or retrain the model. If you save the separate training preference in Settings, the app records your choice, its version and the time you changed it. The preference is off by default, and your account and forecasts are available either way.",
       },
       {
         title: "Who helps us provide the service",
@@ -104,7 +106,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
       },
       {
         title: "Keeping and removing information",
-        body: "We keep information for as long as needed to operate the service, handle requests or meet applicable obligations. The time needed depends on the record and may include a period for backup removal or legal retention. To request closure or deletion of your account, email us. We may verify your identity and explain which records can be removed and any applicable exceptions.",
+        body: "The app stores account and operational records to provide its services. To ask about retention or request account closure or deletion, email us. We may verify your identity and explain which records can be removed.",
       },
       {
         title: "Your rights, complaints and changes",
@@ -116,7 +118,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     terms: [
       {
         title: "Penyedia perkhidmatan",
-        body: "VendraLoop — Team 6bytestech (UiTM) menyediakan fungsi ini untuk pemilik mesin layan diri dan pengendali yang diberi kuasa. VendraLoop kini ialah projek hackathon universiti. Fungsinya merangkumi kiraan stok, import audit mesin, rekod pembaikan, perancangan lawatan dan pembelian stok, laporan pelanggan serta keputusan kelulusan dalaman.",
+        body: `${LEGAL_OPERATOR_NAME} menyediakan fungsi ini untuk pemilik mesin layan diri dan pengendali yang diberi kuasa sebagai projek hackathon universiti. Aplikasi ini merangkumi kiraan stok, import audit mesin, rekod pembaikan, perancangan lawatan dan pembelian stok, laporan pelanggan serta keputusan kelulusan dalaman.`,
       },
       {
         title: "Akaun dan penggunaan yang dibenarkan",
@@ -128,7 +130,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
       },
       {
         title: "Rekod dan maklumat perniagaan anda",
-        body: "Hak anda terhadap rekod stok, jualan, kos dan rekod perniagaan lain yang anda hantar kekal milik anda. Anda membenarkan kami dan penyedia perkhidmatan kami memprosesnya untuk mengendalikan, melindungi dan menyokong akaun anda, tertakluk pada Dasar Privasi. Akses kepada rekod perniagaan yang tidak terbuka kepada umum dihadkan kepada pihak yang memerlukannya bagi tujuan tersebut atau apabila dikehendaki oleh undang-undang. Latihan model bersama memerlukan pilihan berasingan.",
+        body: "Hak anda terhadap rekod stok, jualan, kos dan rekod perniagaan lain yang anda hantar kekal milik anda. Anda membenarkan kami dan penyedia perkhidmatan kami memprosesnya untuk mengendalikan, melindungi dan menyokong akaun anda, tertakluk pada Dasar Privasi. Aplikasi ini mengehadkan akses kepada rekod persendirian melalui kawalan log masuk dan pangkalan data.",
       },
       {
         title: "Cadangan dan kos",
@@ -154,7 +156,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
     privacy: [
       {
         title: "Pihak yang mengendalikan maklumat anda",
-        body: "VendraLoop — Team 6bytestech (UiTM) ialah nama pengendali projek yang digunakan dalam draf ini. E-mel 6bytestech@gmail.com untuk bertanya tentang maklumat peribadi anda, mengemukakan permintaan atau membuat aduan.",
+        body: `${LEGAL_OPERATOR_NAME} ialah nama awam projek hackathon universiti ini. Identiti pengawal data masih menunggu pengesahan akhir. E-mel ${LEGAL_EMAIL} untuk bertanya tentang maklumat peribadi anda, mengemukakan permintaan atau membuat aduan.`,
       },
       {
         title: "Akaun, rekod dan sumbernya",
@@ -166,7 +168,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
       },
       {
         title: "Maklumat yang wajib dan pilihan",
-        body: "E-mel dan butiran log masuk diperlukan untuk akaun pemilik persendirian. Tanpanya, anda masih boleh menggunakan halaman awam atau akaun contoh yang tersedia. Butiran mesin dan stok diperlukan untuk menghasilkan cadangan bagi mesin tersebut. Lokasi tepat adalah pilihan. Jika tidak diberikan, fungsi peta dan pandu arah mungkin terhad. Makluman telefon dan latihan model bersama pada masa hadapan adalah pilihan.",
+        body: "E-mel dan butiran log masuk diperlukan untuk akaun pemilik persendirian. Tanpanya, anda masih boleh menggunakan halaman awam atau akaun contoh yang tersedia. Butiran mesin dan stok diperlukan untuk menghasilkan cadangan bagi mesin tersebut. Lokasi tepat adalah pilihan. Jika tidak diberikan, fungsi peta dan pandu arah mungkin terhad. Anda boleh menghidupkan makluman telefon atau mengubah pilihan latihan model dalam Tetapan.",
       },
       {
         title: "Laporan pelanggan melalui pelekat QR",
@@ -177,8 +179,8 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
         body: "Fail audit dihantar ke pelayan aplikasi untuk dibaca. Apabila anda menyimpan hasil import, kami menyimpan ringkasan dan mungkin mengemas kini stok atau menambah rekod masalah mesin. Kami menggunakan jualan terkini, stok, kapasiti dan maklumat kos untuk menganggarkan permintaan serta menghasilkan cadangan untuk akaun anda. Kami mungkin merekod butiran ramalan untuk menyemak prestasinya. Ringkasan aktiviti ramalan digunakan untuk memantau perkhidmatan.",
       },
       {
-        title: "Latihan model bersama secara pilihan",
-        body: "Model semasa dilatih secara berasingan dengan set data awam jualan mesin layan diri terdahulu. Penggunaan biasa tidak melatih semula model. Anda boleh membenarkan penggunaan rekod stok dan jualan pada masa hadapan untuk menambah baik model ramalan bersama. Pilihan ini dimatikan secara lalai. Anda boleh menarik balik kebenaran dalam Tetapan atau menghubungi kami. Penarikan balik menghentikan kelayakan rekod untuk kegunaan tersebut pada masa hadapan. Akaun dan ramalan anda masih boleh digunakan. Buat masa ini, projek ini tiada proses eksport data pemilik atau latihan semula untuk tujuan tersebut.",
+        title: "Model ramalan dan pilihan latihan",
+        body: "Model semasa dilatih secara berasingan menggunakan data awam jualan mesin layan diri terdahulu. Rekod stok dan jualan pemilik digunakan untuk menghasilkan ramalan bagi akaun mereka. Aplikasi ini tidak mengeksport rekod tersebut untuk latihan atau melatih semula model. Jika anda menyimpan pilihan latihan model yang berasingan dalam Tetapan, aplikasi merekod pilihan, versi dan masa perubahan itu. Secara lalai, pilihan ini tidak dihidupkan. Akaun dan ramalan anda boleh digunakan tanpa mengira pilihan tersebut.",
       },
       {
         title: "Pihak yang membantu menyediakan perkhidmatan",
@@ -198,7 +200,7 @@ export const legalDocuments: Record<LanguageCode, Record<LegalDocument, readonly
       },
       {
         title: "Penyimpanan dan pemadaman maklumat",
-        body: "Kami menyimpan maklumat selama diperlukan untuk mengendalikan perkhidmatan, mengurus permintaan atau memenuhi kewajipan yang berkenaan. Tempohnya bergantung pada jenis rekod dan mungkin mengambil kira tempoh pemadaman sandaran atau penyimpanan atas sebab undang-undang. Untuk meminta penutupan atau pemadaman akaun, e-mel kami. Kami mungkin mengesahkan identiti anda dan menerangkan rekod yang boleh dipadamkan serta sebarang pengecualian.",
+        body: "Aplikasi ini menyimpan rekod akaun dan operasi untuk menyediakan perkhidmatannya. E-mel kami untuk bertanya tentang tempoh penyimpanan atau meminta penutupan atau pemadaman akaun. Kami mungkin mengesahkan identiti anda dan menerangkan rekod yang boleh dipadamkan.",
       },
       {
         title: "Hak, aduan dan perubahan",

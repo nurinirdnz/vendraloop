@@ -637,6 +637,15 @@ describe("Login page and guest entry points (VEN-16 fix)", () => {
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
   });
 
+  it("describes account-level access on the sign-in page in both languages", async () => {
+    const user = userEvent.setup();
+    renderAppAt("/login");
+
+    expect(await screen.findByText("Save your machines and stock counts in one place. Your business records are protected by account-level access controls.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    expect(await screen.findByText("Simpan mesin dan kiraan stok anda di satu tempat. Rekod perniagaan anda dilindungi melalui kawalan akses pada peringkat akaun.")).toBeVisible();
+  });
+
   it("opens the Create account tab from /login?mode=signup", async () => {
     renderAppAt("/login?mode=signup");
 
@@ -672,6 +681,37 @@ describe("Login page and guest entry points (VEN-16 fix)", () => {
       await screen.findByRole("heading", { name: "Your vending machines" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+
+  it("checks the server receipt before a signed-in owner can load a direct Machines link", async () => {
+    const user = userEvent.setup();
+    const legalStatus = {
+      terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, training_version: TRAINING_VERSION,
+      is_demo: false, training_allowed: false,
+    };
+    mocks.auth.getSession.mockResolvedValue({
+      data: { session: { user: { id: "owner-1", email: "owner@example.com" } } },
+    });
+    mocks.listOwnerMachines.mockResolvedValue([]);
+    mocks.rpc
+      .mockResolvedValueOnce({ data: { ...legalStatus, accepted_at: null }, error: null })
+      .mockResolvedValueOnce({ data: { ...legalStatus, accepted_at: "2026-12-07T00:00:00Z" }, error: null });
+    renderAppAt("/machines");
+
+    const dialog = await screen.findByRole("dialog", { name: "Updated Terms of Use and Privacy Policy" });
+    const agree = within(dialog).getByRole("button", { name: "Agree and continue" });
+    expect(mocks.rpc).toHaveBeenCalledWith("get_legal_status");
+    expect(agree).toBeDisabled();
+    expect(mocks.listOwnerMachines).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("checkbox", { name: /agree to the terms/i }));
+    await user.click(agree);
+
+    expect(mocks.rpc).toHaveBeenCalledWith("accept_legal_documents", {
+      p_terms_version: TERMS_VERSION, p_privacy_version: PRIVACY_VERSION,
+    });
+    expect(await screen.findByRole("heading", { name: "Your vending machines" })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.listOwnerMachines).toHaveBeenCalled());
   });
 });
 
