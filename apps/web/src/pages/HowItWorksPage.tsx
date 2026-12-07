@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowDown, Info, Tag } from "lucide-react";
 import { LoadingState } from "../components/LoadingState";
 import { FeaturePreview, type GuideTool } from "../features/guide/FeaturePreview";
+import { MachineAppCompare } from "../features/guide/MachineAppCompare";
 import { BenchmarkScoreboard } from "../features/insights/BenchmarkScoreboard";
 import { ModelMonitoringPanel } from "../features/insights/ModelMonitoringPanel";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -53,6 +54,7 @@ export function HowItWorksPage() {
   const { t } = useLanguage();
   const copy = t.howItWorks;
   const topics = [
+    ["how-machine-apps", copy.topicMachineApps],
     ["how-day-one", copy.topicStart],
     ["how-sold-out", copy.topicSoldOut],
     ["how-trips", copy.topicTrips],
@@ -93,6 +95,10 @@ export function HowItWorksPage() {
           ))}
         </ul>
       </nav>
+
+      <Part id="how-machine-apps" title={t.machineApps.title} tag={copy.tagHow} body={t.machineApps.body}>
+        <MachineAppCompare />
+      </Part>
 
       <Part id="how-day-one" title={copy.dayOneTitle} tag={copy.tagHow} body={copy.dayOneBody} example="visit" />
 

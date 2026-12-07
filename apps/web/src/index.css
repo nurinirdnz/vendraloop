@@ -277,6 +277,28 @@ body::before {
   animation: count-settle var(--ui-fast) var(--ease-out);
 }
 
+/* A sample screen swapping in after a toggle: soft fade and small rise, once per switch (no scale). */
+@keyframes panel-swap {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.panel-swap {
+  animation: panel-swap var(--ui-med) var(--ease-out) both;
+}
+
+/* Each line of the swapped-in screen follows the one above it (index set inline as --i). */
+.panel-swap-line {
+  animation: panel-swap var(--ui-med) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger) * 0.5);
+}
+
 /*
  * Vending machine cabinet: light brushed-aluminium frame (soft, Apple-like),
  * a white highlight on the top edge and a wide, faint shadow under it.

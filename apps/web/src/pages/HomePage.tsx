@@ -23,6 +23,7 @@ import { AuthStatusCard } from "../features/auth/AuthStatusCard";
 import { useAuth } from "../features/auth/useAuth";
 import { NextVisitCard } from "../features/decision/NextVisitCard";
 import { FeatureGuide } from "../features/guide/FeatureGuide";
+import { MachineAppCompare } from "../features/guide/MachineAppCompare";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
 
@@ -99,15 +100,37 @@ export function HomePage() {
 }
 
 /**
- * Guest Home: the machine welcome with Sign in / Create account, then a guide
+ * Guest Home: the machine welcome with Sign in / Create account, then how
+ * VendraLoop differs from the app a machine may already have, then a guide
  * to the six tools. The demo account is offered on the Sign in page.
  */
 function GuestHome() {
   return (
     <div className="space-y-8">
       <GuestMachineHero />
+      <MachineAppsSection />
       <FeatureGuide />
     </div>
+  );
+}
+
+/**
+ * "Already have a machine app?": answers the first question an owner with a
+ * newer machine asks, with an interactive example comparison.
+ */
+function MachineAppsSection() {
+  const { t } = useLanguage();
+  const copy = t.machineApps;
+  return (
+    <section aria-labelledby="machine-apps-title" className="space-y-4" data-reveal="">
+      <div>
+        <h2 id="machine-apps-title" className="text-xl font-bold leading-tight tracking-tight text-ink">
+          {copy.title}
+        </h2>
+        <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{copy.body}</p>
+      </div>
+      <MachineAppCompare />
+    </section>
   );
 }
 
