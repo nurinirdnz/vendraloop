@@ -1168,12 +1168,15 @@ describe("Home with a live recommendation, EN and BM (VEN-31)", () => {
     expect(
       screen.getByRole("heading", { name: "Plan each machine visit with clear numbers" }),
     ).toBeInTheDocument();
-    // With no demo account configured, only the guide shows illustrative data.
+    // With no demo account configured, only the guide (6 tools) and the
+    // "Already have a machine app?" comparison (1) show illustrative data.
     expect(screen.queryByRole("button", { name: "Try a demo" })).not.toBeInTheDocument();
     const guide = screen.getByRole("region", { name: "What VendraLoop does for you" });
+    const machineApps = screen.getByRole("region", { name: "Already have a machine app?" });
     const samples = Array.from(document.querySelectorAll('[data-sample="true"]'));
-    expect(samples).toHaveLength(6);
-    expect(samples.every((sample) => guide.contains(sample))).toBe(true);
+    expect(samples).toHaveLength(7);
+    expect(samples.filter((sample) => guide.contains(sample))).toHaveLength(6);
+    expect(samples.filter((sample) => machineApps.contains(sample))).toHaveLength(1);
     expect(mocks.fetchDecisionRecommendation).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
