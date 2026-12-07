@@ -7,7 +7,7 @@ import { buildOwnerInsights, type OwnerInsights, type OwnerInsightsLoad } from "
 import { LanguageProvider, type LanguageCode } from "../i18n/LanguageContext";
 import { HowItWorksPage } from "../pages/HowItWorksPage";
 import { InsightsPage } from "../pages/InsightsPage";
-import type { EvaluationReportResponse, FleetBenchmarkResponse, ForecastSeriesResponse } from "../types/api";
+import type { BenchmarkPolicyRow, EvaluationReportResponse, FleetBenchmarkResponse, ForecastSeriesResponse } from "../types/api";
 
 /** Insights is for signed-in owners; tests sign in unless they set `auth.user` to null. */
 const auth = vi.hoisted(() => ({ user: { id: "owner-test" } as { id: string } | null }));
@@ -93,7 +93,7 @@ const BENCHMARK: FleetBenchmarkResponse = {
   disclaimer_en: "The same simulated demand is applied to every strategy.",
   disclaimer_ms: "Permintaan simulasi yang sama digunakan untuk setiap strategi.",
   policies: [{
-    policy_name: "Fixed 3-Day Schedule", visits: 4, total_distance_km: 12.3, missed_sales_rm: 4.5,
+    policy_key: "fixed_3day", policy_name: "Fixed 3-Day Schedule", visits: 4, total_distance_km: 12.3, missed_sales_rm: 4.5,
     emergency_repairs: 1, total_cost_rm: 34.56, automated_tasks_pct: 85,
   }],
 };
@@ -101,12 +101,12 @@ const BENCHMARK: FleetBenchmarkResponse = {
 /** Renders the real page and API client with deterministic Vite-compatible responses. */
 function openInsights({
   language = "en", trained = true, benchmarkFails = false, page = "insights",
-  fleetBenchmark = BENCHMARK, modelVersion = MONITORING.model_version,
+  benchmarkResponse, modelVersion = MONITORING.model_version,
 }: {
   language?: LanguageCode;
   trained?: boolean;
   benchmarkFails?: boolean;
-  fleetBenchmark?: FleetBenchmarkResponse;
+  benchmarkResponse?: Response;
   modelVersion?: string;
   /** Insights (owner data) or How VendraLoop works (sample, simulated and public test data). */
   page?: "insights" | "how";
@@ -129,7 +129,7 @@ function openInsights({
           benchmarkRequested = true;
           return Response.json({}, { status: 501 });
         }
-        return Response.json(fleetBenchmark);
+        return benchmarkResponse ?? Response.json(BENCHMARK);
       default:
         throw new Error(`Unexpected insights request ${path}`);
     }
@@ -333,16 +333,23 @@ describe("VEN-28 insights", () => {
   ] as const)("localises benchmark labels and keeps raw model metadata out of $language", async ({
     language, title, versionLabel, labels, modelVersion, visibleVersion,
   }) => {
-    const policyKeys = ["fixed_3day", "basic_30pct", "separate_refill_repair", "vendraloop_combined", "new_solver_v9"];
-    const policies = policyKeys.map((policy_key) => ({
+    const policyKeys = [
+      "fixed_3day", "basic_30pct", "separate_refill_repair", "vendraloop_combined",
+    ] satisfies BenchmarkPolicyRow["policy_key"][];
+    const policies: BenchmarkPolicyRow[] = policyKeys.map((policy_key) => ({
       ...BENCHMARK.policies[0], policy_key, policy_name: `raw_${policy_key}`,
     }));
-    openInsights({ language, page: "how", fleetBenchmark: { ...BENCHMARK, policies }, modelVersion });
+    const unknownPolicy = { ...BENCHMARK.policies[0], policy_key: "new_solver_v9", visits: 9 };
+    const benchmarkResponse = Response.json({ ...BENCHMARK, policies: [...policies, unknownPolicy] });
+    openInsights({ language, page: "how", benchmarkResponse, modelVersion });
 
     const table = await screen.findByRole("table", { name: title });
     expect(table.closest("section")).toHaveAttribute("data-sample", "true");
     expect(within(table).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(labels);
-    expect(within(table).queryByText(/raw_|new_solver/)).not.toBeInTheDocument();
+    expect(within(table).queryByText(/raw_|new_solver|Fixed 3-Day Schedule/)).not.toBeInTheDocument();
+    const unknownRow = within(table).getByRole("rowheader", { name: labels[4] }).closest("tr")!;
+    expect(within(unknownRow).getByText("9")).toBeInTheDocument();
+    expect(within(unknownRow).getByText("85%")).toBeInTheDocument();
     expect((await screen.findByText(versionLabel)).nextElementSibling?.textContent).toBe(visibleVersion);
     expect(screen.queryByText(modelVersion)).not.toBeInTheDocument();
   });
