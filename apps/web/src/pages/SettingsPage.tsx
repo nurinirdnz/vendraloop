@@ -5,6 +5,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { AuthStatusCard } from "../features/auth/AuthStatusCard";
 import { NotificationSettings } from "../features/notifications/NotificationSettings";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
+import { TrainingPreferences } from "../features/legal/TrainingPreferences";
 import { useLanguage } from "../i18n/LanguageContext";
 import { getFrontendEnv } from "../lib/env";
 
@@ -69,6 +70,8 @@ export function SettingsPage() {
         <div data-reveal="">
           <NotificationSettings />
         </div>
+
+        <TrainingPreferences />
 
         <div data-reveal="">
           <Card>

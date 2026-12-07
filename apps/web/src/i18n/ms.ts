@@ -1095,6 +1095,12 @@ export const ms: TranslationDictionary = {
     loadError: "Kami tidak dapat memuatkan tetapan makluman anda.",
   },
   legal: {
+    trainingTitle: "Pilihan latihan model",
+    trainingHelp: "Anda boleh membenarkan rekod stok dan jualan anda digunakan untuk menambah baik model ramalan pada masa hadapan. Ini adalah pilihan. Anda masih boleh menggunakan ramalan dan akaun jika pilihan ini dimatikan sekarang atau kemudian.",
+    trainingChoice: "Benarkan rekod stok dan jualan saya digunakan untuk latihan model pada masa hadapan.",
+    trainingSave: "Simpan pilihan latihan",
+    trainingSaved: "Pilihan latihan disimpan.",
+    trainingError: "Pilihan latihan anda tidak dapat disimpan. Sila cuba lagi.",
     reviewTitle: "Semak terma dan dasar privasi",
     reviewHelp: "Baca dokumen semasa sebelum meneruskan ke akaun anda. Anda boleh log keluar tanpa bersetuju.",
     checking: "Sedang semak sama ada VendraLoop berfungsi...",

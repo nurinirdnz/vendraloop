@@ -1094,6 +1094,12 @@ export const en = {
     loadError: "We couldn't load your alert settings.",
   },
   legal: {
+    trainingTitle: "Model training choice",
+    trainingHelp: "You can allow your stock and sales records to be used to improve future forecasting models. This is optional. Your forecasts and access stay available if you leave it off or turn it off later.",
+    trainingChoice: "Allow my stock and sales records to be used for future model training.",
+    trainingSave: "Save training choice",
+    trainingSaved: "Training choice saved.",
+    trainingError: "Your training choice could not be saved. Please try again.",
     reviewTitle: "Review the terms and privacy policy",
     reviewHelp: "Read the current documents before continuing to your account. You can sign out without accepting.",
     checking: "Checking that VendraLoop is working...",
