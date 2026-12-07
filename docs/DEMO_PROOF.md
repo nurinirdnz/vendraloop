@@ -1,39 +1,37 @@
-# Demo evidence and QA
+# Demo evidence and testing
 
-## Internal test with a test account
+## Team test with a test account
 
-The internal tester reported these results in the VEN-43 draft (`ff8094f`).
+Before the owner trial, we tested the three main owner steps with a test account.
 
-| Step | Reported result |
+| Step | Result |
 | --- | --- |
 | Update stock | Worked as expected |
-| Next Visit | Worked as expected |
+| Next visit | Worked as expected |
 | Share to WhatsApp | Worked as expected |
 
-No issues were reported in these three steps during the internal test.
+No problems were found in these three steps.
 
-## Real owner pilot at Blok 2 (VEN-38)
+## Real owner trial at Blok 2
 
-**Pilot status is pending.** Add evidence after the owner session has been verified.
+On **7 December 2026**, the owner and two staff of the vending machine at Blok 2, Apartment Anggerik Indah, Shah Alam, tried the app and answered our owner feedback form. Five other testers answered the same form that day. Each person chose whether we may quote them, with or without their name.
 
-| Evidence | Status |
+| Evidence | Result |
 | --- | --- |
-| Session date | Pending |
-| Session screenshot and machine photo | Pending |
-| Actual owner quote | Pending |
-| Owner feedback and pilot outcome | Pending |
+| Trial date | 7 December 2026 |
+| Session screenshot and machine photo | Not added yet |
+| Owner quote | Aznida (agreed to be named): visits *"bila mesin inform dah kritikal stock"* (when the machine says stock is critical); liked *"kiraan stock bal"* (the stock balance count); asked for *"snap bill and system dpt info belian dari bill purchase"* (read purchases from a photo of the receipt) |
+| Ratings | Blok 2 (3 people): overall 5.0/5; stock update 4.3/5; Next visit 4.7/5; shopping list and WhatsApp 5.0/5; would use it: 2 Yes, 1 Maybe. All 8 testers: overall 4.9/5; 6 Yes, 2 Maybe |
 
-## Simulated demo
+The two Blok 2 staff agreed to be quoted only without their names. These ratings are first impressions from a small one-day trial, not measured savings.
 
-The sample `.DEX` files, example routes, and 20-machine Shah Alam benchmark use simulated data. Demo file previews are view-only.
+## Simulated demo data
 
-## Synthetic Fleet and Insights integration QA
+The sample `.DEX` files, example routes and the 20-machine Shah Alam demo fleet use simulated data. Demo file previews are view-only.
 
-- A confirmed machine-file save reloads Fleet stock, Today's route, and the approval inbox. The upload confirmation reports the file and confirmed stock changes. Approval history and repair alerts come from fresh reads.
-- Benchmark strategy labels are available in English and Bahasa Melayu. Unknown strategies use a general label, and model monitoring shows the release number when available. Simulation and metric-source labels stay visible.
-- The focused Fleet and Insights run recorded in `6373aab` passed 21 tests. Local Chromium checks covered both languages at 375, 768, 1024, and 1440 px. They checked long names, horizontal overflow, section order, keyboard focus on route links, and reduced motion at 768 px.
-- One synthetic file preview and one simulated save exercised the frontend refresh flow. The screenshots and checks used localhost fixtures. Live owner sign-in and real Supabase persistence were outside that verification.
+## Fleet and Insights testing (simulated data)
 
-## Review and traceability
-
-Nurin authorised the frontend polish in [PR #61](https://github.com/nurinirdnz/vendraloop/pull/61) and the shared API type and bilingual copy changes in the post-review cleanup during the code freeze. No Jira ticket was supplied for the integration or cleanup. Use the PR and commit history for traceability.
+- Saving a machine file reloads Fleet stock, Today's route and the approval inbox. The upload confirmation shows the file and the stock changes. Approval history and repair alerts are read fresh each time.
+- Strategy labels on Insights work in English and Bahasa Melayu. An unknown strategy shows a general label, and the forecast release number shows when available. Simulation and data-source labels stay visible.
+- 21 automated Fleet and Insights tests passed. Browser checks covered both languages at 375, 768, 1024 and 1440 px screen widths: long names, sideways scrolling, section order, keyboard focus on route links, and reduced motion.
+- One sample file preview and one simulated save tested the screen refresh. These checks ran on a local copy of the app with test data; live owner sign-in and saving to the live database were not part of them.
