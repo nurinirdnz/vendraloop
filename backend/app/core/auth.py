@@ -16,6 +16,39 @@ logger = logging.getLogger("vendraloop.auth")
 SUPABASE_AUTH_TIMEOUT_SECONDS: float = 3.0
 
 
+async def _require_current_legal_access(
+    client: httpx.AsyncClient, supabase_url: str, headers: dict[str, str],
+) -> None:
+    """Require the database's decision for this caller before using service privileges."""
+    try:
+        response = await client.post(
+            f"{supabase_url}/rest/v1/rpc/has_current_legal_access",
+            headers=headers,
+            json={},
+            timeout=SUPABASE_AUTH_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        allowed = response.json()
+        if not isinstance(allowed, bool):
+            raise ValueError("Invalid legal access response")
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("supabase_legal_check_unavailable")
+        raise AppError(
+            code="LEGAL_STATUS_UNAVAILABLE",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            message="We couldn't check your acceptance. Please try again.",
+            message_ms="Kami tidak dapat menyemak persetujuan anda. Sila cuba lagi.",
+        ) from exc
+
+    if not allowed:
+        raise AppError(
+            code="LEGAL_ACCEPTANCE_REQUIRED",
+            status_code=status.HTTP_403_FORBIDDEN,
+            message="Review and accept the current documents to continue.",
+            message_ms="Sila semak dan setujui dokumen semasa untuk meneruskan.",
+        )
+
+
 def _unauthorized_error(
     *,
     message: str = "Please sign in again to continue.",
@@ -61,9 +94,9 @@ async def _verify_supabase_jwt(
     settings: Settings,
     http_client: httpx.AsyncClient | None = None,
 ) -> str:
-    """Verify a Supabase access JWT against `/auth/v1/user` and return owner UUID.
+    """Verify a Supabase JWT and current legal access before returning the owner UUID.
 
-    Never logs the bearer token or credentials. Enforces a short <= 3s timeout.
+    Never logs the bearer token or credentials. Each upstream request has a short timeout.
     """
     supabase_url = settings.supabase_url.strip().rstrip("/")
     api_key = settings.supabase_service_role_key.strip()
@@ -124,6 +157,11 @@ async def _verify_supabase_jwt(
         logger.warning("supabase_auth_invalid_user_payload")
         raise _unauthorized_error() from exc
 
+    if http_client is not None:
+        await _require_current_legal_access(http_client, supabase_url, headers)
+    else:
+        async with httpx.AsyncClient(timeout=SUPABASE_AUTH_TIMEOUT_SECONDS) as client:
+            await _require_current_legal_access(client, supabase_url, headers)
     return validated_uuid
 
 
