@@ -764,7 +764,8 @@ export const en = {
     sampleNotSaved: "Sample files are for preview only. They are not saved to your account.",
     saveTitle: "Save this file to your machine",
     saveIntro:
-      "Saving updates the stock of the matching slots and records any machine problems. You will see them in Machines.",
+      "Saving can update stock for matching slots. The preview shows problems found in the file.",
+    viewRecordedProblems: "View recorded problems in Machines",
     machinesLoading: "Loading your machines…",
     machinesError: "We couldn't load your machines. Please try again.",
     noMachines: "Add your machine first, then save this file to it.",

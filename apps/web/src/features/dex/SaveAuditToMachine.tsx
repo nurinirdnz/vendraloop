@@ -137,7 +137,12 @@ export function SaveAuditToMachine({ ownerId, isDemo, filename, content, report,
       {!isDemo && (
         <>
           <h3 id={`${selectId}-title`} className="font-semibold">{dex.saveTitle}</h3>
-          <p className="max-w-prose text-sm leading-relaxed text-muted">{dex.saveIntro}</p>
+          {!saved && (
+            <p className="max-w-prose text-sm leading-relaxed text-muted">
+              {dex.saveIntro}{" "}
+              <a href="/machines" className={LINK_CLASS}>{dex.viewRecordedProblems}</a>
+            </p>
+          )}
         </>
       )}
       <div className="space-y-1">

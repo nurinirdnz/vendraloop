@@ -765,7 +765,8 @@ export const ms: TranslationDictionary = {
     sampleNotSaved: "Fail contoh hanya untuk tinjauan. Ia tidak disimpan dalam akaun anda.",
     saveTitle: "Simpan fail ini ke mesin anda",
     saveIntro:
-      "Menyimpan akan mengemas kini stok slot yang sepadan dan merekod sebarang masalah mesin. Anda boleh melihatnya di Mesin.",
+      "Menyimpan fail ini boleh mengemas kini stok slot yang sepadan. Pratonton menunjukkan masalah yang dikesan dalam fail.",
+    viewRecordedProblems: "Lihat masalah yang direkodkan di Mesin",
     machinesLoading: "Sedang memuatkan mesin anda…",
     machinesError: "Kami tidak dapat memuatkan mesin anda. Sila cuba lagi.",
     noMachines: "Tambah mesin anda dahulu, kemudian simpan fail ini ke mesin itu.",
