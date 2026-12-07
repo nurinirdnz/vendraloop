@@ -4,7 +4,11 @@ import { getSupabaseClient, listOwnerMachines, type MachineWithSlots } from "../
 
 /** How many days the report looks back over (today included). */
 export const REPORT_DAYS = 14;
-/** Days in one "week" for the this-week vs last-week comparison. */
+/**
+ * Days in one "week" for the this-week vs last-week comparison. Both weeks are
+ * full days ending yesterday, so a day that is not over yet never makes this
+ * week look worse than last week.
+ */
 const WEEK_DAYS = 7;
 /** Most rows Supabase returns per request; sales are read in pages of this size. */
 const PAGE_SIZE = 1000;
@@ -72,9 +76,15 @@ export interface OwnerInsights {
   hasSales: boolean;
   /** One entry per day, oldest first, `REPORT_DAYS` long. */
   days: DaySales[];
+  /** The last `WEEK_DAYS` full days, ending yesterday (today is not over yet). */
   thisWeek: WeekTotals;
+  /** The `WEEK_DAYS` full days before `thisWeek`. */
   lastWeek: WeekTotals;
-  /** Change in sales (RM) against last week, as a fraction (0.08 = 8% more); null without last-week sales. */
+  /**
+   * Change in sales (RM) against last week, as a fraction (0.08 = 8% more).
+   * Null when last week had no sales, or the saved sales history does not
+   * reach back before last week began (a part-week would look too small).
+   */
   changeVsLastWeek: number | null;
   /**
    * Sale price minus the item's buy price for this week's sales. Null when a
@@ -138,7 +148,15 @@ export function buildOwnerInsights(
     dayKey(new Date(now.getTime() - (REPORT_DAYS - 1 - index) * DAY_MS)),
   );
   const firstDay = dayKeys[0];
-  const thisWeekKeys = new Set(dayKeys.slice(REPORT_DAYS - WEEK_DAYS));
+  // Two full weeks ending yesterday: [14 days ago .. 8 days ago] and [7 days ago .. yesterday].
+  const weekKeys = Array.from({ length: 2 * WEEK_DAYS }, (_, index) =>
+    dayKey(new Date(now.getTime() - (2 * WEEK_DAYS - index) * DAY_MS)),
+  );
+  const earliestDay = weekKeys[0] < firstDay ? weekKeys[0] : firstDay;
+  // Last week is only complete when some sale was saved before it began.
+  let historyBeforeLastWeek = false;
+  const lastWeekKeys = new Set(weekKeys.slice(0, WEEK_DAYS));
+  const thisWeekKeys = new Set(weekKeys.slice(WEEK_DAYS));
 
   const slotById = new Map(machines.flatMap((machine) => machine.slots.map((slot) => [slot.id, slot] as const)));
   const machineById = new Map(machines.map((machine) => [machine.id, machine] as const));
@@ -151,19 +169,24 @@ export function buildOwnerInsights(
 
   for (const sale of sales) {
     const day = dayKey(sale.sold_at);
-    if (day < firstDay) continue;
+    if (day < earliestDay) {
+      historyBeforeLastWeek = true;
+      continue;
+    }
     const items = Number(sale.units_sold);
     const revenueRm = Number(sale.revenue_rm);
     addUp(byDay, day, items, revenueRm);
+    const slot = sale.slot_id ? slotById.get(sale.slot_id) : undefined;
+    if (thisWeekKeys.has(day) && profitRm !== null) {
+      profitRm = slot ? profitRm + revenueRm - items * Number(slot.wholesale_cost_rm) : null;
+    }
+    // The day before the chart only feeds last week's total; everything else covers the chart's 14 days.
+    if (day < firstDay) continue;
     addUp(byMachine, sale.machine_id, items, revenueRm);
     const earliest = firstSaleDayByMachine.get(sale.machine_id);
     if (!earliest || day < earliest) firstSaleDayByMachine.set(sale.machine_id, day);
 
-    const slot = sale.slot_id ? slotById.get(sale.slot_id) : undefined;
     if (slot) addUp(byProduct, slot.product_name, items, revenueRm);
-    if (thisWeekKeys.has(day) && profitRm !== null) {
-      profitRm = slot ? profitRm + revenueRm - items * Number(slot.wholesale_cost_rm) : null;
-    }
   }
 
   const days: DaySales[] = dayKeys.map((date) => ({ date, ...(byDay.get(date) ?? { items: 0, revenueRm: 0 }) }));
@@ -171,8 +194,10 @@ export function buildOwnerInsights(
     (total, day) => ({ revenueRm: total.revenueRm + day.revenueRm, items: total.items + day.items }),
     { revenueRm: 0, items: 0 },
   );
-  const lastWeek = sumWeek(days.slice(0, REPORT_DAYS - WEEK_DAYS));
-  const thisWeek = sumWeek(days.slice(REPORT_DAYS - WEEK_DAYS));
+  const weekDays = (keys: ReadonlySet<string>): DaySales[] =>
+    [...keys].map((date) => ({ date, ...(byDay.get(date) ?? { items: 0, revenueRm: 0 }) }));
+  const lastWeek = sumWeek(weekDays(lastWeekKeys));
+  const thisWeek = sumWeek(weekDays(thisWeekKeys));
   const daysWithSales = days.filter((day) => day.items > 0);
   const hasSales = daysWithSales.length > 0;
 
@@ -237,7 +262,9 @@ export function buildOwnerInsights(
     days,
     thisWeek,
     lastWeek,
-    changeVsLastWeek: lastWeek.revenueRm > 0 ? (thisWeek.revenueRm - lastWeek.revenueRm) / lastWeek.revenueRm : null,
+    changeVsLastWeek: historyBeforeLastWeek && lastWeek.revenueRm > 0
+      ? (thisWeek.revenueRm - lastWeek.revenueRm) / lastWeek.revenueRm
+      : null,
     thisWeekProfitRm: thisWeek.items > 0 ? profitRm : null,
     dailyAverageRm: hasSales ? daysWithSales.reduce((total, day) => total + day.revenueRm, 0) / daysWithSales.length : 0,
     bestSellers,
@@ -272,8 +299,10 @@ async function listSalesSince(sinceIso: string, signal: AbortSignal): Promise<Sa
 /** Loads the owner report and keeps confirmed stock and repair findings if sales cannot be read. */
 export async function loadOwnerInsights(signal: AbortSignal): Promise<OwnerInsightsLoad> {
   const now = new Date();
-  // One extra day back, so the first Malaysia-time day is complete in any time zone.
-  const since = new Date(now.getTime() - (REPORT_DAYS + 1) * DAY_MS).toISOString();
+  // Back to the start of last week (14 full days before today), plus one day
+  // before it (to see whether the history covers all of last week), plus one
+  // extra day so that day is complete in any time zone.
+  const since = new Date(now.getTime() - (Math.max(REPORT_DAYS, 2 * WEEK_DAYS) + 2) * DAY_MS).toISOString();
   const [machines, sales, problems] = await Promise.all([
     listOwnerMachines(),
     listSalesSince(since, signal).catch(() => null),

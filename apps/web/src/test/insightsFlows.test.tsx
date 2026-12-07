@@ -42,7 +42,8 @@ function sampleOwnerReport(withSales = true): OwnerInsights {
     machine_id: "m1", slot_id: slotId, units_sold: units, revenue_rm: units * 3,
     sold_at: new Date(now.getTime() - daysAgo * DAY_MS).toISOString(),
   });
-  const sales = withSales ? [sale("s1", 4, 1), sale("s2", 2, 2), sale("s1", 5, 9)] : [];
+  // The sale 16 days ago is before last week began, so the two weeks can be compared.
+  const sales = withSales ? [sale("s1", 4, 1), sale("s2", 2, 2), sale("s1", 5, 9), sale("s1", 1, 16)] : [];
   return buildOwnerInsights(machines, sales, [{ machineId: "m1", kind: "issue", issueType: "coil_jam", urgent: true }], now);
 }
 
@@ -184,12 +185,12 @@ describe("VEN-28 insights", () => {
 
   it("shows only the owner's own report on Insights, with a link to How VendraLoop works", async () => {
     const fetch = openInsights();
-    expect(await screen.findByText("Sales, last 7 days")).toBeInTheDocument();
+    expect(await screen.findByText("Sales, last 7 full days")).toBeInTheDocument();
     // 6 items x RM 3 this week; 5 items the week before (RM 15), so 20% more.
-    expect(screen.getByText("Sales, last 7 days").nextElementSibling).toHaveTextContent("RM 18.00");
+    expect(screen.getByText("Sales, last 7 full days").nextElementSibling).toHaveTextContent("RM 18.00");
     expect(screen.getByText("20% more than the week before")).toBeInTheDocument();
     // Profit: RM 18 minus 6 items x RM 1 buy price.
-    expect(screen.getByText("Estimated profit, last 7 days").nextElementSibling).toHaveTextContent("RM 12.00");
+    expect(screen.getByText("Estimated profit, last 7 full days").nextElementSibling).toHaveTextContent("RM 12.00");
     expect(screen.getByText(/Library · VM-01/)).toBeInTheDocument();
     expect(screen.getByText("Urgent")).toBeInTheDocument();
     expect(screen.getByText("Sold-out items: 1. Machines affected: 1.")).toBeInTheDocument();
@@ -219,7 +220,7 @@ describe("VEN-28 insights", () => {
     report.bestSellers = [{ ...report.bestSellers[0], productName: longName }];
     finish({ status: "complete", report });
 
-    const overview = (await screen.findByText("Sales, last 7 days")).closest("section");
+    const overview = (await screen.findByText("Sales, last 7 full days")).closest("section");
     const attention = screen.getByRole("heading", { name: "Needs your attention" }).closest("section");
     const sales = screen.getByRole("heading", { name: "Daily sales (RM), last 14 days" }).closest("section");
     expect(overview).toHaveAttribute("data-reveal", "");
@@ -257,9 +258,9 @@ describe("VEN-28 insights", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Your sales could not be loaded.");
     expect(screen.getByText("Sold-out items: 1. Machines affected: 1.")).toBeInTheDocument();
-    expect(screen.queryByText("Sales, last 7 days")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sales, last 7 full days")).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Sales, last 7 days")).toBeInTheDocument();
+    expect(await screen.findByText("Sales, last 7 full days")).toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(2);
   });
 
@@ -276,7 +277,7 @@ describe("VEN-28 insights", () => {
     const user = userEvent.setup();
     const retry = screen.getAllByRole("button", { name: "Try again" })[0];
     await user.click(retry);
-    expect(await screen.findByText("Sales, last 7 days")).toBeInTheDocument();
+    expect(await screen.findByText("Sales, last 7 full days")).toBeInTheDocument();
   });
 
   it("How VendraLoop works: renders every source with its own label", async () => {

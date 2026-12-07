@@ -8,10 +8,32 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { TranslationDictionary } from "../../i18n/en";
 import { formatText } from "../../lib/format";
 import type { MachineWithSlots } from "../../lib/supabase";
-import { buildOwnerRoute, listOpenProblems, type OpenProblem, type OwnerRouteStop } from "./ownerRoute";
+import { planMachines } from "../decision/loadMachinePlans";
+import { buildOwnerRoute, listOpenProblems, type OpenProblem, type OwnerRouteStop, type PlannedRestock } from "./ownerRoute";
 import { buildWazeUrl } from "./routePlan";
 
-type ProblemsState = { status: "loading" } | { status: "error" } | { status: "ready"; problems: OpenProblem[] };
+type ProblemsState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; problems: OpenProblem[]; plans: PlannedRestock | undefined };
+
+/**
+ * Loads the same restock plans as Home and the Restock list, keyed by machine.
+ * Resolves to undefined (never throws) so the route still shows, with
+ * fill-to-full amounts, when the plans cannot be loaded.
+ */
+async function loadPlannedRestock(
+  ownerId: string | undefined,
+  machines: readonly MachineWithSlots[],
+): Promise<PlannedRestock | undefined> {
+  if (!ownerId) return undefined;
+  try {
+    const { visits } = await planMachines(ownerId, machines);
+    return new Map(visits.map((visit) => [visit.machine.id, visit.plan.slot_decisions] as const));
+  } catch {
+    return undefined;
+  }
+}
 
 /** Plain name of one open problem, in the current language. */
 function problemLabel(problem: OpenProblem, t: TranslationDictionary): string {
@@ -33,11 +55,13 @@ function stopAction(stop: OwnerRouteStop, t: TranslationDictionary): { label: st
  * "Today's route" for a signed-in owner (the demo account included), built from
  * their own machines: Low/Empty slots, open repair problems and open customer
  * problem reports. Most urgent machine first, then the nearest next. Each stop
- * lists what to bring and what to fix, with a Waze link. Nothing is saved.
+ * lists what to bring (the restock plan's amounts, the same as Home and the
+ * Restock list) and what to fix, with a Waze link. Nothing is saved.
  */
-export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
+export function OwnerRoutePlanner({ machines, ownerId }: {
   machines: readonly MachineWithSlots[];
-  refreshKey?: number;
+  /** Signed-in owner; without it the route falls back to filling Low/Empty slots to full. */
+  ownerId?: string;
 }) {
   const { language, t } = useLanguage();
   const fleet = t.fleet;
@@ -47,9 +71,9 @@ export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
   useEffect(() => {
     let active = true;
     setState({ status: "loading" });
-    listOpenProblems()
-      .then((problems) => {
-        if (active) setState({ status: "ready", problems });
+    Promise.all([listOpenProblems(), loadPlannedRestock(ownerId, machines)])
+      .then(([problems, plans]) => {
+        if (active) setState({ status: "ready", problems, plans });
       })
       .catch(() => {
         if (active) setState({ status: "error" });
@@ -57,7 +81,9 @@ export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
     return () => {
       active = false;
     };
-  }, [reload, refreshKey]);
+    // `machines` is replaced on every Fleet refresh and pin save, so the
+    // problems and the restock plan reload once per refresh, from the stock shown.
+  }, [reload, ownerId, machines]);
 
   const km = new Intl.NumberFormat(language === "ms" ? "ms-MY" : "en-MY", { maximumFractionDigits: 1 });
 
@@ -66,7 +92,7 @@ export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
     if (state.status === "error") {
       return <ErrorBanner message={fleet.routeError} retryLabel={t.errors.retry} onRetry={() => setReload((value) => value + 1)} />;
     }
-    const route = buildOwnerRoute(machines, state.problems);
+    const route = buildOwnerRoute(machines, state.problems, state.plans);
     return (
       <>
         {route.stops.length === 0 ? (
@@ -76,7 +102,10 @@ export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
             <p className="text-sm font-semibold text-ink">
               {formatText(fleet.routeSummaryLine, { stops: route.stops.length, km: km.format(route.totalKm) })}
             </p>
-            <p className="max-w-prose text-xs leading-relaxed text-muted">{fleet.routeKmNote}</p>
+            <p className="max-w-prose text-xs leading-relaxed text-muted">
+              {fleet.routeKmNote}
+              {route.stops.some((stop) => stop.refill.length > 0 && !stop.fillToFull) && ` ${fleet.routeAmountsNote}`}
+            </p>
             <ol className="divide-y divide-border border-y border-border">
               {route.stops.map((stop) => {
                 const action = stopAction(stop, t);
@@ -106,6 +135,7 @@ export function OwnerRoutePlanner({ machines, refreshKey = 0 }: {
                           </span>
                         </p>
                       )}
+                      {stop.fillToFull && <p className="max-w-prose text-xs leading-relaxed text-muted">{fleet.routeFillToFull}</p>}
                       {stop.problems.length > 0 && (
                         <p className="flex items-start gap-1.5 text-sm text-ink">
                           <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />

@@ -34,7 +34,19 @@ export interface MachinePlansResult {
  * the machine list cannot be read or every machine's plan failed.
  */
 export async function loadMachinePlans(ownerId: string): Promise<MachinePlansResult> {
-  const [machines, accessToken] = await Promise.all([listOwnerMachines(), readAccessToken()]);
+  return planMachines(ownerId, await listOwnerMachines());
+}
+
+/**
+ * Same as `loadMachinePlans`, for machines the page has already loaded, so the
+ * plan uses exactly the stock shown on screen and the machine list is not read
+ * twice. Used by Fleet's "Today's route".
+ */
+export async function planMachines(
+  ownerId: string,
+  machines: readonly MachineWithSlots[],
+): Promise<MachinePlansResult> {
+  const accessToken = await readAccessToken();
   const withSlots = machines.filter((machine) => machine.slots.length > 0);
   const results = await Promise.allSettled(
     withSlots.map((machine) => planOneMachine(ownerId, machine, accessToken)),

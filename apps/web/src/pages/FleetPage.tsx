@@ -34,7 +34,7 @@ export function FleetPage() {
     }
     return (
       <Fragment key={user.id}>
-        <OwnerFleetPanel refreshKey={auditRevision} />
+        <OwnerFleetPanel ownerId={user.id} refreshKey={auditRevision} />
         <div className="min-w-0 space-y-5" data-reveal-group="">
           <section id="fleet-audit" aria-label={fleet.auditHeading} data-reveal="">
             <DexUploader onSaved={() => setAuditRevision((revision) => revision + 1)} />

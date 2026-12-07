@@ -40,7 +40,11 @@ function pinOf(machine: MachineWithSlots): LatLng | null {
  * tap or drag). While pinning, only the pin map is shown. Below it, "Today's
  * route" plans a simple visit order from the same machines.
  */
-export function OwnerFleetPanel({ refreshKey = 0 }: { refreshKey?: number }) {
+export function OwnerFleetPanel({ ownerId, refreshKey = 0 }: {
+  /** Signed-in owner, so today's route can use the same restock plan as Home and Restock. */
+  ownerId?: string;
+  refreshKey?: number;
+}) {
   const { t } = useLanguage();
   const isDemo = useIsDemoUser();
   const fleet = t.fleet;
@@ -201,7 +205,7 @@ export function OwnerFleetPanel({ refreshKey = 0 }: { refreshKey?: number }) {
           </>
         )}
       </Card>
-      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} refreshKey={refreshKey} />}
+      {machines.length > 0 && editingId === null && <OwnerRoutePlanner machines={machines} ownerId={ownerId} />}
     </div>
   );
 }

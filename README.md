@@ -32,7 +32,21 @@ Existing vending tools usually solve only one piece of the puzzle and assume exp
 
 ## 🤔 Why Not Just Buy a Smart Vending Machine?
 
-Newer vending machines and add-on telemetry kits can report stock remotely. VendraLoop does not compete with them; it covers what they leave out:
+Newer vending machines and add-on telemetry kits can report stock remotely. VendraLoop does not compete with them; it covers what they leave out.
+
+**Already have a machine app?** Many machine apps show what sold and what is left. VendraLoop tells you what to do next:
+
+| What a machine app shows *(example only)* | What VendraLoop tells you *(example only)* |
+| :--- | :--- |
+| Slot A3 · Milo: 2 left | Visit tomorrow |
+| Slot B1 · 100Plus: 0 left | Bring 2 cartons of Milo and 1 carton of 100Plus |
+| Sales today: RM 46 | Restock cost: RM 85 |
+| | Also fix: slot C2 is stuck |
+| *Shows what sold. You still decide when to go and what to buy.* | *Tells you when to go, what to buy and what to fix in one trip.* |
+
+The same comparison is in the app on guest Home and on **How VendraLoop works** (English and Bahasa Melayu), where owners can switch between the two views.
+
+Why this matters:
 
 - **It works on the machines owners already have.** Many small owners run older or second-hand machines, and a working machine is rarely replaced just to get telemetry. VendraLoop needs no extra hardware and works with any brand.
 - **A smart machine counts stock; VendraLoop plans the visit.** Knowing that slot A3 has 2 items left does not tell an owner which day to go, what to buy within a budget, which repair to combine with a refill, or whether a large order needs approval. VendraLoop is that decision layer.
@@ -52,6 +66,23 @@ Newer vending machines and add-on telemetry kits can report stock remotely. Vend
 - **Combined Refill + Repair Routes (Fleet Mode)** – Reads `.DEX` and `.CSV` machine files, spots early cooling or coil faults with exact spare parts (such as `1x RELAY-C12`), bundles nearby repairs onto shorter driving routes refined with 2-Opt route ordering (Croes, 1958) on an interactive Shah Alam map, and prioritizes top-earning sites when warehouse stock is low.
 - **Owner-in-Control Approvals & History Log** – Small routine trips (`<= RM 350`) are ready automatically, while risky plans (shortages, repairs, or higher costs) pause in the **Approval Inbox** for 1-click **Approve / Reject** and save to a permanent **Audit Trail**.
 - **Bilingual & Transparent** – Works cleanly in **English** and **Bahasa Melayu**, with clear sample labels separating demo simulations from real owner data.
+
+---
+
+## 📱 Install on Your Phone
+
+VendraLoop is a web app, so there is nothing to download from the Play Store or App Store. Add it to your home screen and it opens full screen with its own icon, like a normal app.
+
+| Phone | Steps |
+| :--- | :--- |
+| **Android (Chrome)** | Open **https://vendraloop.vercel.app** in Chrome → tap the **⋮** menu → **Add to Home screen** (or **Install app**) → **Install**. |
+| **iPhone (Safari)** | Open **https://vendraloop.vercel.app** in Safari (Chrome on iPhone cannot add it) → tap **Share** → **Add to Home Screen** → **Add**. |
+
+- **Internet needed:** the app does not work offline.
+- **Phone alerts on iPhone** work only after VendraLoop is added to the home screen (iOS 16.4 or newer). Turn them on inside the app.
+- **Updates are automatic:** each time you open it, you get the latest version.
+
+> **Bahasa Melayu:** **Android:** buka vendraloop.vercel.app dalam Chrome → tekan **⋮** → **Tambah ke skrin utama** → **Pasang**. **iPhone:** buka vendraloop.vercel.app dalam Safari → tekan **Kongsi** → **Tambah ke Skrin Utama** → **Tambah**.
 
 ---
 

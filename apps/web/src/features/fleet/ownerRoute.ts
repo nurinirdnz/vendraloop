@@ -1,4 +1,6 @@
+import { suggestionsBySlot } from "../machines/refill";
 import { getSlotStatus } from "../machines/slotStatus";
+import type { SlotDecision } from "../../types/api";
 import { getSupabaseClient, type HealthIssueType, type MachineWithSlots } from "../../lib/supabase";
 
 /** Customer report kinds that mean something at the machine needs fixing ("other" is only a message). */
@@ -25,7 +27,11 @@ export interface OpenProblem {
   urgent: boolean;
 }
 
-/** A product to bring for one machine: enough items to fill its Low or Empty slot. */
+/**
+ * A product to bring for one machine. Normally the restock plan's amount (the
+ * same number Home and the Restock list show); when that machine's plan is not
+ * available, enough to fill its Low or Empty slot to full.
+ */
 export interface RefillItem {
   productName: string;
   selectionCode: string;
@@ -42,6 +48,11 @@ export interface OwnerRouteStop {
   lat: number;
   lng: number;
   refill: RefillItem[];
+  /**
+   * True when this machine's restock plan was not available, so `refill`
+   * fills each Low or Empty slot to full instead of using the plan's amounts.
+   */
+  fillToFull: boolean;
   problems: OpenProblem[];
   /** Straight-line km from the previous stop (0 for the first stop). */
   legKm: number;
@@ -69,33 +80,59 @@ interface Candidate extends Omit<OwnerRouteStop, "sequence" | "legKm"> {
 }
 
 /**
+ * The restock plan's slot amounts for each machine, keyed by machine id
+ * (`SlotDecision.recommended_restock_qty`, the numbers Home and Restock show).
+ */
+export type PlannedRestock = ReadonlyMap<string, readonly SlotDecision[]>;
+
+/**
+ * What to bring for one machine:
+ * - With its plan: every slot the plan says to restock, with the plan's amount
+ *   (rounded, never more than fits), so the route matches Home and Restock.
+ * - Without it: each Low or Empty slot filled to full (marked `fillToFull`).
+ */
+function refillFor(machine: MachineWithSlots, decisions: readonly SlotDecision[] | undefined): RefillItem[] {
+  if (decisions) {
+    const planned = suggestionsBySlot([...machine.slots], [...decisions]);
+    return machine.slots.flatMap((slot) => {
+      const items = Math.min(planned.get(slot.id) ?? 0, Math.max(0, slot.capacity - slot.current_stock));
+      return items > 0 ? [{ productName: slot.product_name, selectionCode: slot.selection_code, items }] : [];
+    });
+  }
+  return machine.slots.flatMap((slot) =>
+    getSlotStatus(slot.current_stock, slot.capacity) === "healthy"
+      ? []
+      : [{ productName: slot.product_name, selectionCode: slot.selection_code, items: Math.max(0, slot.capacity - slot.current_stock) }],
+  );
+}
+
+/**
  * Builds a simple visiting order from the owner's own data:
- * 1. A machine joins the route when a slot is Low/Empty (same rule as the
- *    Machines page) or it has an open repair problem or customer problem report.
+ * 1. A machine joins the route when it has something to bring (see
+ *    `refillFor`) or an open repair problem or customer problem report.
  * 2. The first stop is the most urgent machine (urgent problems, then empty
  *    slots, then low slots); after that, always the nearest machine not yet visited.
- * No optimisation beyond that, and no money estimates: only real stock gaps,
- * real open problems and straight-line distance.
+ * No optimisation beyond that, and no money estimates: only the restock plan
+ * (or real stock gaps without one), real open problems and straight-line distance.
  */
-export function buildOwnerRoute(machines: readonly MachineWithSlots[], problems: readonly OpenProblem[]): OwnerRoute {
+export function buildOwnerRoute(
+  machines: readonly MachineWithSlots[],
+  problems: readonly OpenProblem[],
+  plans?: PlannedRestock,
+): OwnerRoute {
   const candidates: Candidate[] = [];
   let unpinnedNeedingVisit = 0;
 
   for (const machine of machines) {
     if (machine.status === "archived") continue;
-    const refill: RefillItem[] = [];
+    const decisions = plans?.get(machine.id);
+    const refill = refillFor(machine, decisions);
     let emptySlots = 0;
     let lowSlots = 0;
     for (const slot of machine.slots) {
       const status = getSlotStatus(slot.current_stock, slot.capacity);
-      if (status === "healthy") continue;
       if (status === "empty") emptySlots += 1;
-      else lowSlots += 1;
-      refill.push({
-        productName: slot.product_name,
-        selectionCode: slot.selection_code,
-        items: Math.max(0, slot.capacity - slot.current_stock),
-      });
+      else if (status === "low") lowSlots += 1;
     }
     const machineProblems = problems.filter((problem) => problem.machineId === machine.id);
     if (refill.length === 0 && machineProblems.length === 0) continue;
@@ -113,6 +150,7 @@ export function buildOwnerRoute(machines: readonly MachineWithSlots[], problems:
       lat: machine.lat,
       lng: machine.lng,
       refill,
+      fillToFull: decisions === undefined && refill.length > 0,
       problems: machineProblems,
       urgency:
         urgentProblems * URGENCY_WEIGHT.urgentProblem +
@@ -147,6 +185,7 @@ export function buildOwnerRoute(machines: readonly MachineWithSlots[], problems:
       lat: next.lat,
       lng: next.lng,
       refill: next.refill,
+      fillToFull: next.fillToFull,
       problems: next.problems,
       legKm,
     });
