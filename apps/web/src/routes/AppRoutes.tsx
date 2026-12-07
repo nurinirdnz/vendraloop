@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AppLayout } from "../components/AppLayout";
 import { LoadingState } from "../components/LoadingState";
@@ -16,13 +16,30 @@ import { SettingsPage } from "../pages/SettingsPage";
 import { ShoppingPage } from "../pages/ShoppingPage";
 
 // Fleet (map) and Insights (charts) carry the biggest libraries, so they are
-// downloaded only when opened. Phones on mobile data open Home much faster.
-const FleetPage = lazy(() =>
-  import("../pages/FleetPage").then((module) => ({ default: module.FleetPage })),
-);
-const InsightsPage = lazy(() =>
-  import("../pages/InsightsPage").then((module) => ({ default: module.InsightsPage })),
-);
+// kept out of the first download. Phones on mobile data open Home much faster.
+const loadFleetPage = () => import("../pages/FleetPage");
+const loadInsightsPage = () => import("../pages/InsightsPage");
+const FleetPage = lazy(() => loadFleetPage().then((module) => ({ default: module.FleetPage })));
+const InsightsPage = lazy(() => loadInsightsPage().then((module) => ({ default: module.InsightsPage })));
+
+/** Wait after the app opens before fetching Fleet and Insights in the background (milliseconds). */
+const PRELOAD_DELAY_MS = 1500;
+
+/**
+ * Fetches the Fleet and Insights code in the background shortly after the app
+ * opens, so tapping either tab shows the page and its entrance animation at
+ * once, like the other tabs, instead of a blank "Loading page" moment first.
+ * A failed fetch is ignored: the page simply downloads again when opened.
+ */
+function usePreloadHeavyPages(): void {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      loadFleetPage().catch(() => undefined);
+      loadInsightsPage().catch(() => undefined);
+    }, PRELOAD_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+}
 
 /** Shows the usual loading placeholder while a page's code downloads. */
 function PageLoader({ children }: { children: ReactNode }) {
@@ -32,6 +49,7 @@ function PageLoader({ children }: { children: ReactNode }) {
 
 /** Application route tree wrapped inside the shared responsive AppLayout. */
 export function AppRoutes() {
+  usePreloadHeavyPages();
   return (
     <Routes>
       {/* Customers open this from a machine's QR sticker: no owner menus around it. */}

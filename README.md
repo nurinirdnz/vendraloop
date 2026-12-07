@@ -30,6 +30,20 @@ Existing vending tools usually solve only one piece of the puzzle and assume exp
 
 ---
 
+## 🤔 Why Not Just Buy a Smart Vending Machine?
+
+Newer vending machines and add-on telemetry kits can report stock remotely. VendraLoop does not compete with them; it covers what they leave out:
+
+- **It works on the machines owners already have.** Many small owners run older or second-hand machines, and a working machine is rarely replaced just to get telemetry. VendraLoop needs no extra hardware and works with any brand.
+- **A smart machine counts stock; VendraLoop plans the visit.** Knowing that slot A3 has 2 items left does not tell an owner which day to go, what to buy within a budget, which repair to combine with a refill, or whether a large order needs approval. VendraLoop is that decision layer.
+- **It reads smart machine data too.** Fleet Mode accepts the standard EVA-DTS `.DEX` and `.CSV` audit files that modern machines export, so a smart machine becomes a better data source for VendraLoop rather than a replacement.
+- **One view for a mixed fleet.** An owner with one new machine and several older ones can manage all of them in one app.
+- **It connects people, not only machines.** Customers report problems by scanning a QR sticker, and owners can send a repair request to their repair person on WhatsApp in one tap.
+
+> We do not claim a market share or a typical price for smart machines. The real owner pilot (`VEN-38`) will record which machine the owner uses and how they currently decide when to visit.
+
+---
+
 ## ✨ Key Features
 
 - **30-Second Phone Stock Check (Simple Mode)** – Tap `+ / -` to update remaining drinks, flag *"Ran empty earlier?"* so fast-selling drinks are not underestimated, and report machine problems in 1 tap.
@@ -101,6 +115,21 @@ uvicorn app.main:app --reload
 ```
 
 For environment variables (`.env`), Supabase setup, and test commands, see [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md).
+
+---
+
+## 🔭 Future Work
+
+These are planned next steps, not finished features.
+
+| When | Work | Why |
+| :--- | :--- | :--- |
+| **Next** | Run the real owner pilot at Blok 2, Apartment Anggerik Indah (`VEN-38`) | Replace the pending entries in [docs/DEMO_PROOF.md](docs/DEMO_PROOF.md) with real owner feedback |
+| **Next** | Retrain the sales forecast on Malaysian sales from owners' own stock records | The current model learned from quiet US machines; busy slots use the starter estimate until a new model beats it on held-out days (see [ml/MODEL_CARD.md](ml/MODEL_CARD.md)) |
+| **Then** | Read smart machine data automatically | Import audit files from machines that can export them, instead of uploading each file by hand |
+| **Then** | Photo check of the restock | Compare a photo of the items bought with the shopping list, once enough labelled photos of Malaysian products exist and the model is small enough for free hosting or the phone |
+| **Later** | Helpers and drivers | Let an owner share selected machines and routes with a helper, while approvals stay with the owner |
+| **Later** | Open to more small operators | Start in Simple Mode and grow into Fleet Mode |
 
 ---
 
