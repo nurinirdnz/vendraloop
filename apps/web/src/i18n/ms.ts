@@ -1095,6 +1095,9 @@ export const ms: TranslationDictionary = {
     loadError: "Kami tidak dapat memuatkan tetapan makluman anda.",
   },
   legal: {
+    opensNewTab: "Dokumen ini dibuka dalam tab baharu.",
+    acknowledgement: "Saya bersetuju dengan Terma Penggunaan dan mengakui telah membaca Dasar Privasi.",
+    acceptanceRequired: "Setujui terma dan akui telah membaca dasar privasi untuk membuka akaun.",
     terms: "Terma Penggunaan",
     privacy: "Dasar Privasi",
     version: "Versi {version}",

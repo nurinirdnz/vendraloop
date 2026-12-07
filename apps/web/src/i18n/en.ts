@@ -1094,6 +1094,9 @@ export const en = {
     loadError: "We couldn't load your alert settings.",
   },
   legal: {
+    opensNewTab: "These documents open in a new tab.",
+    acknowledgement: "I agree to the Terms of Use and acknowledge the Privacy Policy.",
+    acceptanceRequired: "Agree to the terms and acknowledge the privacy policy to create an account.",
     terms: "Terms of Use",
     privacy: "Privacy Policy",
     version: "Version {version}",

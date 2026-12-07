@@ -8,6 +8,8 @@ import { cn } from "../../lib/cn";
 import { getFrontendEnv } from "../../lib/env";
 import { formatText } from "../../lib/format";
 import { getSupabaseClient } from "../../lib/supabase";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../legal/documents";
+import { LegalLinks } from "../legal/LegalLinks";
 
 /** "reset" asks only for the email and sends a link to set a new password. */
 export type AuthMode = "signIn" | "signUp" | "reset";
@@ -23,6 +25,7 @@ interface AuthFormProps {
 interface FieldErrors {
   email?: string;
   password?: string;
+  legal?: string;
 }
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -71,6 +74,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
   const [resetSentTo, setResetSentTo] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [demoFilled, setDemoFilled] = useState(false);
+  const [acceptsLegal, setAcceptsLegal] = useState(false);
   const demo = getFrontendEnv();
 
   const emailId = `${baseId}-email`;
@@ -78,6 +82,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
   const emailErrorId = `${emailId}-error`;
   const passwordHelpId = `${passwordId}-help`;
   const passwordErrorId = `${passwordId}-error`;
+  const legalErrorId = `${baseId}-legal-error`;
 
   /** Puts the shared demo account's email and password in the form. Signing in still needs the button. */
   const fillDemoAccount = () => {
@@ -90,6 +95,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
+    setAcceptsLegal(false);
     setDemoFilled(false);
     setFieldErrors({});
     setFormError("");
@@ -105,6 +111,9 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
     if (mode !== "reset" && password.length < MIN_PASSWORD_LENGTH) {
       errors.password = t.auth.passwordError;
     }
+    if (mode === "signUp" && !acceptsLegal) {
+      errors.legal = t.legal.acceptanceRequired;
+    }
     return errors;
   };
 
@@ -115,7 +124,7 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
     setFormError("");
     setConfirmEmailFor("");
     setResetSentTo("");
-    if (errors.email || errors.password) {
+    if (errors.email || errors.password || errors.legal) {
       return;
     }
 
@@ -150,7 +159,16 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
         const { data, error } = await client.auth.signUp({
           email: cleanEmail,
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: {
+              legal_acceptance: {
+                accepted: acceptsLegal,
+                terms_version: TERMS_VERSION,
+                privacy_version: PRIVACY_VERSION,
+              },
+            },
+          },
         });
         if (error) {
           setFormError(describeAuthError(error, t));
@@ -331,6 +349,30 @@ export function AuthForm({ initialMode = "signIn" }: AuthFormProps) {
                   {t.auth.forgotPassword}
                 </button>
               </p>
+            )}
+          </div>
+        )}
+
+        {mode === "signUp" && (
+          <div className="space-y-2">
+            <LegalLinks />
+            <label className="flex min-h-11 cursor-pointer items-start gap-2 text-sm leading-relaxed text-ink">
+              <input
+                type="checkbox"
+                required
+                checked={acceptsLegal}
+                onChange={(event) => {
+                  setAcceptsLegal(event.target.checked);
+                  setFieldErrors((current) => ({ ...current, legal: undefined }));
+                }}
+                aria-invalid={fieldErrors.legal ? true : undefined}
+                aria-describedby={fieldErrors.legal ? legalErrorId : undefined}
+                className="mt-1 h-4 w-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              />
+              {t.legal.acknowledgement}
+            </label>
+            {fieldErrors.legal && (
+              <p id={legalErrorId} role="alert" className="text-sm text-red-700">{fieldErrors.legal}</p>
             )}
           </div>
         )}

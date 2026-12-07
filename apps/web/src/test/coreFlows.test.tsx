@@ -32,6 +32,7 @@ import { AppRoutes } from "../routes/AppRoutes";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
 
 const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
   auth: {
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(),
@@ -59,7 +60,7 @@ vi.mock("../lib/supabase", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/supabase")>();
   return {
     ...actual,
-    getSupabaseClient: () => ({ auth: mocks.auth }),
+    getSupabaseClient: () => ({ auth: mocks.auth, rpc: mocks.rpc }),
     createMachineWithSlots: mocks.createMachineWithSlots,
     addSlotToMachine: mocks.addSlotToMachine,
     listOwnerMachines: mocks.listOwnerMachines,
@@ -88,6 +89,13 @@ function submitButton(name: string): HTMLElement {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.rpc.mockResolvedValue({
+    data: {
+      terms_version: "1.0", privacy_version: "1.0", training_version: "1.0",
+      accepted_at: "2026-12-07T00:00:00Z", is_demo: false, training_allowed: false,
+    },
+    error: null,
+  });
   mocks.auth.getSession.mockResolvedValue({ data: { session: null } });
   mocks.auth.onAuthStateChange.mockReturnValue({
     data: { subscription: { unsubscribe: vi.fn() } },
@@ -140,7 +148,17 @@ describe("AuthForm (VEN-16)", () => {
     await user.type(screen.getByLabelText("Email"), "new@example.com");
     await user.type(screen.getByLabelText("Password"), "secret123");
     await user.click(submitButton("Create account"));
+    expect(screen.getByRole("alert")).toHaveTextContent(/agree to the terms/i);
+    expect(mocks.auth.signUp).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole("checkbox", { name: /agree to the terms/i }));
+    await user.click(submitButton("Create account"));
+
+    expect(mocks.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({
+      options: expect.objectContaining({
+        data: { legal_acceptance: { accepted: true, terms_version: "1.0", privacy_version: "1.0" } },
+      }),
+    }));
     expect(await screen.findByText(/we sent a confirmation link to new@example.com/i)).toBeInTheDocument();
   });
 });
@@ -594,7 +612,7 @@ describe("Login page and guest entry points (VEN-16 fix)", () => {
     expect(
       await screen.findByRole("heading", { name: "Sign in to VendraLoop" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in", pressed: true })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
   });
