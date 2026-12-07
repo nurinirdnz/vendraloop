@@ -4,6 +4,14 @@ BEGIN;
 
 DO $$
 BEGIN
+  -- Dashboard Add user creates an Auth user without the app's acknowledgement.
+  BEGIN
+    INSERT INTO auth.users (id) VALUES ('99000000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'Dashboard-style account without acknowledgement metadata succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
   BEGIN
     INSERT INTO auth.users (id, raw_user_meta_data) VALUES
       ('99000000-0000-4000-8000-000000000001', '{}');
