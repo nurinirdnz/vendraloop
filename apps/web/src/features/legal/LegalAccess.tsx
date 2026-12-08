@@ -51,6 +51,11 @@ export function LegalAccess({ children }: { children: ReactNode }) {
     return <LegalContext.Provider value={{ status, updateStatus }}>{children}</LegalContext.Provider>;
   }
 
+  // Show only a loading card while checking, so owners who already accepted never see the dialog flash.
+  if (loaded.phase === "loading") {
+    return <main className="mx-auto max-w-xl p-4"><LoadingState message={t.legal.checking} /></main>;
+  }
+
   const reload = () => {
     setLoaded({ phase: "loading" });
     setCheck((value) => value + 1);
@@ -60,7 +65,6 @@ export function LegalAccess({ children }: { children: ReactNode }) {
       <AcceptanceDialog
         key={check}
         canAccept={current}
-        loading={loaded.phase === "loading"}
         error={loaded.phase === "error" ? t.legal.checkError : status && !current ? t.legal.reloadError : ""}
         onRetry={loaded.phase === "error" ? reload : undefined}
         onAccepted={updateStatus}
@@ -71,14 +75,13 @@ export function LegalAccess({ children }: { children: ReactNode }) {
 
 interface AcceptanceDialogProps {
   canAccept: boolean;
-  loading: boolean;
   error: string;
   onRetry?: () => void;
   onAccepted: (status: LegalStatus) => void;
 }
 
 /** Keeps the documents and sign-out accessible while private screens are blocked. */
-function AcceptanceDialog({ canAccept, loading, error, onRetry, onAccepted }: AcceptanceDialogProps) {
+function AcceptanceDialog({ canAccept, error, onRetry, onAccepted }: AcceptanceDialogProps) {
   const { language, setLanguage, t } = useLanguage();
   const id = useId();
   const descriptionId = useId();
@@ -147,10 +150,12 @@ function AcceptanceDialog({ canAccept, loading, error, onRetry, onAccepted }: Ac
         <h1 ref={heading} tabIndex={-1} id={id} className="text-xl font-extrabold leading-tight">{t.legal.reviewTitle}</h1>
         <p id={descriptionId} className="text-sm leading-relaxed text-muted">{t.legal.reviewHelp}</p>
         <LegalLinks />
-        <a href={`mailto:${LEGAL_EMAIL}`} className="inline-block rounded-sm text-sm text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-          {t.legal.privacyRequests}
-        </a>
-        {loading && <LoadingState message={t.legal.checking} />}
+        <p className="break-words text-sm leading-relaxed text-muted">
+          {t.legal.privacyRequests}{" "}
+          <a href={`mailto:${LEGAL_EMAIL}`} className="rounded-sm text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            {LEGAL_EMAIL}
+          </a>
+        </p>
         {error && <ErrorBanner message={error} retryLabel={t.legal.retry} onRetry={onRetry} />}
         {message && <ErrorBanner message={message} />}
         {canAccept && (

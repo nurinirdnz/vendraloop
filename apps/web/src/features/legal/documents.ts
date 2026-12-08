@@ -6,8 +6,8 @@ const LEGAL_CONTROLLER: Record<LanguageCode, string> = {
 };
 
 export const LEGAL_EMAIL = "6bytestech@gmail.com";
-// Set the confirmed production release date as YYYY-MM-DD when publishing.
-export const LEGAL_EFFECTIVE_DATE: string | null = null;
+// Effective date of Terms 2.0 and Privacy 2.0 (YYYY-MM-DD). Null shows the draft label.
+export const LEGAL_EFFECTIVE_DATE: string | null = "2026-12-08";
 
 export const TERMS_PATH = "/terms-of-use";
 export const PRIVACY_PATH = "/privacy-policy";

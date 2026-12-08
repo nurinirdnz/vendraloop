@@ -1122,7 +1122,7 @@ export const ms: TranslationDictionary = {
     version: "Versi {version}",
     effectiveDate: "Tarikh kuat kuasa: {date}",
     effectiveDatePending: "Draf · Tarikh kuat kuasa menunggu pelancaran rasmi",
-    privacyRequests: "Buat permintaan privasi",
+    privacyRequests: "Untuk membuat permintaan privasi, e-mel",
     customerNotice: "Pemilik menerima laporan anda serta sebarang nota yang disertakan. Nombor telefon anda adalah pilihan dan dikongsi hanya dengan kebenaran anda untuk tindakan susulan.",
     contact: "Hubungi kami:",
   },

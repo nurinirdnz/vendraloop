@@ -102,6 +102,7 @@ On **7 December 2026**, the owner and staff of a vending machine at **Blok 2, Ap
 - **Combined Refill + Repair Routes (Fleet Mode)** – Reads `.DEX` and `.CSV` machine files, spots early cooling or coil faults with exact spare parts (such as `1x RELAY-C12`), bundles nearby repairs onto shorter driving routes refined with 2-Opt route ordering (Croes, 1958) on an interactive Shah Alam map, and prioritizes top-earning sites when warehouse stock is low.
 - **Owner-in-Control Approvals & History Log** – Small routine trips (`<= RM 350`) are ready automatically, while risky plans (shortages, repairs, or higher costs) pause in the **Approval Inbox** for 1-click **Approve / Reject** and save to a permanent **Audit Trail**. Letting people adjust or approve an algorithm's output makes them more willing to keep using it (Dietvorst et al., 2018).
 - **Bilingual & Transparent** – Works cleanly in **English** and **Bahasa Melayu**, with clear sample labels separating demo simulations from real owner data.
+- **Clear Terms & Privacy** – A Terms of Use and Privacy Policy in English and Bahasa Melayu, written with Malaysia's Personal Data Protection Act 2010 (Act 709) in mind. Owners agree when they sign up, and the database keeps a record of each agreement. Details: [docs/LEGAL_CONSENT.md](docs/LEGAL_CONSENT.md).
 
 ---
 
@@ -244,7 +245,7 @@ These are planned next steps, not finished features.
 | **Nurin Irdina Safiah Arif Sarjana** | Team Lead — AI/ML & Decision Systems | [nurinirdinaz](https://www.linkedin.com/in/nurinirdinaz) |
 | **Nurisha Adilla Binti Mohd Kamarul** | Backend Systems & Operations Optimization Lead | [nurisha-adilla](https://www.linkedin.com/in/nurisha-adilla-9a8930446) |
 | **Syafiqah Wahidah Binti Khairolnizam** | Core Mobile Frontend & Auth Lead | [syafiqahwahidah](https://www.linkedin.com/in/syafiqahwahidah) |
-| **Siti Nasyitah Binti Mohd Rohizat** | Fleet Map, Insights UI, QA & Demo Video Lead | — |
+| **Siti Nasyitah Binti Mohd Rohizat** | Fleet Map, Insights UI, QA & Demo Video Lead | [nasyitah](https://www.linkedin.com/in/nasyitah-undefined-a02939366) |
 
 ---
 

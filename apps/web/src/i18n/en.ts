@@ -1121,7 +1121,7 @@ export const en = {
     version: "Version {version}",
     effectiveDate: "Effective date: {date}",
     effectiveDatePending: "Draft · Effective date pending production release",
-    privacyRequests: "Make a privacy request",
+    privacyRequests: "To make a privacy request, email",
     customerNotice: "The owner receives your report and any note you include. Your phone number is optional and shared only with your permission for follow-up.",
     contact: "Contact us:",
   },

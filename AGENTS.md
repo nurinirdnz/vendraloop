@@ -164,7 +164,7 @@ When designing or changing Insights, use this as the default information hierarc
 
 ## 4. Database, AI/ML & Backend Rules
 
-- **Database (`supabase/migrations/`):** 11 tables (`machines`, `slots`, `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs`, `dex_uploads`, `prediction_logs`, `owner_settings`) with strict `auth.uid() = owner_id` RLS (`audit_logs` append-only; `slots.selection_code` is `TEXT` supporting both `A1` and `101`; `prediction_logs.machine_id` requires valid `machines.id` UUID).
+- **Database (`supabase/migrations/`):** 15 app tables in `public` (`machines`, `slots`, `sales_logs`, `restock_logs`, `health_issues`, `dispatch_plans`, `approvals`, `audit_logs`, `dex_uploads`, `prediction_logs`, `owner_settings`, `customer_reports`, `notifications`, `notification_preferences`, `push_subscriptions`), plus the private `legal` and `demo_readonly` schemas, with strict `auth.uid() = owner_id` RLS (`audit_logs` append-only; `slots.selection_code` is `TEXT` supporting both `A1` and `101`; `prediction_logs.machine_id` requires valid `machines.id` UUID).
 - **AI/ML honesty (`ml/` + `backend/app/decision_engine/`):**
   - Strictly separate Tier 1 (real Kaggle Central NJ transactions — sales only, no historical inventory), Tier 2 (counterfactual simulation replay), and Tier 3 (Malaysian cold-start pilot).
   - Share the exact same 8 leak-free temporal features (`lag_1d`, `lag_7d`, `rolling_mean_7d`, `rolling_std_7d`, `day_of_week`, `is_weekend`, `dow_sin`, `dow_cos`) between `ml/train.py` and `predictor.py` (`features.py`).

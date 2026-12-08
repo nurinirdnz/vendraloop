@@ -19,7 +19,7 @@ On **7 December 2026**, the owner and two staff of the vending machine at Blok 2
 | Evidence | Result |
 | --- | --- |
 | Trial date | 7 December 2026 |
-| Session screenshot and machine photo | Not added yet |
+| Session screenshot and machine photo | Not included |
 | Owner quote | Aznida (agreed to be named): visits *"bila mesin inform dah kritikal stock"* (when the machine says stock is critical); liked *"kiraan stock bal"* (the stock balance count); asked for *"snap bill and system dpt info belian dari bill purchase"* (read purchases from a photo of the receipt) |
 | Ratings | Blok 2 (3 people): overall 5.0/5; stock update 4.3/5; Next visit 4.7/5; shopping list and WhatsApp 5.0/5; would use it: 2 Yes, 1 Maybe. All 8 testers: overall 4.9/5; 6 Yes, 2 Maybe |
 

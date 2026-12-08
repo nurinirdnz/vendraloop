@@ -53,6 +53,19 @@ beforeEach(() => {
 });
 
 describe("current legal acceptance", () => {
+  it("shows only a loading card, not the dialog, while checking an owner who already accepted", async () => {
+    let resolveStatus: (value: { data: LegalStatus; error: null }) => void = () => undefined;
+    mocks.rpc.mockReturnValueOnce(new Promise((resolve) => { resolveStatus = resolve; }));
+
+    renderLegal(<LegalAccess><h2>Owner screen</h2></LegalAccess>);
+    expect(screen.getByRole("status")).toHaveTextContent("Checking your acceptance");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    resolveStatus({ data: RECEIPT, error: null });
+    expect(await screen.findByText("Owner screen")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("keeps account screens unmounted until Supabase confirms the displayed version", async () => {
     const user = userEvent.setup();
     mocks.rpc
@@ -72,7 +85,8 @@ describe("current legal acceptance", () => {
       .toHaveAttribute("href", TERMS_PATH);
     expect(within(modal).getByRole("link", { name: "Privacy Policy" }))
       .toHaveAttribute("target", "_blank");
-    expect(within(modal).getByRole("link", { name: "Make a privacy request" }))
+    expect(within(modal).getByText(/To make a privacy request, email/)).toBeInTheDocument();
+    expect(within(modal).getByRole("link", { name: LEGAL_EMAIL }))
       .toHaveAttribute("href", `mailto:${LEGAL_EMAIL}`);
 
     await user.click(within(modal).getByRole("checkbox", { name: /agree to the terms/i }));

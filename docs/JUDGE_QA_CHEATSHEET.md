@@ -40,10 +40,10 @@ Live road-curve APIs (like Google Maps) cost money or can fail during a demo. Ou
 Malaysian small owners buy stock with cash, DuitNow, and WhatsApp — they do not want an app spending their money without asking. VendraLoop does all the planning, lets small routine trips (`<= RM 350`) pass automatically, pauses risky trips (shortages, repairs, or higher spend) for **1-click owner approval**, saves a locked history record, and gives **1-tap WhatsApp** sharing.
 
 ### 11. How do you keep each owner's data private?
-Every owner signs in to their own account, and our database (Supabase) locks all 11 tables so **one owner can never see or change another owner's machines, stock, or approvals**. History logs are locked so nobody can edit or erase past approvals, and no secret keys ever touch the browser.
+Every owner signs in to their own account, and our database (Supabase) locks all 15 app tables so **one owner can never see or change another owner's machines, stock, or approvals**. History logs are locked so nobody can edit or erase past approvals, and no secret keys ever touch the browser. Owners also read and accept our **Terms of Use and Privacy Policy** (English and Bahasa Melayu) before they use their account, and the database saves a record of each acceptance.
 
 ### 12. How do you keep demo numbers separate from real proof?
 We never mix them:
 1. **Real past vending data (Kaggle):** Used only to test how accurate our guesses are.
 2. **Sample Shah Alam demo (20 machines):** Clearly badged *"Simulated Demo"* on every screen.
-3. **Real Malaysian pilot:** At **Blok 2, Apartment Anggerik Indah, Shah Alam**, kept fully separate from the demo data. [INSERT REAL BLOK 2 PILOT PROOF — only say "tested live" after the visit has really happened.]
+3. **Real Malaysian pilot:** At **Blok 2, Apartment Anggerik Indah, Shah Alam**, kept fully separate from the demo data. On 7 December 2026, the owner and two staff tried the app and rated it 5.0 / 5 overall; all 8 testers that day rated it 4.9 / 5 (6 *Yes*, 2 *Maybe* on using it). These are first impressions from a one-day trial, not measured savings. Details: [DEMO_PROOF.md](DEMO_PROOF.md).
