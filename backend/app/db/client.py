@@ -27,6 +27,54 @@ def is_valid_uuid(value: str | None) -> bool:
         return False
 
 
+MACHINE_OWNERSHIP_TIMEOUT_SECONDS = 3.0
+
+
+async def owns_machine(
+    settings: Settings,
+    *,
+    owner_id: str,
+    machine_id: str,
+    http_client: httpx.AsyncClient | None = None,
+) -> bool:
+    """Return True only when `machine_id` is one of `owner_id`'s machines.
+
+    Used before writing with the service-role key (which skips row security), so a
+    caller can never attach rows to another owner's machine. Fails closed: a
+    non-UUID id, a refused lookup or a network error all return False. Without
+    Supabase (local offline mode) there is no machines table, so it returns True.
+    """
+    if not (is_valid_uuid(owner_id) and is_valid_uuid(machine_id)):
+        return False
+    if not settings.is_supabase_configured:
+        return True
+
+    key = settings.supabase_service_role_key
+    url = (
+        f"{settings.supabase_url.rstrip('/')}/rest/v1/machines"
+        f"?select=id&id=eq.{machine_id.strip()}&owner_id=eq.{owner_id.strip()}"
+    )
+    headers = {"apikey": key, "Authorization": f"Bearer {key}"}
+    try:
+        if http_client is not None:
+            response = await http_client.get(
+                url, headers=headers, timeout=MACHINE_OWNERSHIP_TIMEOUT_SECONDS
+            )
+        else:
+            async with httpx.AsyncClient(timeout=MACHINE_OWNERSHIP_TIMEOUT_SECONDS) as client:
+                response = await client.get(url, headers=headers)
+    except httpx.HTTPError as exc:
+        logger.warning(
+            "machine_ownership_lookup_failed",
+            extra={"extra_fields": {"error_type": type(exc).__name__}},
+        )
+        return False
+    if response.status_code >= 400:
+        return False
+    rows = response.json()
+    return isinstance(rows, list) and len(rows) == 1
+
+
 @dataclass
 class PredictionLogRecord:
     """One recorded inference row stored in `prediction_logs`."""

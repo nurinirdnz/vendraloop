@@ -49,8 +49,9 @@ class RouteStopSignal(BaseModel):
     total_recommended_units: int = Field(..., ge=0)
     machine_name: str = Field(default="Unnamed Machine", max_length=120)
     recommended_spare_part: Optional[str] = Field(default=None, max_length=80)
-    sku_demands: dict[str, int] = Field(default_factory=dict)
-    unit_margin_by_sku_rm: dict[str, float] = Field(default_factory=dict)
+    # At most one entry per slot (80 slots per machine), so one stop cannot carry huge maps.
+    sku_demands: dict[str, int] = Field(default_factory=dict, max_length=80)
+    unit_margin_by_sku_rm: dict[str, float] = Field(default_factory=dict, max_length=80)
 
 
 class RoutePlanRequest(BaseModel):

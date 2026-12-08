@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import decision, health, notifications, ops
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.limits import BodySizeLimitMiddleware, RateLimitMiddleware
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.db.client import SupabaseDatabaseClient
 from app.decision_engine.monitoring import DecisionMonitor
@@ -42,6 +43,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         application.state.predictor.load_artefacts()
         yield
 
+    # The interactive API pages are for local development only.
+    show_api_docs = settings.app_env != "production"
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
@@ -49,8 +52,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             "VendraLoop REST API for vending machine decision support, "
             "stock replenishment recommendations, and operational workflows."
         ),
-        docs_url="/docs",
-        redoc_url="/redoc",
+        docs_url="/docs" if show_api_docs else None,
+        redoc_url="/redoc" if show_api_docs else None,
+        openapi_url="/openapi.json" if show_api_docs else None,
         lifespan=lifespan,
     )
 
@@ -61,6 +65,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.state.decision_monitor = decision_monitor
 
     app.add_middleware(RequestContextMiddleware)
+    # Added before CORS so CORS stays outermost and browsers can read 413/429 replies.
+    app.add_middleware(RateLimitMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

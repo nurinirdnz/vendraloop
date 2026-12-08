@@ -10,7 +10,10 @@ from uuid import uuid4
 
 import httpx
 
+from fastapi import status
+
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.db.client import is_valid_uuid
 from app.schemas.ops import (
     ApprovalDecisionResponse,
@@ -53,6 +56,26 @@ def _map_fault_severity(severity: str) -> DbSeverity:
         "critical": "critical",
     }
     return mapping.get(severity, "moderate")
+
+
+def _approval_not_found() -> AppError:
+    """404 for an approval id that is unknown or belongs to another owner."""
+    return AppError(
+        code="APPROVAL_NOT_FOUND",
+        status_code=status.HTTP_404_NOT_FOUND,
+        message="We couldn't find this plan. It may have been replaced or removed.",
+        message_ms="Kami tidak dapat mencari pelan ini. Ia mungkin telah diganti atau dibuang.",
+    )
+
+
+def _approval_not_saved() -> AppError:
+    """503 when the decision could not be saved, so the app never shows a false success."""
+    return AppError(
+        code="APPROVAL_NOT_SAVED",
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        message="Your decision was not saved. Please try again.",
+        message_ms="Keputusan anda tidak disimpan. Sila cuba lagi.",
+    )
 
 
 @dataclass(frozen=True)
@@ -480,33 +503,43 @@ class OpsRepository:
                 audit_logged=True,
             )
 
+        if not is_valid_uuid(cleaned_id):
+            raise _approval_not_found()
+
         base_url = self.settings.supabase_url.rstrip("/")
         try:
             async with httpx.AsyncClient(timeout=POSTGREST_TIMEOUT_SECONDS) as client:
-                if is_valid_uuid(cleaned_id):
-                    patch_body: dict[str, object] = {
-                        "status": decision,
-                        "decided_at": now_iso,
-                    }
-                    if operator_note is not None:
-                        patch_body["operator_note"] = operator_note
+                patch_body: dict[str, object] = {
+                    "status": decision,
+                    "decided_at": now_iso,
+                }
+                if operator_note is not None:
+                    patch_body["operator_note"] = operator_note
 
-                    patch_resp = await client.patch(
-                        f"{base_url}/rest/v1/approvals?id=eq.{cleaned_id}&owner_id=eq.{owner_id}",
-                        headers=self._headers(prefer="return=representation"),
-                        json=patch_body,
+                patch_resp = await client.patch(
+                    f"{base_url}/rest/v1/approvals?id=eq.{cleaned_id}&owner_id=eq.{owner_id}",
+                    headers=self._headers(prefer="return=representation"),
+                    json=patch_body,
+                )
+                if patch_resp.status_code >= 400:
+                    logger.warning(
+                        "approval_decide_failed",
+                        extra={"extra_fields": {"status_code": patch_resp.status_code}},
                     )
-                    if patch_resp.status_code < 400:
-                        rows = patch_resp.json()
-                        if isinstance(rows, list) and rows:
-                            dispatch_plan_id = rows[0].get("dispatch_plan_id")
-                            if dispatch_plan_id:
-                                plan_status = "approved" if decision == "approved" else "cancelled"
-                                await client.patch(
-                                    f"{base_url}/rest/v1/dispatch_plans?id=eq.{dispatch_plan_id}&owner_id=eq.{owner_id}",
-                                    headers=self._headers(),
-                                    json={"status": plan_status},
-                                )
+                    raise _approval_not_saved()
+                rows = patch_resp.json()
+                # No row means the id is unknown or belongs to another owner:
+                # say so, and never write an audit entry for a decision that did not happen.
+                if not isinstance(rows, list) or not rows:
+                    raise _approval_not_found()
+                dispatch_plan_id = rows[0].get("dispatch_plan_id")
+                if dispatch_plan_id:
+                    plan_status = "approved" if decision == "approved" else "cancelled"
+                    await client.patch(
+                        f"{base_url}/rest/v1/dispatch_plans?id=eq.{dispatch_plan_id}&owner_id=eq.{owner_id}",
+                        headers=self._headers(),
+                        json={"status": plan_status},
+                    )
 
                 audit_row = {
                     "owner_id": owner_id,
@@ -538,11 +571,7 @@ class OpsRepository:
                 "approval_decide_network_error",
                 extra={"extra_fields": {"error_type": type(exc).__name__}},
             )
-            return ApprovalDecisionResponse(
-                approval_id=cleaned_id,
-                status=decision,
-                audit_logged=False,
-            )
+            raise _approval_not_saved() from exc
 
     async def _sync_machine_slots(
         self,

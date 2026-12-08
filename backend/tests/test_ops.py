@@ -497,6 +497,9 @@ def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPa
             return httpx.Response(200, json={"id": owner_uuid})
         if request.method == "GET" and request.url.path == "/rest/v1/machines":
             return httpx.Response(200, json=[{"id": machine_uuid}])
+        if request.method == "PATCH" and request.url.path == "/rest/v1/approvals":
+            approval_filter = request.url.params.get("id", "")
+            return httpx.Response(200, json=[{"id": approval_filter.removeprefix("eq."), "dispatch_plan_id": None}])
         if request.url.path.startswith("/rest/v1/"):
             return httpx.Response(201, json=[])
         return httpx.Response(404)
@@ -571,6 +574,53 @@ def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPa
             "status": "approved",
             "audit_logged": True,
         }
+
+
+def test_approvals_decide_unknown_or_foreign_id_returns_404_without_audit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An approval the owner does not have is reported as not found, and nothing is logged."""
+    owner_uuid = str(uuid4())
+    audit_writes: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": owner_uuid})
+        if request.method == "PATCH" and request.url.path == "/rest/v1/approvals":
+            return httpx.Response(200, json=[])  # no row matched this owner
+        if request.url.path == "/rest/v1/audit_logs":
+            audit_writes.append(request.method)
+            return httpx.Response(201, json=[])
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    real_async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: real_async_client(transport=transport),
+    )
+    app = _build_ops_route_test_app()
+    app.state.settings = Settings(
+        app_env="test",
+        supabase_url="https://example.supabase.co",
+        supabase_service_role_key="test-service-role-key",
+    )
+    app.state.auth_http_client = real_async_client(transport=transport)
+
+    with TestClient(app) as client:
+        for approval_id in (str(uuid4()), "not-a-uuid"):
+            response = client.post(
+                "/api/v1/ops/approvals/decide",
+                headers={"Authorization": "Bearer valid.owner.jwt"},
+                json={"approval_id": approval_id, "decision": "approved"},
+            )
+            assert response.status_code == 404
+            assert response.json()["error"]["code"] == "APPROVAL_NOT_FOUND"
+            assert response.json()["error"]["message_ms"]
+    assert audit_writes == []
 
 
 # ---------------------------------------------------------------------------

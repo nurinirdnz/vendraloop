@@ -68,7 +68,7 @@ export const en = {
     restockStep2: "Set a budget to see what to buy first.",
     restockStep3: "Share the list to WhatsApp when you’re ready.",
     problemsTitle: "Problems and customer reports",
-    problemsBody: "Record machine problems and review reports from customers.",
+    problemsBody: "Record machine problems and review customer reports. The bell alerts you to new reports, low stock and repairs.",
     problemsStep1: "Open a machine and choose a problem to record it.",
     problemsStep2: "Print the QR sticker and put it on the machine.",
     problemsStep3: "Open Problems to review customer reports.",

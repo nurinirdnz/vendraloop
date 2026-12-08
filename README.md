@@ -86,7 +86,7 @@ On **7 December 2026**, the owner and staff of a vending machine at **Blok 2, Ap
 | :--- | :--- |
 | *"Snap bill and system dpt info belian dari bill purchase"*: take a photo of the receipt so the app reads what was bought (Aznida) | Planned: added to the **photo check of the restock** in Future Work |
 | Fill in information automatically (Blok 2 staff) | Partly there: Fleet Mode reads machine audit files (`.DEX` / `.CSV`); automatic import is in Future Work |
-| Low-stock alerts, daily sales report and weekly sales graph (tester) | Already in the app: phone alerts, and Insights with this week vs last week and a 14-day sales chart |
+| Low-stock alerts, daily sales report and weekly sales graph (tester) | Already in the app: low-stock and sold-out alerts under the bell, and Insights with this week vs last week and a 14-day sales chart |
 | *"Improve the notifications and make the information easier to understand"* (Najwa); *"too much wording"* (Ad) | Next: shorter screen text and clearer alerts |
 | Change prices remotely from the website (tester) | Not planned: VendraLoop does not control the machine itself |
 
@@ -101,6 +101,7 @@ On **7 December 2026**, the owner and staff of a vending machine at **Blok 2, Ap
 - **Auto Shopping List & 1-Tap WhatsApp Share** – Groups drinks into whole cartons, highlights slow-moving items worth swapping, lets you tick **Bought / Packed**, and opens a ready-made English or Bahasa Melayu message in WhatsApp.
 - **Combined Refill + Repair Routes (Fleet Mode)** – Reads `.DEX` and `.CSV` machine files, spots early cooling or coil faults with exact spare parts (such as `1x RELAY-C12`), bundles nearby repairs onto shorter driving routes refined with 2-Opt route ordering (Croes, 1958) on an interactive Shah Alam map, and prioritizes top-earning sites when warehouse stock is low.
 - **Owner-in-Control Approvals & History Log** – Small routine trips (`<= RM 350`) are ready automatically, while risky plans (shortages, repairs, or higher costs) pause in the **Approval Inbox** for 1-click **Approve / Reject** and save to a permanent **Audit Trail**. Letting people adjust or approve an algorithm's output makes them more willing to keep using it (Dietvorst et al., 2018).
+- **Alerts When Something Needs You** – VendraLoop raises an alert when a slot is running low or sold out, a customer reports a problem through the machine's QR sticker, a machine needs repair, or a plan is waiting for approval. Alerts show under the bell with an unread count, open the right page in one tap, and clear by themselves once the issue is fixed. Phone alerts (even when the app is closed) are built in and can be turned on in Settings once the deployment's phone-alert keys are set.
 - **Bilingual & Transparent** – Works cleanly in **English** and **Bahasa Melayu**, with clear sample labels separating demo simulations from real owner data.
 - **Clear Terms & Privacy** – A Terms of Use and Privacy Policy in English and Bahasa Melayu, written with Malaysia's Personal Data Protection Act 2010 (Act 709) in mind. Owners agree when they sign up, and the database keeps a record of each agreement. Details: [docs/LEGAL_CONSENT.md](docs/LEGAL_CONSENT.md).
 

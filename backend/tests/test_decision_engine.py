@@ -107,8 +107,9 @@ def test_decision_recommend_and_monitoring_endpoints_work_end_to_end(client: Tes
     assert mon_resp.status_code == 200
     mon = mon_resp.json()
     assert mon["storage_backend"] == "in_memory"
-    assert mon["total_predictions_logged"] == 2
-    assert mon["cold_start_predictions"] == 2
+    # This call had no sign-in, so nothing was logged (guests never write rows).
+    assert mon["total_predictions_logged"] == 0
+    assert mon["cold_start_predictions"] == 0
 
 
 def test_ml_preprocess_zero_fills_days_and_prevents_target_leakage() -> None:
@@ -502,6 +503,7 @@ _REAL_MACHINE_ID = "33333333-3333-4333-8333-333333333333"
 def _recommend_with_captured_logs(
     authorization: str | None,
     auth_status_code: int,
+    owns_machine: bool = True,
 ) -> tuple[int, list[str | None]]:
     """POST /recommend with a spoofed body owner_id and return (status, logged owner ids).
 
@@ -523,6 +525,10 @@ def _recommend_with_captured_logs(
     def auth_handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/v1/rpc/has_current_legal_access":
             return httpx.Response(200, json=True)
+        if request.url.path == "/rest/v1/machines":
+            assert request.url.params["owner_id"] == f"eq.{_VERIFIED_OWNER_ID}"
+            assert request.url.params["id"] == f"eq.{_REAL_MACHINE_ID}"
+            return httpx.Response(200, json=[{"id": _REAL_MACHINE_ID}] if owns_machine else [])
         assert request.url.path == "/auth/v1/user"
         if auth_status_code != 200:
             return httpx.Response(auth_status_code, json={"msg": "invalid JWT"})
@@ -557,11 +563,11 @@ def _recommend_with_captured_logs(
     return resp.status_code, [record.owner_id for record in records]
 
 
-def test_recommend_ignores_spoofed_body_owner_id_without_token() -> None:
-    """A body owner_id with no sign-in token must never be written to the logs (VEN-39)."""
+def test_recommend_saves_no_logs_without_token() -> None:
+    """Guests still get advice, but nothing is written, even with a spoofed body owner_id."""
     status_code, logged_owner_ids = _recommend_with_captured_logs(None, 200)
     assert status_code == 200
-    assert logged_owner_ids == [None]
+    assert logged_owner_ids == []
 
 
 def test_recommend_logs_owner_from_verified_token_not_body() -> None:
@@ -575,4 +581,13 @@ def test_recommend_still_answers_when_token_is_expired() -> None:
     """An expired token does not break the Home page: advice is returned, logs have no owner."""
     status_code, logged_owner_ids = _recommend_with_captured_logs("Bearer expired-token", 401)
     assert status_code == 200
-    assert logged_owner_ids == [None]
+    assert logged_owner_ids == []
+
+
+def test_recommend_saves_no_logs_for_another_owners_machine() -> None:
+    """A signed-in owner cannot add forecast logs to a machine they do not own."""
+    status_code, logged_owner_ids = _recommend_with_captured_logs(
+        "Bearer good-token", 200, owns_machine=False
+    )
+    assert status_code == 200
+    assert logged_owner_ids == []

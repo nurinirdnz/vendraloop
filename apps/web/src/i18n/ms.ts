@@ -73,7 +73,7 @@ export const ms: TranslationDictionary = {
     restockStep2: "Tetapkan bajet untuk melihat barang yang perlu dibeli dahulu.",
     restockStep3: "Kongsi senarai ke WhatsApp apabila sudah sedia.",
     problemsTitle: "Masalah dan laporan pelanggan",
-    problemsBody: "Catat masalah mesin dan semak laporan pelanggan.",
+    problemsBody: "Catat masalah mesin dan semak laporan pelanggan. Loceng akan memaklumkan anda tentang laporan baharu, stok rendah dan pembaikan.",
     problemsStep1: "Buka halaman mesin dan pilih masalah untuk mencatatnya.",
     problemsStep2: "Cetak pelekat QR dan lekatkan pada mesin.",
     problemsStep3: "Buka bahagian Masalah untuk menyemak laporan pelanggan.",

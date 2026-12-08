@@ -55,7 +55,7 @@ async def get_logging_owner_id(
     which bypasses RLS, so a body-supplied `owner_id` would let any caller
     write rows into another owner's account. A missing, expired or invalid
     token does not block the recommendation itself (it needs no sign-in);
-    the logs are simply saved without an owner.
+    nothing is logged for that call.
     """
     try:
         return await get_optional_owner_id(request, authorization)
@@ -73,8 +73,9 @@ async def recommend_replenishment(
     """Generate uncertainty-aware restock recommendations for a single machine.
 
     Schedules non-blocking prediction logging via FastAPI BackgroundTasks so
-    database writes do not add latency to the response. Logs are attributed
-    only to the owner proven by the Bearer token; `payload.owner_id` is ignored.
+    database writes do not add latency to the response. Logs are saved only for
+    a signed-in owner's own machine (checked against the database); guests get
+    advice but nothing is saved. `payload.owner_id` is always ignored.
     """
     service = request.app.state.decision_service
     db_client = request.app.state.db_client
@@ -84,7 +85,9 @@ async def recommend_replenishment(
         background_tasks,
         db_client,
         signal,
+        settings=request.app.state.settings,
         owner_id=verified_owner_id,
+        http_client=getattr(request.app.state, "auth_http_client", None),
     )
     return signal
 
