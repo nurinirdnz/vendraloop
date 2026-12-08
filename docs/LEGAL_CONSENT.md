@@ -1,6 +1,6 @@
 # Legal consent and privacy review
 
-The bilingual Terms of Use and Privacy Policy are public at `/terms-of-use` and `/privacy-policy`. The data controller is **Team 6bytestech, a university hackathon project** (**Pasukan 6bytestech, sebuah projek hackathon universiti**). Privacy enquiries go to the monitored inbox at [6bytestech@gmail.com](mailto:6bytestech@gmail.com). Both language versions display version 2.0 as a draft with the effective date pending production release. The bilingual controller name, contact email and effective date are maintained together in [the legal document module](../apps/web/src/features/legal/documents.ts).
+The bilingual Terms of Use and Privacy Policy are public at `/terms-of-use` and `/privacy-policy`. The data controller is **Team 6bytestech, a university hackathon project** (**Pasukan 6bytestech, sebuah projek hackathon universiti**). Privacy enquiries go to the monitored inbox at [6bytestech@gmail.com](mailto:6bytestech@gmail.com). Both language versions display version 2.0 with an effective date of 8 December 2026. The bilingual controller name, contact email and effective date are maintained together in [the legal document module](../apps/web/src/features/legal/documents.ts).
 
 ## Branch and Jira traceability
 
@@ -62,7 +62,7 @@ Confirm subprocessors and regions, transfer safeguards, retention and deletion p
 
 **Keep the PR unmerged during judging.** Schedule the release after judging and coordinate the database, Render and Vercel changes in one release window.
 
-1. Confirm the actual production release date. Set `LEGAL_EFFECTIVE_DATE` in [`documents.ts`](../apps/web/src/features/legal/documents.ts) to that date using `YYYY-MM-DD`. A null value shows the pending-release draft. A date shows the effective date in each language on both documents. Check both before releasing.
+1. `LEGAL_EFFECTIVE_DATE` in [`documents.ts`](../apps/web/src/features/legal/documents.ts) is set to `2026-12-08`. Check that both documents show the effective date in each language before releasing. A null value shows the pending-release draft.
 2. Verify the production migration history, then apply all four required migrations in numerical order.
    1. [`202612070001_legal_acceptance.sql`](../supabase/migrations/202612070001_legal_acceptance.sql) adds the receipt table, signup validation and legal-status functions.
    2. [`202612070002_legal_owner_access.sql`](../supabase/migrations/202612070002_legal_owner_access.sql) adds the database acceptance gate and covers the privileged push path.
