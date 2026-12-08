@@ -521,6 +521,8 @@ def _recommend_with_captured_logs(
     )
 
     def auth_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         assert request.url.path == "/auth/v1/user"
         if auth_status_code != 200:
             return httpx.Response(auth_status_code, json={"msg": "invalid JWT"})

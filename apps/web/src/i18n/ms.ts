@@ -1,5 +1,7 @@
 import type { TranslationDictionary } from "./en";
 
+const ACCOUNT_ACCESS_NOTE = "Rekod perniagaan anda dilindungi melalui kawalan akses pada peringkat akaun.";
+
 /**
  * Everyday Bahasa Melayu copy (the way Malaysian apps talk: short, friendly,
  * common words like "stok", "untung", "tidak dapat"), aligned 1-to-1 with every English key.
@@ -221,7 +223,7 @@ export const ms: TranslationDictionary = {
       "Log masuk belum disediakan untuk salinan VendraLoop ini. Anda masih boleh cuba semakan isi stok contoh di Utama.",
     statusConfigured: "Sedia",
     statusUnconfigured: "Mod percubaan",
-    intro: "Log masuk untuk simpan mesin dan kiraan stok anda. Hanya anda boleh lihat data anda.",
+    intro: `Log masuk untuk simpan mesin dan kiraan stok anda. ${ACCOUNT_ACCESS_NOTE}`,
     modeLabel: "Log masuk atau daftar",
     signInTab: "Log masuk",
     signUpTab: "Daftar akaun",
@@ -756,7 +758,7 @@ export const ms: TranslationDictionary = {
   },
   login: {
     title: "Log masuk VendraLoop",
-    intro: "Simpan mesin dan kiraan stok anda di satu tempat. Hanya anda boleh lihat data anda.",
+    intro: `Simpan mesin dan kiraan stok anda di satu tempat. ${ACCOUNT_ACCESS_NOTE}`,
   },
   dex: {
     title: "Muat naik fail audit mesin",
@@ -964,7 +966,6 @@ export const ms: TranslationDictionary = {
     tooMany: "Mesin ini telah menerima banyak laporan dalam sejam yang lalu. Sila cuba lagi nanti.",
     sendError: "Laporan anda tidak dapat dihantar. Sila semak sambungan internet anda dan cuba lagi.",
     honeypotLabel: "Biarkan kosong",
-    footer: "VendraLoop membantu pemilik mesin vending di Malaysia menjaga mesin mereka.",
   },
   customerReports: {
     title: "Daripada pelanggan",
@@ -1094,7 +1095,38 @@ export const ms: TranslationDictionary = {
     loading: "Memuatkan tetapan makluman...",
     loadError: "Kami tidak dapat memuatkan tetapan makluman anda.",
   },
+  legal: {
+    trainingTitle: "Pilihan latihan model",
+    trainingHelp: "Anda boleh membenarkan rekod stok dan jualan anda digunakan untuk menambah baik model ramalan pada masa hadapan. Ini adalah pilihan. Anda masih boleh menggunakan ramalan dan akaun jika pilihan ini dimatikan sekarang atau kemudian.",
+    trainingChoice: "Benarkan rekod stok dan jualan saya digunakan untuk latihan model pada masa hadapan.",
+    trainingSave: "Simpan pilihan latihan",
+    trainingSaved: "Pilihan latihan disimpan.",
+    trainingError: "Pilihan latihan anda tidak dapat disimpan. Sila cuba lagi.",
+    reviewTitle: "Terma Penggunaan dan Dasar Privasi yang Dikemas Kini",
+    reviewHelp: "Sila semak Terma Penggunaan dan Dasar Privasi yang dikemas kini sebelum meneruskan ke VendraLoop.",
+    checking: "Menyemak persetujuan anda…",
+    checkError: "Kami tidak dapat menyemak persetujuan anda. Sila cuba lagi.",
+    reloadError: "Dokumen telah berubah. Muat semula halaman ini untuk melihat versi semasa.",
+    acceptError: "Persetujuan anda tidak dapat disimpan. Sila cuba lagi.",
+    signOutError: "Kami tidak dapat log keluar daripada akaun anda. Sila cuba lagi.",
+    retry: "Cuba lagi",
+    accept: "Setuju dan teruskan",
+    saving: "Sedang menyimpan…",
+    signOut: "Log keluar",
+    signingOut: "Sedang log keluar…",
+    opensNewTab: "Dokumen ini dibuka dalam tab baharu.",
+    acknowledgement: "Saya bersetuju dengan Terma Penggunaan dan mengakui bahawa saya telah membaca Dasar Privasi.",
+    acceptanceRequired: "Setujui terma dan akui telah membaca dasar privasi untuk membuka akaun.",
+    terms: "Terma Penggunaan",
+    privacy: "Dasar Privasi",
+    version: "Versi {version}",
+    effectiveDate: "Tarikh kuat kuasa: {date}",
+    effectiveDatePending: "Draf · Tarikh kuat kuasa menunggu pelancaran rasmi",
+    privacyRequests: "Buat permintaan privasi",
+    customerNotice: "Pemilik menerima laporan anda serta sebarang nota yang disertakan. Nombor telefon anda adalah pilihan dan dikongsi hanya dengan kebenaran anda untuk tindakan susulan.",
+    contact: "Hubungi kami:",
+  },
   footer: {
-    note: "VendraLoop — urus mesin vending anda di Malaysia.",
+    copyright: "Hak Cipta © 2026 VendraLoop",
   },
 };

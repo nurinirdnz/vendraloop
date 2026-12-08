@@ -51,6 +51,8 @@ def test_valid_supabase_jwt_resolves_owner_uuid(caplog: pytest.LogCaptureFixture
     secret_token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.valid_secret_payload.sig"
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         assert request.url.path == "/auth/v1/user"
         assert request.headers.get("Authorization") == f"Bearer {secret_token}"
         assert request.headers.get("apikey") == "test-service-role-key"
@@ -489,6 +491,8 @@ def test_routes_plan_and_approvals_decide_endpoints(monkeypatch: pytest.MonkeyPa
     machine_uuid = str(uuid4())
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
         if request.method == "GET" and request.url.path == "/rest/v1/machines":

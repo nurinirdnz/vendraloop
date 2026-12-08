@@ -1,3 +1,5 @@
+const ACCOUNT_ACCESS_NOTE = "Your business records are protected by account-level access controls.";
+
 /** English user-facing copy written in plain, jargon-free language for vending owners. */
 export const en = {
   appName: "VendraLoop",
@@ -219,7 +221,7 @@ export const en = {
       "Sign-in is not set up on this copy of VendraLoop yet. You can still try the sample restock check on Home.",
     statusConfigured: "Ready",
     statusUnconfigured: "Trial mode",
-    intro: "Sign in to save your machines and stock counts. Only you can see your data.",
+    intro: `Sign in to save your machines and stock counts. ${ACCOUNT_ACCESS_NOTE}`,
     modeLabel: "Sign in or create an account",
     signInTab: "Sign in",
     signUpTab: "Create account",
@@ -755,7 +757,7 @@ export const en = {
   },
   login: {
     title: "Sign in to VendraLoop",
-    intro: "Save your machines and stock counts in one place. Only you can see your data.",
+    intro: `Save your machines and stock counts in one place. ${ACCOUNT_ACCESS_NOTE}`,
   },
   dex: {
     title: "Upload a machine audit file",
@@ -963,7 +965,6 @@ export const en = {
     tooMany: "This machine has had many reports in the last hour. Please try again later.",
     sendError: "We couldn't send your report. Check your internet connection and try again.",
     honeypotLabel: "Leave this empty",
-    footer: "VendraLoop helps vending machine owners in Malaysia look after their machines.",
   },
   customerReports: {
     title: "From customers",
@@ -1093,8 +1094,39 @@ export const en = {
     loading: "Loading alert settings...",
     loadError: "We couldn't load your alert settings.",
   },
+  legal: {
+    trainingTitle: "Model training choice",
+    trainingHelp: "You can allow your stock and sales records to be used to improve future forecasting models. This is optional. Your forecasts and access stay available if you leave it off or turn it off later.",
+    trainingChoice: "Allow my stock and sales records to be used for future model training.",
+    trainingSave: "Save training choice",
+    trainingSaved: "Training choice saved.",
+    trainingError: "Your training choice could not be saved. Please try again.",
+    reviewTitle: "Updated Terms of Use and Privacy Policy",
+    reviewHelp: "Please review the updated Terms of Use and Privacy Policy before continuing to VendraLoop.",
+    checking: "Checking your acceptance…",
+    checkError: "We couldn't check your acceptance. Please try again.",
+    reloadError: "The legal documents have changed. Reload this page to see the current version.",
+    acceptError: "Your acceptance could not be saved. Please try again.",
+    signOutError: "We couldn't sign you out. Please try again.",
+    retry: "Try again",
+    accept: "Agree and continue",
+    saving: "Saving…",
+    signOut: "Sign out",
+    signingOut: "Signing out…",
+    opensNewTab: "These documents open in a new tab.",
+    acknowledgement: "I agree to the Terms of Use and acknowledge the Privacy Policy.",
+    acceptanceRequired: "Agree to the terms and acknowledge the privacy policy to create an account.",
+    terms: "Terms of Use",
+    privacy: "Privacy Policy",
+    version: "Version {version}",
+    effectiveDate: "Effective date: {date}",
+    effectiveDatePending: "Draft · Effective date pending production release",
+    privacyRequests: "Make a privacy request",
+    customerNotice: "The owner receives your report and any note you include. Your phone number is optional and shared only with your permission for follow-up.",
+    contact: "Contact us:",
+  },
   footer: {
-    note: "VendraLoop — stock and restock helper for vending machines in Malaysia.",
+    copyright: "Copyright © 2026 VendraLoop",
   },
 } as const;
 

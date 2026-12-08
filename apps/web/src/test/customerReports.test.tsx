@@ -127,6 +127,9 @@ describe("Customer report page (QR sticker)", () => {
 
     expect(await screen.findByText("Machine: UiTM Library")).toBeInTheDocument();
     expect(screen.getByText("Blok A")).toBeInTheDocument();
+    const privacyNotice = screen.getByText(/Your phone number is optional and shared only with your permission/);
+    expect(within(privacyNotice).getByRole("link", { name: "Privacy Policy" }))
+      .toHaveAttribute("href", "/privacy-policy");
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledWith("get_report_machine", { p_token: TOKEN });
 

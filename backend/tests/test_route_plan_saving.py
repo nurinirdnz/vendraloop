@@ -90,6 +90,8 @@ def test_signed_in_preview_without_flag_saves_nothing(monkeypatch: pytest.Monkey
     writes: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
         writes.append(f"{request.method} {request.url.path}")
@@ -124,6 +126,8 @@ def test_signed_in_save_writes_plan_once(monkeypatch: pytest.MonkeyPatch) -> Non
     lookups: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
         if request.method == "GET" and request.url.path == "/rest/v1/machines":
@@ -171,6 +175,8 @@ def test_save_is_refused_unless_every_stop_is_the_owners_machine(
     lookups: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
         if request.method == "GET" and request.url.path == "/rest/v1/machines":

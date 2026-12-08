@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   Ban,
   CalendarX,
@@ -13,9 +13,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AppLogo } from "../components/AppLogo";
+import { AppFooter } from "../components/AppFooter";
 import { Card } from "../components/Card";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LoadingState } from "../components/LoadingState";
+import { PRIVACY_PATH } from "../features/legal/documents";
 import { normalizePhone } from "../features/repair/repairMessage";
 import { useLanguage } from "../i18n/LanguageContext";
 import { cn } from "../lib/cn";
@@ -123,9 +125,7 @@ export function CustomerReportPage() {
           />
         )}
       </main>
-      <footer className="mx-auto w-full max-w-xl px-4 pb-8 text-xs leading-relaxed text-muted">
-        {copy.footer}
-      </footer>
+      <div className="pb-8"><AppFooter /></div>
     </div>
   );
 }
@@ -216,7 +216,7 @@ interface FieldErrors {
  * filled in, the page says thank you but sends nothing.
  */
 function ReportForm({ token, machine, onSent, onInvalidLink }: ReportFormProps) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const copy = t.customerReport;
   const ids = useId();
   const categoryRef = useRef<HTMLFieldSetElement>(null);
@@ -413,6 +413,13 @@ function ReportForm({ token, machine, onSent, onInvalidLink }: ReportFormProps) 
 
         {sendError && <ErrorBanner message={sendError} />}
 
+        <p className="text-xs leading-relaxed text-muted">
+          {t.legal.customerNotice}{" "}
+          <Link to={language === "ms" ? `${PRIVACY_PATH}?lang=ms` : PRIVACY_PATH} target="_blank" rel="noopener"
+            className={`rounded-sm text-primary underline underline-offset-2 ${FOCUS_RING}`}>
+            {t.legal.privacy}
+          </Link>
+        </p>
         <button type="submit" disabled={isSending} aria-busy={isSending} className={PRIMARY_BUTTON}>
           <Send className="h-4 w-4" aria-hidden="true" />
           {isSending ? copy.sending : copy.send}

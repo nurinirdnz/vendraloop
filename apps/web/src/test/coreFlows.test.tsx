@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthForm } from "../features/auth/AuthForm";
+import { PRIVACY_VERSION, TERMS_VERSION, TRAINING_VERSION } from "../features/legal/documents";
 import { AddMachineWizard } from "../features/machines/AddMachineWizard";
 import { NextVisitCard } from "../features/decision/NextVisitCard";
 import {
@@ -32,6 +33,7 @@ import { AppRoutes } from "../routes/AppRoutes";
 import { SystemHealthPanel } from "../features/health/SystemHealthPanel";
 
 const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
   auth: {
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(),
@@ -59,7 +61,7 @@ vi.mock("../lib/supabase", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/supabase")>();
   return {
     ...actual,
-    getSupabaseClient: () => ({ auth: mocks.auth }),
+    getSupabaseClient: () => ({ auth: mocks.auth, rpc: mocks.rpc }),
     createMachineWithSlots: mocks.createMachineWithSlots,
     addSlotToMachine: mocks.addSlotToMachine,
     listOwnerMachines: mocks.listOwnerMachines,
@@ -88,6 +90,13 @@ function submitButton(name: string): HTMLElement {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.rpc.mockResolvedValue({
+    data: {
+      terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, training_version: TRAINING_VERSION,
+      accepted_at: "2026-12-07T00:00:00Z", is_demo: false, training_allowed: false,
+    },
+    error: null,
+  });
   mocks.auth.getSession.mockResolvedValue({ data: { session: null } });
   mocks.auth.onAuthStateChange.mockReturnValue({
     data: { subscription: { unsubscribe: vi.fn() } },
@@ -140,8 +149,37 @@ describe("AuthForm (VEN-16)", () => {
     await user.type(screen.getByLabelText("Email"), "new@example.com");
     await user.type(screen.getByLabelText("Password"), "secret123");
     await user.click(submitButton("Create account"));
+    expect(screen.getByRole("alert")).toHaveTextContent(/agree to the terms/i);
+    expect(mocks.auth.signUp).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole("checkbox", { name: /agree to the terms/i }));
+    await user.click(submitButton("Create account"));
+
+    expect(mocks.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({
+      options: expect.objectContaining({
+        data: { legal_acceptance: { accepted: true, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION } },
+      }),
+    }));
     expect(await screen.findByText(/we sent a confirmation link to new@example.com/i)).toBeInTheDocument();
+  });
+
+  it("leaves registration in the form when Supabase refuses to create an account", async () => {
+    mocks.auth.signUp.mockResolvedValue({
+      data: { session: null, user: null },
+      error: { code: "unexpected_failure", message: "Database error saving new user" },
+    });
+    const user = userEvent.setup();
+    renderWithLanguage(<AuthForm initialMode="signUp" />);
+
+    await user.type(screen.getByLabelText("Email"), "new@example.com");
+    await user.type(screen.getByLabelText("Password"), "secret123");
+    await user.click(screen.getByRole("checkbox", { name: /agree to the terms/i }));
+    await user.click(submitButton("Create account"));
+
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText(/we sent a confirmation link/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("new@example.com");
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -594,9 +632,18 @@ describe("Login page and guest entry points (VEN-16 fix)", () => {
     expect(
       await screen.findByRole("heading", { name: "Sign in to VendraLoop" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in", pressed: true })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+
+  it("describes account-level access on the sign-in page in both languages", async () => {
+    const user = userEvent.setup();
+    renderAppAt("/login");
+
+    expect(await screen.findByText("Save your machines and stock counts in one place. Your business records are protected by account-level access controls.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Bahasa Melayu" }));
+    expect(await screen.findByText("Simpan mesin dan kiraan stok anda di satu tempat. Rekod perniagaan anda dilindungi melalui kawalan akses pada peringkat akaun.")).toBeVisible();
   });
 
   it("opens the Create account tab from /login?mode=signup", async () => {
@@ -634,6 +681,37 @@ describe("Login page and guest entry points (VEN-16 fix)", () => {
       await screen.findByRole("heading", { name: "Your vending machines" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+
+  it("checks the server receipt before a signed-in owner can load a direct Machines link", async () => {
+    const user = userEvent.setup();
+    const legalStatus = {
+      terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, training_version: TRAINING_VERSION,
+      is_demo: false, training_allowed: false,
+    };
+    mocks.auth.getSession.mockResolvedValue({
+      data: { session: { user: { id: "owner-1", email: "owner@example.com" } } },
+    });
+    mocks.listOwnerMachines.mockResolvedValue([]);
+    mocks.rpc
+      .mockResolvedValueOnce({ data: { ...legalStatus, accepted_at: null }, error: null })
+      .mockResolvedValueOnce({ data: { ...legalStatus, accepted_at: "2026-12-07T00:00:00Z" }, error: null });
+    renderAppAt("/machines");
+
+    const dialog = await screen.findByRole("dialog", { name: "Updated Terms of Use and Privacy Policy" });
+    const agree = within(dialog).getByRole("button", { name: "Agree and continue" });
+    expect(mocks.rpc).toHaveBeenCalledWith("get_legal_status");
+    expect(agree).toBeDisabled();
+    expect(mocks.listOwnerMachines).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("checkbox", { name: /agree to the terms/i }));
+    await user.click(agree);
+
+    expect(mocks.rpc).toHaveBeenCalledWith("accept_legal_documents", {
+      p_terms_version: TERMS_VERSION, p_privacy_version: PRIVACY_VERSION,
+    });
+    expect(await screen.findByRole("heading", { name: "Your vending machines" })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.listOwnerMachines).toHaveBeenCalled());
   });
 });
 

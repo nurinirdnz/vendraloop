@@ -59,6 +59,37 @@ def _save(app: FastAPI, machine_id: str | None) -> httpx.Response:
 
 
 @pytest.mark.parametrize(
+    ("legal_status", "legal_payload", "expected_status", "expected_code"),
+    [
+        (200, False, 403, "LEGAL_ACCEPTANCE_REQUIRED"),
+        (200, {"allowed": True}, 503, "LEGAL_STATUS_UNAVAILABLE"),
+        (503, None, 503, "LEGAL_STATUS_UNAVAILABLE"),
+    ],
+)
+def test_owner_without_verified_acceptance_cannot_save_audit(
+    monkeypatch: pytest.MonkeyPatch,
+    legal_status: int,
+    legal_payload: bool | dict[str, bool] | None,
+    expected_status: int,
+    expected_code: str,
+) -> None:
+    """A valid login alone cannot reach any service-role audit operations."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": str(uuid4())})
+        assert request.url.path == "/rest/v1/rpc/has_current_legal_access"
+        assert request.method == "POST"
+        assert request.headers["Authorization"] == "Bearer valid.owner.jwt"
+        assert request.content == b"{}"
+        return httpx.Response(legal_status, json=legal_payload)
+
+    response = _save(_build_app(handler, monkeypatch), OWNER_MACHINE_ID)
+    assert response.status_code == expected_status
+    assert response.json()["error"]["code"] == expected_code
+    assert response.json()["error"]["message_ms"]
+
+
+@pytest.mark.parametrize(
     ("label", "machine_id", "owned_rows"),
     [
         ("no machine chosen", None, []),
@@ -77,6 +108,8 @@ def test_save_needs_one_of_the_owners_own_machines(
     writes: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
         if request.method == "GET" and request.url.path == "/rest/v1/machines":
@@ -103,6 +136,8 @@ def test_save_to_own_machine_reports_updated_and_unknown_slots(monkeypatch: pyte
         calls.append(f"{request.method} {request.url.path}")
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         if request.method == "GET" and request.url.path == "/rest/v1/machines":
             return httpx.Response(200, json=[{"id": OWNER_MACHINE_ID}])
         if request.method == "GET" and request.url.path == "/rest/v1/slots":
@@ -128,6 +163,8 @@ def test_save_does_not_claim_stock_was_updated_when_slots_cannot_be_read(
     owner_uuid = str(uuid4())
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/rpc/has_current_legal_access":
+            return httpx.Response(200, json=True)
         if request.url.path == "/auth/v1/user":
             return httpx.Response(200, json={"id": owner_uuid})
         if request.method == "GET" and request.url.path == "/rest/v1/machines":
