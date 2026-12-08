@@ -1,6 +1,6 @@
 # Legal consent and privacy review
 
-The bilingual Terms of Use and Privacy Policy are public at `/terms-of-use` and `/privacy-policy`. The data controller is **Team 6bytestech, a university hackathon project** (**Pasukan 6bytestech, sebuah projek hackathon universiti**). Privacy enquiries go to the monitored inbox at [6bytestech@gmail.com](mailto:6bytestech@gmail.com). Both language versions display version 2.0 as a draft with the effective date pending production release. The bilingual controller name, contact email and effective date are maintained together in [the legal document module](../apps/web/src/features/legal/documents.ts).
+The bilingual Terms of Use and Privacy Policy are public at `/terms-of-use` and `/privacy-policy`. The data controller is **Team 6bytestech, a university hackathon project** (**Pasukan 6bytestech, sebuah projek hackathon universiti**). Privacy enquiries go to the monitored inbox at [6bytestech@gmail.com](mailto:6bytestech@gmail.com). Both language versions display version 2.0 with an effective date of 8 December 2026. The bilingual controller name, contact email and effective date are maintained together in [the legal document module](../apps/web/src/features/legal/documents.ts).
 
 ## Branch and Jira traceability
 
@@ -11,7 +11,7 @@ The existing `feat/legal-consent-and-privacy` branch and its descriptive commit 
 | Reference consulted | Application to this review |
 | --- | --- |
 | [Act 709 reprint](https://www.pdp.gov.my/en/akta/personal-data-protection-act-2010-reprint/), [A1727](https://www.pdp.gov.my/en/akta/personal-data-protection-amendment-act-2024/) and [commencement gazette P.U. (B) 522](https://www.pdp.gov.my/en/akta/personal-data-protection-amendment-act-2024-appointment-of-date-of-coming-into-operation/) | The amendment took effect in stages on 1 January, 1 April and 1 June 2025. Review applicability to the project and its planned commercial operation, including the amended controller and processor obligations. |
-| [2013 regulations](https://www.pdp.gov.my/en/akta/personal-data-protection-regulations-2013/) and [JPDP privacy notice guidance](https://www.pdp.gov.my/en/akta/guidance-on-the-preparation-of-personal-data-protection-notices/) | Section 7 requires a written notice in the national and English languages where applicable. The draft covers data, sources, purposes, recipients, access and correction, choices, required fields and the consequences of withholding them. The public QR form links to the full notice before submission. |
+| [2013 regulations](https://www.pdp.gov.my/en/akta/personal-data-protection-regulations-2013/) and [JPDP privacy notice guidance](https://www.pdp.gov.my/en/akta/guidance-on-the-preparation-of-personal-data-protection-notices/) | Section 7 requires a written notice in the national and English languages where applicable. The Privacy Policy covers data, sources, purposes, recipients, access and correction, choices, required fields and the consequences of withholding them. The public QR form links to the full notice before submission. |
 | [Personal Data Protection Standard 2015](https://www.pdp.gov.my/en/akta/personal-data-protection-standard-2015/) and [data subject rights](https://www.pdp.gov.my/en/data-subject-rights/) | Review security, retention, disposal and accuracy arrangements. Provide a process for access and correction requests, applicable portability or limits on processing, and consent withdrawal. Confirm handling deadlines and identity checks. |
 | [JPDP cross-border guidance](https://www.pdp.gov.my/en/akta/personal-data-protection-guidelines-on-cross-border-transfer-of-personal-data-cbpdt/) | Verify the actual hosting locations and onward transfers. Document the applicable section 129 transfer conditions and safeguards for each recipient. |
 | [JPDP breach notification guidance](https://www.pdp.gov.my/en/akta/personal-data-protection-guidelines-on-data-breach-notification-dbn/) | Designate an incident owner and escalation path. Assess the harm and scale of a breach against the notification criteria, account for the 72-hour Commissioner notification window when applicable, and prepare to notify affected people as required. |
@@ -25,7 +25,7 @@ The existing `feat/legal-consent-and-privacy` branch and its descriptive commit 
 - [Shopify Malaysia privacy policy](https://www.shopify.com/my/legal/privacy) and [Bahasa Melayu terms](https://www.shopify.com/my-ms/legal/terms) informed document structure, data rights, transfer and optional-use disclosures, account obligations and service limitations.
 - [Supabase data processing addendum](https://supabase.com/legal/customer-resources/data-processing-addendum) informed the distinction between infrastructure processing and the provider's own activities. Confirm actual contracts, regions and subprocessors before release.
 
-The documents describe VendraLoop's own functions. Payment processing, cashless terminals, vendor certifications and foreign jurisdiction requirements from these references are outside the draft's scope.
+The documents describe VendraLoop's own functions. Payment processing, cashless terminals, vendor certifications and foreign jurisdiction requirements from these references are outside the documents' scope.
 
 ## Repository data audit
 
@@ -52,34 +52,36 @@ The documents describe VendraLoop's own functions. Payment processing, cashless 
 1. Registration sends the checked acknowledgement and current versions to Supabase Auth. The account insert trigger validates those versions and creates the receipt in the same transaction. If email confirmation is enabled, the receipt exists before confirmation when the account insert succeeds. Updating Auth metadata cannot rewrite it.
 2. The signed-in UI loads the receipt before mounting account screens. A native dialog offers public document links, a privacy request link and sign-out. Acceptance writes an idempotent receipt for the authenticated caller. Restrictive database policies apply to direct owner data access and coexist with owner isolation. The guarded push RPC and the FastAPI authorization check cover privileged call paths that would otherwise bypass row policies. The API fails closed if legal status cannot be verified. Public QR reporting, recovery and sample-account access keep their existing scope.
 
-## Hosted staging verification
+## Production release (8 December 2026)
 
-Rehearse the release and recovery in a disposable hosted Supabase project with matching web and API builds and synthetic accounts. Check the production date formatting in both languages, Supabase Auth signup and email confirmation, password recovery, an existing owner without a receipt, a returning owner with a current receipt, PostgREST owner isolation and the shared read-only demo. Verify that dashboard **Add user** is rejected after the signup trigger is installed. Use [the application's registration flow for test accounts](../supabase/README.md#creating-test-owner-accounts).
+The legal consent release went live on 8 December 2026.
 
-Confirm subprocessors and regions, transfer safeguards, retention and deletion practices, request handling, incident response and any applicable registration or DPO obligations before production release.
-
-## Production release
-
-**Keep the PR unmerged during judging.** Schedule the release after judging and coordinate the database, Render and Vercel changes in one release window.
-
-1. Confirm the actual production release date. Set `LEGAL_EFFECTIVE_DATE` in [`documents.ts`](../apps/web/src/features/legal/documents.ts) to that date using `YYYY-MM-DD`. A null value shows the pending-release draft. A date shows the effective date in each language on both documents. Check both before releasing.
-2. Verify the production migration history, then apply all four required migrations in numerical order.
+1. `LEGAL_EFFECTIVE_DATE` in [`documents.ts`](../apps/web/src/features/legal/documents.ts) is `2026-12-08`, so both documents show that effective date in each language. A null value would show the pending-release draft label instead.
+2. All four migrations were applied to the production Supabase project in numerical order:
    1. [`202612070001_legal_acceptance.sql`](../supabase/migrations/202612070001_legal_acceptance.sql) adds the receipt table, signup validation and legal-status functions.
    2. [`202612070002_legal_owner_access.sql`](../supabase/migrations/202612070002_legal_owner_access.sql) adds the database acceptance gate and covers the privileged push path.
    3. [`202612070003_training_preference_history.sql`](../supabase/migrations/202612070003_training_preference_history.sql) records changes to the optional training preference.
-   4. [`202612070004_activate_revised_legal_documents.sql`](../supabase/migrations/202612070004_activate_revised_legal_documents.sql) is required because the frontend sends Terms 2.0 and Privacy 2.0. It activates both versions and preserves earlier receipts.
-3. Merge the approved PR immediately after all four migrations succeed.
-4. Confirm the compatible Render backend and Vercel frontend deploy successfully from the merged release.
-5. Verify existing-owner sign-in and legal acceptance. Reopen the account and confirm the receipt persists.
-6. Verify that the shared demo opens and remains read-only.
-7. Register a new test account, complete email confirmation and verify the current receipt.
+   4. [`202612070004_activate_revised_legal_documents.sql`](../supabase/migrations/202612070004_activate_revised_legal_documents.sql) activates Terms 2.0 and Privacy 2.0, which the frontend sends, and preserves earlier receipts.
+3. A read-only check of the production database after the migrations confirmed that `legal.release` holds Terms 2.0 and Privacy 2.0, the signup trigger is installed on `auth.users`, `public.has_current_legal_access()` exists and the four `legal` tables are present.
+4. PR #66 was merged on the same day and the Vercel production deploy of the merge commit succeeded.
 
-The updated database may temporarily be incompatible with the old application during the release window. The old registration form lacks the required acknowledgement, and the old owner view cannot clear the new database gate. Keep ordinary signups and owner traffic paused until the matching builds pass the smoke tests.
+The release skipped the planned rehearsal in a separate hosted Supabase staging project. Existing owners see the acceptance dialog once at their next sign-in. Dashboard **Add user** accounts are now rejected, so create test accounts through [the application's registration flow](../supabase/README.md#creating-test-owner-accounts).
+
+### Checks after release
+
+Run these on the live app and record any problem in the team channel:
+
+- An existing owner signs in, accepts both documents, signs out and back in, and is not asked again.
+- The shared demo opens and stays view-only.
+- A new account registers with the acknowledgement ticked, confirms its email and signs in.
+- Both documents show the effective date in English and Bahasa Melayu.
+
+Before any commercial use, confirm subprocessors and regions, transfer safeguards, retention and deletion practices, request handling, incident response and any applicable registration or DPO obligations.
 
 ### Recovery
 
-- **Migration failure.** Stop before merging. Check which migrations committed and inspect the error. Correct and resume from the failed migration after testing the repair in staging. If recovery requires rollback, use the rehearsed database and application rollback plan and preserve existing receipts.
-- **Deployment or smoke-test failure.** Keep the release window open and ordinary owner traffic paused. Check Render and Vercel deployment logs, verify the deployed commit and legal version pair, then redeploy the matching builds. If rollback is needed, restore a compatible database and application pair using the staging-tested plan. Retain receipt history and keep consent enforcement in place when reopening traffic.
+- **Database problem.** Check which objects exist and inspect the error before changing anything. Test any repair on a disposable Supabase project first. Preserve existing receipts.
+- **Deployment problem.** Check Render and Vercel deployment logs and verify that the deployed commit matches the legal versions in the database, then redeploy the matching build. Keep consent enforcement in place.
 
 ## Local verification
 

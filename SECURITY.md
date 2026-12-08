@@ -9,7 +9,7 @@ Security rules and threat model for **VendraLoop**. AI assistants and contributo
 | Asset | Why it matters |
 | --- | --- |
 | Owner account & business data (`machines`, `sales_logs`, `restock_logs`, `dispatch_plans`) | Contains Malaysian vending owners' revenue, margins, machine locations, and operational history. Covered by Malaysia's PDPA 2010. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Bypasses Row-Level Security (RLS) on all 11 tables. Leak = full database compromise across all owners. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Bypasses Row-Level Security (RLS) on all 15 app tables. Leak = full database compromise across all owners. |
 | User JWTs (`Authorization: Bearer ...`) | Grants authenticated access to an owner's machines, approvals, and audit logs. |
 | Approval decisions & `audit_logs` | Controls high-value replenishment spend (`> RM 350`) and provides the accountability trail for human-in-the-loop governance. |
 | Uploaded `.DEX` and `.CSV` files | External untrusted input parsed by the backend; malformed files can cause crashes, memory exhaustion, or data corruption. |
@@ -35,7 +35,7 @@ Everything arriving from the browser, query parameters, JSON bodies, or `.DEX`/`
 Any API endpoint can be called directly with `curl` or Postman even if the UI hides a button.
 
 - Every server-side write endpoint verifies the caller's Supabase JWT in `backend/app/core/auth.py` — never rely on frontend route guards alone.
-- All 10 Supabase tables enforce strict Row-Level Security (`auth.uid() = owner_id`).
+- All 15 app tables in the `public` schema enforce strict Row-Level Security (`auth.uid() = owner_id`).
 - Never trust an `owner_id` sent in a request body for write/delete operations; always derive or verify `owner_id` from the authenticated JWT.
 
 ### T2. `SUPABASE_SERVICE_ROLE_KEY` Privilege Escalation

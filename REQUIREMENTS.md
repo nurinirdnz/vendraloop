@@ -29,7 +29,7 @@ Single source of truth for **what VendraLoop must do** for the **ILMUcode: Jom B
 
 ### FR-3. Authentication, Onboarding & Multi-Owner Isolation
 - Supabase Email/Password sign-in, sign-up, and guided **Add First Machine** onboarding wizard.
-- Strict multi-owner data isolation across all 11 database tables via Supabase RLS (`auth.uid() = owner_id`).
+- Strict multi-owner data isolation across all 15 app tables via Supabase RLS (`auth.uid() = owner_id`).
 
 ### FR-4. Decision Engine & Honest ML Forecasting (`ml/` + `backend/app/decision_engine/`)
 - **Zero training-serving skew:** `ml/train.py` and `predictor.py` must share the exact same 8 leak-free temporal features (`lag_1d`, `lag_7d`, `rolling_mean_7d`, `rolling_std_7d`, `day_of_week`, `is_weekend`, `dow_sin`, `dow_cos`) via `features.py`.
